@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <map>
 #include <memory>
 #include <numbers>
@@ -360,8 +361,13 @@ bool savePlateScan(const PlateScan &scan, const std::string &path, std::string &
     }
     ok = ok && std::fflush(f.get()) == 0;
     f.reset();
-    if (!ok || std::rename(tmp.c_str(), path.c_str()) != 0) {
-        std::remove(tmp.c_str());
+    // std::filesystem's rename replaces an existing scan on Windows too;
+    // std::rename there refuses to.
+    std::error_code ec;
+    if (ok)
+        std::filesystem::rename(tmp, path, ec);
+    if (!ok || ec) {
+        std::filesystem::remove(tmp, ec);
         err = "can't write " + path;
         return false;
     }

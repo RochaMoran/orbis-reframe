@@ -51,6 +51,7 @@
 #include <ClipSeamAnalysis.h>
 #include <NativeStitchSource.h>
 
+#include <orbis-core/Environment.h>
 #include <orbis-core/stitch/FisheyeProjection.h>
 #include <orbis-core/Image.h>
 #include <orbis-core/media/FisheyeDemux.h>
@@ -953,10 +954,10 @@ bool RunEntry(const Entry &e, const Options &opt, std::string &err)
     stitch::Frame cpuFrame;
     std::vector<float> qCpu;
     if (opt.cpu) {
-        setenv("ORBIS_NO_GPU_STITCH", "1", 1);
+        orbiscore::env::set("ORBIS_NO_GPU_STITCH", "1");
         stitch::NativeStitchSource cpu;
         const bool ok = open(cpu);
-        unsetenv("ORBIS_NO_GPU_STITCH");
+        orbiscore::env::unset("ORBIS_NO_GPU_STITCH");
         if (!ok)
             return false;
         cpuFrame = cpu.GetFrame(e.timeMs);

@@ -23,6 +23,7 @@
 //   DIR/<pose>_fused.p010.
 
 #include <NativeStitchSource.h>
+#include <orbis-core/Environment.h>
 
 #include <algorithm>
 #include <cmath>
@@ -69,9 +70,9 @@ std::vector<uint8_t> renderView(const std::string &path, int64_t atMs, bool fuse
         return {};
     }
     if (fused)
-        unsetenv("ORBIS_FLAT_VIA_EQUIRECT");
+        orbiscore::env::unset("ORBIS_FLAT_VIA_EQUIRECT");
     else
-        setenv("ORBIS_FLAT_VIA_EQUIRECT", "1", 1);
+        orbiscore::env::set("ORBIS_FLAT_VIA_EQUIRECT", "1");
     if (fused && !src.GpuViewAvailable()) {
         std::fprintf(stderr, "fused view path unavailable\n");
         return {};

@@ -14,6 +14,7 @@
 #include "DjiReader.h"
 #include "GoproReader.h"
 #include "MediaInfo.h"
+#include <orbis-core/Environment.h>
 #include <orbis-core/stitch/BlurQuads.h>
 #include <orbis-core/stitch/EacCubeStitcher.h>
 #include "NativeStitchSource.h"
@@ -239,7 +240,7 @@ void testFailedSeek(const Take &t)
 {
     using ffmpegfaults::Call;
     std::printf("  a failed seek: the next read goes to its target, not on from before\n");
-    setenv("ORBIS_NO_GPU_STITCH", "1", 1); // the same everywhere, GPU or not
+    orbiscore::env::set("ORBIS_NO_GPU_STITCH", "1"); // the same everywhere, GPU or not
     stitch::NativeStitchSource s;
     ffmpegfaults::reset();
     CHECK(s.Open(t.lead, stitch::PreviewStitchConfig{}));
@@ -274,7 +275,7 @@ void testFailedSeek(const Take &t)
     ffmpegfaults::reset();
     f = s.ReadFrame();
     CHECK(f.timestamp_ms == 1000 && f.rgba == clean.rgba);
-    unsetenv("ORBIS_NO_GPU_STITCH");
+    orbiscore::env::unset("ORBIS_NO_GPU_STITCH");
 }
 
 // Frame times that aren't whole ms (30 fps: 33.333, 66.667 ms, ...), read
@@ -286,7 +287,7 @@ void testFailedSeek(const Take &t)
 void testExactFrameTimes(const std::filesystem::path &dir)
 {
     std::printf("  30 fps: seeks find the frame a read reported, a resume the next one\n");
-    setenv("ORBIS_NO_GPU_STITCH", "1", 1); // the same everywhere, GPU or not
+    orbiscore::env::set("ORBIS_NO_GPU_STITCH", "1"); // the same everywhere, GPU or not
     std::filesystem::create_directories(dir / "thirty");
     const Take t = writeTake(dir / "thirty", "20250816_103807", 0, 30);
     {
@@ -324,7 +325,7 @@ void testExactFrameTimes(const std::filesystem::path &dir)
             CHECK(s.ReadFrame().timestamp_ms == want[n + 1]);
         }
     }
-    unsetenv("ORBIS_NO_GPU_STITCH");
+    orbiscore::env::unset("ORBIS_NO_GPU_STITCH");
     // Given back after every frame read: a source on the GPU, or fallen back
     // from it (not one told to stay on the CPU, which holds nothing to give).
     for (const bool proxy : {false, true}) {
@@ -1623,10 +1624,10 @@ void testGoproMaxSource(const std::filesystem::path &clip360)
     // The CPU stitch (no GPU stitch at all) draws the same picture: one
     // map, two implementations (EacCubeStitcher, the shader's cubeSample).
     {
-        setenv("ORBIS_NO_GPU_STITCH", "1", 1);
+        orbiscore::env::set("ORBIS_NO_GPU_STITCH", "1");
         stitch::NativeStitchSource cpu;
         const bool opened = cpu.Open(path, cfg);
-        unsetenv("ORBIS_NO_GPU_STITCH");
+        orbiscore::env::unset("ORBIS_NO_GPU_STITCH");
         CHECK(opened && !cpu.AllGpu());
         stitch::Frame c = cpu.GetFrame(5000);
         CHECK(c.timestamp_ms == f.timestamp_ms && c.rgba.size() == f.rgba.size());

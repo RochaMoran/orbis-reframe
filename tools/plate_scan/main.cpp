@@ -6,6 +6,7 @@
 
 #include <PlateScanner.h>
 #include <StitchFrameSource.h>
+#include <orbis-core/Environment.h>
 
 #include <orbis-core/stab/GyroStabilizer.h> // orbiscore::GyroStabilizer, StabConfig
 #include <ClipMetadata.h>                   // camera::ReadClipImu
@@ -354,8 +355,8 @@ int main(int argc, char **argv)
             if (path == 2 && !cpuStill)
                 continue;
             if (path == 2) {
-                setenv("ORBIS_DECODER", "cpu", 1);
-                setenv("ORBIS_NO_GPU_STITCH", "1", 1);
+                orbiscore::env::set("ORBIS_DECODER", "cpu");
+                orbiscore::env::set("ORBIS_NO_GPU_STITCH", "1");
             }
             stitch::NativeStitchSource src;
             stitch::PreviewStitchConfig sc;
@@ -388,8 +389,8 @@ int main(int argc, char **argv)
                          f.height);
             }
             if (path == 2) {
-                unsetenv("ORBIS_DECODER");
-                unsetenv("ORBIS_NO_GPU_STITCH");
+                orbiscore::env::unset("ORBIS_DECODER");
+                orbiscore::env::unset("ORBIS_NO_GPU_STITCH");
             }
         }
     }

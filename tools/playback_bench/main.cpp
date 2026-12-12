@@ -31,6 +31,7 @@
 #include <LensFrame.h>
 #include <NativeStitchSource.h>
 #include <VulkanHwDevice.h> // core::sharedVulkanDevice
+#include <orbis-core/Environment.h>
 #include <orbis-core/media/VulkanVideoDecoder.h>
 
 #include <vulkan/vulkan.h>
@@ -198,9 +199,9 @@ enum class FlatKind {
 void benchFlat(const std::string &path, int eqW, int frames, double fps, FlatKind kind)
 {
     if (kind == FlatKind::ViaEquirect)
-        setenv("ORBIS_FLAT_VIA_EQUIRECT", "1", 1);
+        orbiscore::env::set("ORBIS_FLAT_VIA_EQUIRECT", "1");
     else
-        unsetenv("ORBIS_FLAT_VIA_EQUIRECT");
+        orbiscore::env::unset("ORBIS_FLAT_VIA_EQUIRECT");
     auto src = openSource(path, eqW);
     if (!src)
         return;

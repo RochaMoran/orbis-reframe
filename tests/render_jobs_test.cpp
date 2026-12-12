@@ -2423,10 +2423,13 @@ void testProjectFileAt(const QString &dir)
     CHECK(projectFileAt(QDir(d).filePath("new.mp4"), pool, project).isEmpty());
     CHECK(projectFileAt(other, pool, QString()).isEmpty()); // an unsaved project
 
-    // The same file by another name: a symbolic link and a hard link.
+    // The same file by another name: a symbolic link and a hard link. On
+    // Windows QFile::link makes a shortcut (.lnk), which isn't another name.
+#ifndef _WIN32
     const QString sym = QDir(d).filePath("sym.mp4");
     CHECK(QFile::link(part, sym));
     CHECK(projectFileAt(sym, pool, project) == part);
+#endif
     const QString hard = QDir(d).filePath("hard.mp4");
     std::error_code ec;
     std::filesystem::create_hard_link(music.toStdString(), hard.toStdString(), ec);

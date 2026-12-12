@@ -1693,7 +1693,11 @@ void testProjectLock()
 
     // Left by a crash: its process is gone.
     QProcess gone;
+#ifdef _WIN32
+    gone.start("cmd", {"/c", "exit"});
+#else
     gone.start("true", {});
+#endif
     CHECK(gone.waitForStarted());
     const qint64 pid = gone.processId();
     CHECK(gone.waitForFinished());
@@ -1701,7 +1705,7 @@ void testProjectLock()
         QFile f(ProjectLock::pathFor(file));
         CHECK(f.open(QIODevice::WriteOnly));
         f.write(QByteArray::number(pid) + "\n" + QCoreApplication::applicationName().toUtf8() +
-                "\n" + QSysInfo::machineHostName().toUtf8() + "\n");
+                "\n" + ProjectLock::thisMachine().toUtf8() + "\n");
     }
     CHECK(ProjectLock(file).state() == ProjectLock::State::Locked);
 
@@ -3272,6 +3276,7 @@ void testGaugeJson()
     QFile f(file);
     CHECK(f.open(QIODevice::ReadOnly));
     const QJsonObject doc = QJsonDocument::fromJson(f.readAll()).object();
+    f.close(); // the file is saved over below: Windows won't replace an open one
     CHECK(doc.value("version").toInt() == Project::kGaugeFormatVersion);
     const QJsonObject clip = doc.value("timeline")
                                  .toObject()

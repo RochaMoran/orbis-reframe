@@ -27,6 +27,15 @@ extern "C" {
 
 namespace {
 
+// FFmpeg's text for AVERROR(EIO): the C library's, which differs between
+// systems ("Input/output error" on Linux, "I/O error" on Windows).
+std::string eioText()
+{
+    char buf[AV_ERROR_MAX_STRING_SIZE] = {};
+    av_strerror(AVERROR(EIO), buf, sizeof buf);
+    return buf;
+}
+
 int g_failures = 0;
 
 #define CHECK(cond)                                                                                \
@@ -166,7 +175,7 @@ void testReaderErrors(const std::string &dir)
     };
 
     Run run = faulty(Call::ReadFrame, 20, AVERROR(EIO));
-    CHECK(run.errors == 1 && run.lastErr.find("Input/output error") != std::string::npos);
+    CHECK(run.errors == 1 && run.lastErr.find(eioText()) != std::string::npos);
     CHECK(run.frames == all && run.inOrder);
 
     run = faulty(Call::ReceiveFrame, 30, AVERROR_INVALIDDATA);
@@ -232,7 +241,7 @@ void testReaderErrors(const std::string &dir)
             }
             CHECK(f->ptsMs == ms && frameIndexOf(*f) == ms / 40);
         }
-        CHECK(failedAt > 0 && r.lastError().find("Input/output error") != std::string::npos);
+        CHECK(failedAt > 0 && r.lastError().find(eioText()) != std::string::npos);
         ffmpegfaults::reset();
         f = r.frameAtUs(failedAt * 1000);
         CHECK(f && f->ptsMs == failedAt && r.lastError().empty());

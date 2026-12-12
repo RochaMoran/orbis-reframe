@@ -46,8 +46,14 @@ void testModelFileUsable(const fs::path &dir)
     CHECK(!modelFileUsable(folder.string()));
 
     // Through a symlink, as an install that links its data may have it.
+    // Windows lets only administrators and Developer Mode make one.
     const fs::path link = dir / "link.onnx";
-    fs::create_symlink(model, link);
+    std::error_code ec;
+    fs::create_symlink(model, link, ec);
+    if (ec) {
+        std::printf("  symlinks: can't be made here (%s), skipped\n", ec.message().c_str());
+        return;
+    }
     CHECK(modelFileUsable(link.string()));
     const fs::path dangling = dir / "dangling.onnx";
     fs::create_symlink(dir / "absent.onnx", dangling);

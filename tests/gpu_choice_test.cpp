@@ -4,6 +4,7 @@
 // the real choice on whatever this machine has.
 
 #include "GpuChoice.h"
+#include <orbis-core/Environment.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -140,17 +141,17 @@ void testOverride()
     const char *vars[] = {"DRI_PRIME", "MESA_VK_DEVICE_SELECT", "__NV_PRIME_RENDER_OFFLOAD",
                           "__VK_LAYER_NV_optimus"};
     for (const char *v : vars)
-        unsetenv(v);
+        orbiscore::env::unset(v);
     CHECK(core::gpuOverrideVariable() == nullptr);
     for (const char *v : vars) {
-        setenv(v, "1", 1);
+        orbiscore::env::set(v, "1");
         const char *got = core::gpuOverrideVariable();
         CHECK(got && std::string(got) == v);
-        unsetenv(v);
+        orbiscore::env::unset(v);
     }
-    setenv("DRI_PRIME", "", 1); // set but empty: not a pick
+    orbiscore::env::set("DRI_PRIME", ""); // set but empty: not a pick
     CHECK(core::gpuOverrideVariable() == nullptr);
-    unsetenv("DRI_PRIME");
+    orbiscore::env::unset("DRI_PRIME");
 }
 
 // Whatever this machine has: the order is every GPU once, and best() is its

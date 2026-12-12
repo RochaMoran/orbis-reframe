@@ -37,6 +37,15 @@ extern "C" {
 
 namespace {
 
+// FFmpeg's text for AVERROR(EIO): the C library's, which differs between
+// systems ("Input/output error" on Linux, "I/O error" on Windows).
+std::string eioText()
+{
+    char buf[AV_ERROR_MAX_STRING_SIZE] = {};
+    av_strerror(AVERROR(EIO), buf, sizeof buf);
+    return buf;
+}
+
 int g_failures = 0;
 
 #define CHECK(cond)                                                                                \
@@ -481,7 +490,7 @@ void testReadErrors(const std::string &a, const std::string &b)
         ffmpegfaults::arm(Call::ReadFrame, 30, AVERROR(EIO));
         const Run run = readThrough(d);
         CHECK(run.errors == 1);
-        CHECK(run.lastErr.find("Input/output error") != std::string::npos);
+        CHECK(run.lastErr.find(eioText()) != std::string::npos);
         CHECK(run.lastErr.find(a) != std::string::npos || run.lastErr.find(b) != std::string::npos);
         CHECK(run.pairs == kFrames && run.inOrder && run.inStep);
     }
@@ -566,8 +575,7 @@ void testFailedSeek(const std::string &a, const std::string &b, const std::strin
             CHECK(pairAt(d).first == i);
         ffmpegfaults::arm(Call::SeekFrame, 1, AVERROR(EIO)); // the first file's works
         CHECK(!d.seekTo(1000, err));
-        CHECK(err.find("Input/output error") != std::string::npos &&
-              err.find(b) != std::string::npos);
+        CHECK(err.find(eioText()) != std::string::npos && err.find(b) != std::string::npos);
         orbiscore::Image l0, l1;
         std::string readErr;
         CHECK(!d.readNextPair(l0, l1, nullptr, readErr) && readErr == err);
@@ -592,29 +600,31 @@ void testFailedSeek(const std::string &a, const std::string &b, const std::strin
         std::filesystem::copy_file(a, a2, std::filesystem::copy_options::overwrite_existing);
         std::filesystem::copy_file(b, b2, std::filesystem::copy_options::overwrite_existing);
         const int64_t partUs = int64_t(kFrames) * 1000000 / kFps;
-        orbiscore::FisheyeDemux d;
-        ffmpegfaults::reset();
-        std::string err;
-        CHECK(d.open(
-            std::vector<orbiscore::ClipPart>{{0, {{a, 0}, {b, 0}}}, {partUs, {{a2, 0}, {b2, 0}}}},
-            err));
-        for (int i = 0; i < kFrames; ++i)
-            CHECK(pairAt(d).first == i);
-        ffmpegfaults::arm(Call::SeekFrame, 1, AVERROR(EIO)); // the second part's second file
-        orbiscore::Image l0, l1;
-        CHECK(!d.readNextPair(l0, l1, nullptr, err));
-        CHECK(err.find("Input/output error") != std::string::npos &&
-              err.find(b2) != std::string::npos);
-        int pairs = 0;
-        bool inOrder = true;
-        for (int64_t ms = -1;; ++pairs) {
-            const auto [f0, f1] = pairAt(d, &ms);
-            if (f0 < 0)
-                break;
-            inOrder =
-                inOrder && f0 == pairs && f1 == pairs && ms == partUs / 1000 + pairs * 1000 / kFps;
+        // Closed before its files are removed: Windows doesn't delete an open file.
+        {
+            orbiscore::FisheyeDemux d;
+            ffmpegfaults::reset();
+            std::string err;
+            CHECK(d.open(std::vector<orbiscore::ClipPart>{{0, {{a, 0}, {b, 0}}},
+                                                          {partUs, {{a2, 0}, {b2, 0}}}},
+                         err));
+            for (int i = 0; i < kFrames; ++i)
+                CHECK(pairAt(d).first == i);
+            ffmpegfaults::arm(Call::SeekFrame, 1, AVERROR(EIO)); // the second part's second file
+            orbiscore::Image l0, l1;
+            CHECK(!d.readNextPair(l0, l1, nullptr, err));
+            CHECK(err.find(eioText()) != std::string::npos && err.find(b2) != std::string::npos);
+            int pairs = 0;
+            bool inOrder = true;
+            for (int64_t ms = -1;; ++pairs) {
+                const auto [f0, f1] = pairAt(d, &ms);
+                if (f0 < 0)
+                    break;
+                inOrder = inOrder && f0 == pairs && f1 == pairs &&
+                          ms == partUs / 1000 + pairs * 1000 / kFps;
+            }
+            CHECK(inOrder && pairs == kFrames);
         }
-        CHECK(inOrder && pairs == kFrames);
         std::filesystem::remove(a2);
         std::filesystem::remove(b2);
     }
@@ -860,29 +870,36 @@ void testPhotoSeries(const std::string &dir)
         return photoOf(b, greyB) == i ? i : -3;
     };
 
-    orbiscore::FisheyeDemux d;
     std::string err;
-    CHECK(d.open(parts, err));
-    CHECK(std::abs(d.lens(0).fps - 30.0) < 1e-3 && d.lens(0).width == 128); // to the µs
-    CHECK(d.lens(0).durationUs == startUs(kPhotos));
-    bool inOrder = true;
-    int photos = 0;
-    for (int64_t us = -1;; ++photos) {
-        const int i = next(d, &us);
-        if (i < 0) {
-            CHECK(i == -1);
-            break;
+    // Its own scope: the demuxer keeps the first and last photos open, and
+    // Windows doesn't delete an open file.
+    {
+        orbiscore::FisheyeDemux d;
+        CHECK(d.open(parts, err));
+        CHECK(std::abs(d.lens(0).fps - 30.0) < 1e-3 && d.lens(0).width == 128); // to the µs
+        CHECK(d.lens(0).durationUs == startUs(kPhotos));
+        bool inOrder = true;
+        int photos = 0;
+        for (int64_t us = -1;; ++photos) {
+            const int i = next(d, &us);
+            if (i < 0) {
+                CHECK(i == -1);
+                break;
+            }
+            inOrder = inOrder && i == photos && us == startUs(i);
         }
-        inOrder = inOrder && i == photos && us == startUs(i);
+        CHECK(inOrder && photos == kPhotos);
+        int64_t us = -1;
+        CHECK(d.seekTo(orbiscore::MsOfUs(startUs(13)), err) && next(d, &us) == 13 &&
+              us == startUs(13));
+        CHECK(next(d) == 14);
+        CHECK(d.seekTo(orbiscore::MsOfUs(startUs(2)), err) && next(d) == 2);
+        CHECK(d.seekTo(orbiscore::MsOfUs(startUs(7)) + 5, err) && next(d) == 8); // after 7's time
+        CHECK(d.nearestKeyframeMs(orbiscore::MsOfUs(startUs(7)) + 5) ==
+              orbiscore::MsOfUs(startUs(7)));
+        CHECK(d.nearestKeyframeMs(orbiscore::MsOfUs(startUs(7)) + 25) ==
+              orbiscore::MsOfUs(startUs(8)));
     }
-    CHECK(inOrder && photos == kPhotos);
-    int64_t us = -1;
-    CHECK(d.seekTo(orbiscore::MsOfUs(startUs(13)), err) && next(d, &us) == 13 && us == startUs(13));
-    CHECK(next(d) == 14);
-    CHECK(d.seekTo(orbiscore::MsOfUs(startUs(2)), err) && next(d) == 2);
-    CHECK(d.seekTo(orbiscore::MsOfUs(startUs(7)) + 5, err) && next(d) == 8); // after 7's time
-    CHECK(d.nearestKeyframeMs(orbiscore::MsOfUs(startUs(7)) + 5) == orbiscore::MsOfUs(startUs(7)));
-    CHECK(d.nearestKeyframeMs(orbiscore::MsOfUs(startUs(7)) + 25) == orbiscore::MsOfUs(startUs(8)));
 
     std::printf("  ... read ahead: no file left open, through all and back\n");
     {

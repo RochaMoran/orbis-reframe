@@ -867,9 +867,10 @@ int testSwappedDecoders()
     const fs::path dir = fs::temp_directory_path() / "orbis_audio_mix_test_swapped";
     fs::remove_all(dir);
     fs::create_directories(dir);
-    fs::create_symlink(fs::absolute(shipped / "enc.onnx"), dir / "enc.onnx");
-    fs::create_symlink(fs::absolute(shipped / "df_dec.onnx"), dir / "erb_dec.onnx");
-    fs::create_symlink(fs::absolute(shipped / "erb_dec.onnx"), dir / "df_dec.onnx");
+    // Copies, not symlinks: Windows makes those only for administrators.
+    fs::copy_file(shipped / "enc.onnx", dir / "enc.onnx");
+    fs::copy_file(shipped / "df_dec.onnx", dir / "erb_dec.onnx");
+    fs::copy_file(shipped / "erb_dec.onnx", dir / "df_dec.onnx");
     VI::setModelDirectory(dir.string());
     std::string why;
     CHECK(VI::available(&why));

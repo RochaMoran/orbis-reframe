@@ -18,7 +18,9 @@
 #include <cmath>
 #include <csignal>
 #include <cstdio>
+#ifndef _WIN32
 #include <sys/resource.h>
+#endif
 
 namespace {
 
@@ -75,7 +77,7 @@ void testStyleSheet()
 }
 
 // The down arrow's file in a stylesheet: its url, empty if it has none.
-QString arrowFile(const QString &qss)
+[[maybe_unused]] QString arrowFile(const QString &qss)
 {
     static const QRegularExpression arrow(QStringLiteral("down-arrow \\{[^}]*url\\(([^)]*)\\)"));
     return arrow.match(qss).captured(1);
@@ -83,9 +85,13 @@ QString arrowFile(const QString &qss)
 
 // A tinted icon whose write runs out of room (a file size limit stands in
 // for a full disk) isn't used, and the next stylesheet in that colour
-// writes it again, whole -- not the stub the first write left.
+// writes it again, whole -- not the stub the first write left. Windows has
+// no per-process file size limit to stand in.
 void testShortWrite()
 {
+#ifdef _WIN32
+    std::printf("  short write: no file size limit on Windows, skipped\n");
+#else
     theme::Colors colors = theme::themes().constFirst().colors;
     colors.icon = QColor(1, 2, 3); // a colour no theme has: not written yet
 
@@ -104,6 +110,7 @@ void testShortWrite()
     CHECK(!whole.isEmpty());
     QImageReader reader(whole);
     CHECK(reader.canRead() && !reader.read().isNull());
+#endif
 }
 
 // The colour of the most opaque pixel: the icon's stroke.

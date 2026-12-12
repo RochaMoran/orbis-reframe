@@ -1,5 +1,4 @@
 // The whole main window on the offscreen platform, without a GPU: no Vulkan
-#include "AppSettings.h"
 // instance (the viewport keeps its state but never renders) and stand-ins
 // for the clip probe and the stitch source (ClipBackend), so "camera files"
 // are any file named *.insv and frames are flat grey; audio and overlay
@@ -14,6 +13,7 @@
 // subject's box mode, the menu entries that ask for files, and the tiles to add on a single-click
 // desktop. Exit code is the failure count.
 
+#include "AppSettings.h"
 #include "ClipBackend.h"
 #include "ClipFactsCache.h"
 #include "ClipMeasurements.h"
@@ -80,6 +80,7 @@
 #include <QScrollBar>
 #include <QSet>
 #include <QSettings>
+#include <QStandardPaths>
 #include <QSignalSpy>
 #include <QSlider>
 #include <QSplitter>
@@ -318,6 +319,26 @@ void writeFile(const QString &path)
     QFile f(path);
     if (f.open(QIODevice::WriteOnly))
         f.write("not really a camera file");
+}
+
+// Whether this system can move a file to the trash. Wine, which runs the
+// Windows build's tests on Linux, has no Recycle Bin ("Not implemented");
+// Linux desktops and Windows do.
+bool trashWorks()
+{
+    static const bool works = [] {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("probe.txt"));
+        writeFile(path);
+        QFile probe(path);
+        const bool ok = probe.moveToTrash();
+        if (ok)
+            QFile::remove(probe.fileName()); // now its place in the trash
+        else
+            std::printf("  (no trash on this system: moving to it isn't checked)\n");
+        return ok;
+    }();
+    return works;
 }
 
 // Runs the event loop until `done` (called once per turn: it may consume
@@ -947,6 +968,8 @@ void testRemoveBasics(const Ctx &c, const RemovalControls &ui)
     CHECK(!QFile::exists(wiped) && !ui.pool->contains(wiped));
 
     // To the trash: the file leaves the disk and the pool too.
+    if (!trashWorks())
+        return;
     const QString binned = addRemovalFile(c, ui.pool, QStringLiteral("binned.wav"));
     ui.panel->selectPaths({binned});
     QString trashTitle;
@@ -1295,16 +1318,23 @@ void testTimelineFileRemoval(const Ctx &c)
     settle(c);
 
     // Both clips selected: both takes go to the trash.
-    c.timelineWidget->setSelectedClips({a, b}, {});
-    QString trashTitle;
-    answerMessageBox(QStringLiteral("Move to trash"), {}, nullptr, nullptr, &trashTitle);
-    key(c, Qt::Key_Delete, Qt::ShiftModifier);
-    CHECK(trashTitle == QStringLiteral("Move to trash"));
-    CHECK(!QFile::exists(c.clipA) && !QFile::exists(c.clipB));
-    CHECK(c.timeline->count() == 0);
-    CHECK(!c.project->mediaPool()->contains(c.clipA));
-    CHECK(!c.project->mediaPool()->contains(c.clipB));
-    CHECK(c.timelineWidget->selectedMainClipIds().isEmpty());
+    if (trashWorks()) {
+        c.timelineWidget->setSelectedClips({a, b}, {});
+        QString trashTitle;
+        answerMessageBox(QStringLiteral("Move to trash"), {}, nullptr, nullptr, &trashTitle);
+        key(c, Qt::Key_Delete, Qt::ShiftModifier);
+        CHECK(trashTitle == QStringLiteral("Move to trash"));
+        CHECK(!QFile::exists(c.clipA) && !QFile::exists(c.clipB));
+        CHECK(c.timeline->count() == 0);
+        CHECK(!c.project->mediaPool()->contains(c.clipA));
+        CHECK(!c.project->mediaPool()->contains(c.clipB));
+        CHECK(c.timelineWidget->selectedMainClipIds().isEmpty());
+    } else {
+        c.timeline->removeClip(a); // as the trash would have left it
+        c.timeline->removeClip(b);
+        c.project->mediaPool()->remove({c.clipA, c.clipB});
+        settle(c);
+    }
 
     // The same for a permanent delete.
     writeFile(c.clipA);
@@ -3196,13 +3226,17 @@ void testDeleteKeyFollowsFocus(const Ctx &c)
     if (clips > 0)
         emit c.timelineWidget->clipSelected(c.timeline->clipAt(0).id);
     settle(c);
-    focusOn(list, MediaPoolPanel::ViewMode::List, trashFile);
-    QString trashTitle;
-    answerMessageBox(QStringLiteral("Move to trash"), {}, nullptr, nullptr, &trashTitle);
-    CHECK(pressWatched(Qt::Key_Delete, Qt::ShiftModifier));
-    CHECK(waitFor([&] { return !pool->contains(trashFile); }));
-    CHECK(trashTitle == QStringLiteral("Move to trash"));
-    CHECK(!QFile::exists(trashFile) && c.timeline->count() == clips);
+    if (trashWorks()) {
+        focusOn(list, MediaPoolPanel::ViewMode::List, trashFile);
+        QString trashTitle;
+        answerMessageBox(QStringLiteral("Move to trash"), {}, nullptr, nullptr, &trashTitle);
+        CHECK(pressWatched(Qt::Key_Delete, Qt::ShiftModifier));
+        CHECK(waitFor([&] { return !pool->contains(trashFile); }));
+        CHECK(trashTitle == QStringLiteral("Move to trash"));
+        CHECK(!QFile::exists(trashFile) && c.timeline->count() == clips);
+    } else {
+        pool->remove({trashFile});
+    }
     focusOn(list, MediaPoolPanel::ViewMode::List, wipeFile);
     QString wipeTitle;
     answerMessageBox(QStringLiteral("Delete permanently"), {}, nullptr, nullptr, &wipeTitle);
@@ -5407,6 +5441,19 @@ int main(int argc, char **argv)
     for (const char *dir : {"/config", "/data", "/cache"})
         QDir().mkpath(home.path() + QLatin1String(dir));
     QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+#ifdef _WIN32
+    // Windows' data and cache folders don't follow XDG_*: Qt's test-mode
+    // ones instead (under qttest), emptied so no earlier run's state is in
+    // them.
+    QStandardPaths::setTestModeEnabled(true);
+    for (auto where : {QStandardPaths::AppDataLocation, QStandardPaths::AppLocalDataLocation,
+                       QStandardPaths::CacheLocation, QStandardPaths::GenericDataLocation,
+                       QStandardPaths::GenericCacheLocation}) {
+        const QString dir = QStandardPaths::writableLocation(where);
+        if (dir.contains(QLatin1String("qttest")))
+            QDir(dir).removeRecursively();
+    }
+#endif
     QApplication app(argc, argv);
     // As the app does: QApplication applies the user's LC_NUMERIC, and a
     // decimal comma here would make this test write "0,9" into a LUT the

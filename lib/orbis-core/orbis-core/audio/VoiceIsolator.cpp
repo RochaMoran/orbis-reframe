@@ -2,16 +2,21 @@
 #include <orbis-core/audio/VoiceIsolator.h>
 #include <orbis-core/audio/StftStream.h>
 
-// ONNX Runtime is loaded on first use (dlopen), not linked: the app starts
-// without it installed, and Debian's build prints ~2000 lines of "Schema
-// error: ... already registered" while loading (harmless: its ONNX operator
-// schemas are registered twice), which go to /dev/null that way.
+// ONNX Runtime is loaded on first use, not linked: the app starts without
+// it installed, and Debian's build prints ~2000 lines of "Schema error: ...
+// already registered" while loading (harmless: its ONNX operator schemas
+// are registered twice), which go to the null device that way.
 #define ORT_API_MANUAL_INIT
 #include <onnxruntime_cxx_api.h>
 
-#include <dlfcn.h>
+#include <orbis-core/DynamicLibrary.h>
+
 #include <fcntl.h>
+#ifdef _WIN32
+#include <io.h>
+#else
 #include <unistd.h>
+#endif
 
 #include <algorithm>
 #include <array>
@@ -109,12 +114,20 @@ constexpr const char *kErbOut[] = {"m"};
 constexpr const char *kDfIn[] = {"emb", "c0"};
 constexpr const char *kDfOut[] = {"coefs"};
 
-// Runs `f` with stderr pointed at /dev/null.
+#ifdef _WIN32
+constexpr const char *kNullDevice = "NUL";
+constexpr int kNoInherit = O_NOINHERIT;
+#else
+constexpr const char *kNullDevice = "/dev/null";
+constexpr int kNoInherit = O_CLOEXEC;
+#endif
+
+// Runs `f` with stderr pointed at the null device.
 template <typename F> void quietly(F &&f)
 {
     std::fflush(stderr);
     const int saved = dup(2);
-    const int null = open("/dev/null", O_WRONLY | O_CLOEXEC);
+    const int null = open(kNullDevice, O_WRONLY | kNoInherit);
     if (saved >= 0 && null >= 0)
         dup2(null, 2);
     if (null >= 0)
@@ -136,34 +149,37 @@ template <typename F> void quietly(F &&f)
     }
 }
 
-// dlopen()s ONNX Runtime and hands its API to the C++ wrapper. Empty on
+// Loads ONNX Runtime and hands its API to the C++ wrapper. Empty on
 // success, else why not.
 std::string loadRuntime()
 {
-    // Debian's soname is the 1.x version, which ORT_API_VERSION is.
     const std::string names[] = {
 #ifdef ORBISCORE_ORT_LIBRARY
         ORBISCORE_ORT_LIBRARY, // the one found at build time
 #endif
+#ifdef _WIN32
+        "onnxruntime.dll"
+#else
+        // Debian's soname is the 1.x version, which ORT_API_VERSION is.
         "libonnxruntime.so.1." + std::to_string(ORT_API_VERSION), "libonnxruntime.so.1",
-        "libonnxruntime.so"};
-    void *lib = nullptr;
-    std::string err;
+        "libonnxruntime.so"
+#endif
+    };
+    DynamicLibrary lib;
     quietly([&] {
         for (const std::string &n : names)
-            if ((lib = dlopen(n.c_str(), RTLD_NOW | RTLD_LOCAL)))
+            if ((lib = DynamicLibrary(n)).loaded())
                 break;
-        if (!lib)
-            err = dlerror();
     });
-    if (!lib)
-        return "can't load ONNX Runtime: " + err;
+    if (!lib.loaded())
+        return "can't load ONNX Runtime: " + lib.error();
     using GetApiBase = const OrtApiBase *(*)();
-    const auto base = reinterpret_cast<GetApiBase>(dlsym(lib, "OrtGetApiBase"));
+    const auto base = reinterpret_cast<GetApiBase>(lib.symbol("OrtGetApiBase"));
     const OrtApi *api = base ? base()->GetApi(ORT_API_VERSION) : nullptr;
     if (!api)
         return "ONNX Runtime too old (need API version " + std::to_string(ORT_API_VERSION) + ")";
     Ort::InitApi(api);
+    lib.leak(); // the API table lives in the library
     return {};
 }
 

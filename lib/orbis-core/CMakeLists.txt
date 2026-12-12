@@ -78,6 +78,8 @@ target_link_libraries(insv_trailer_dump PRIVATE orbiscore_metadata)
 # project model links this for GyroStabilizer, so it must stay
 # dependency-free.
 add_library(orbiscore STATIC
+    orbis-core/DynamicLibrary.h
+    orbis-core/DynamicLibrary.cpp
     orbis-core/stitch/BlurQuads.h
     orbis-core/stitch/BlurQuads.cpp
     orbis-core/metadata/FramePts.h
@@ -122,7 +124,7 @@ add_library(orbiscore STATIC
     orbis-core/Ycbcr.cpp
 )
 target_include_directories(orbiscore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(orbiscore PUBLIC orbiscore_metadata Threads::Threads)
+target_link_libraries(orbiscore PUBLIC orbiscore_metadata Threads::Threads PRIVATE ${CMAKE_DL_LIBS})
 add_library(orbis-core::orbiscore ALIAS orbiscore)
 
 # --- orbiscore_media: the FFmpeg-dependent piece (decode a fisheye frame from a
@@ -191,7 +193,6 @@ if(FFMPEG_FOUND)
         message(STATUS "ONNX Runtime headers: ${ONNXRUNTIME_INCLUDE_DIR} -- voice noise modes on")
         target_sources(orbiscore_media PRIVATE orbis-core/audio/VoiceIsolator.h orbis-core/audio/VoiceIsolator.cpp)
         target_include_directories(orbiscore_media PRIVATE ${ONNXRUNTIME_INCLUDE_DIR})
-        target_link_libraries(orbiscore_media PRIVATE ${CMAKE_DL_LIBS})
         target_compile_definitions(orbiscore_media PUBLIC ORBISCORE_HAVE_VOICE)
         # The headers' ORT_API_VERSION is the runtime's 1.x minor version,
         # after which Debian names it: libonnxruntime1.23, .so.1.23 (Debian
@@ -206,10 +207,11 @@ if(FFMPEG_FOUND)
         # The library found here is tried first (an ONNXRUNTIME_ROOT copy
         # isn't on the loader's path). A bundle that carries its own (the
         # AppImage) turns it off, so the bundled one loads, not the build
-        # machine's path on the user's system.
+        # machine's path on the user's system. On Windows what's found is the
+        # import library, not the DLL, and the DLL sits next to the program.
         option(ORBIS_ORT_BUILD_PATH
             "Try the ONNX Runtime library found at build time before the loader's search" ON)
-        if(ONNXRUNTIME_LIBRARY AND ORBIS_ORT_BUILD_PATH)
+        if(ONNXRUNTIME_LIBRARY AND ORBIS_ORT_BUILD_PATH AND NOT WIN32)
             target_compile_definitions(orbiscore_media PRIVATE
                 ORBISCORE_ORT_LIBRARY="${ONNXRUNTIME_LIBRARY}")
         endif()

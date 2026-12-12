@@ -11,7 +11,7 @@ extern "C" {
 #include <libswscale/swscale.h>
 }
 
-#include <dlfcn.h>
+#include <orbis-core/DynamicLibrary.h>
 
 #include "GpuChoice.h" // core::gpuChoice
 #include "Log.h"
@@ -106,16 +106,16 @@ void closeEncoder(Encoder &e)
 }
 
 // FFmpeg ships the *_nvenc encoders whether or not the NVIDIA driver is
-// installed; the driver library is dlopen'ed when the encoder is opened, so
+// installed; the driver library is loaded when the encoder is opened, so
 // look for it first: its absence is what the "install libnvidia-encode1"
-// hint is for.
-bool nvencLibraryPresent()
-{
-    void *h = dlopen("libnvidia-encode.so.1", RTLD_LAZY | RTLD_LOCAL);
-    if (h)
-        dlclose(h);
-    return h != nullptr;
-}
+// hint is for (on Windows the driver always brings it).
+#ifdef _WIN32
+constexpr const char *kNvencLibrary = "nvEncodeAPI64.dll";
+#else
+constexpr const char *kNvencLibrary = "libnvidia-encode.so.1";
+#endif
+
+bool nvencLibraryPresent() { return orbiscore::DynamicLibrary(kNvencLibrary).loaded(); }
 
 // The backends openEncoder() tries, in order: NVENC, then VAAPI (the
 // on-by-default route in Mesa; Vulkan video encode is still opt-in on RADV
@@ -239,7 +239,7 @@ bool encoderUsableOn(const char *encName, const char *vaapiNode, AVBufferRef **d
     AVBufferRef *hw = nullptr;
     if (dev == AV_HWDEVICE_TYPE_NONE) {
         if (!nvencLibraryPresent()) {
-            why = "libnvidia-encode.so.1 not found";
+            why = std::string(kNvencLibrary) + " not found";
             return false;
         }
     } else if (dev == AV_HWDEVICE_TYPE_VULKAN) {

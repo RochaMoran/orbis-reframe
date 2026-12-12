@@ -2,13 +2,17 @@
 
 #include "../core/Log.h"
 
-// Only what playback needs: the device API on the Linux sound servers (and
-// the null device for tests). WASAPI joins the list with a Windows build.
+// Only what playback needs: the device API on the Linux sound servers, or
+// WASAPI on Windows (and the null device for tests).
 #define MINIAUDIO_IMPLEMENTATION
 #define MA_ENABLE_ONLY_SPECIFIC_BACKENDS
+#ifdef _WIN32
+#define MA_ENABLE_WASAPI
+#else
 #define MA_ENABLE_PULSEAUDIO
 #define MA_ENABLE_ALSA
 #define MA_ENABLE_JACK
+#endif
 #define MA_ENABLE_NULL
 #define MA_NO_DECODING
 #define MA_NO_ENCODING
@@ -21,6 +25,8 @@
 #include <sys/time.h>
 
 #include <algorithm>
+#include <chrono>
+#include <iterator>
 #include <cstdio>
 #include <cstring>
 #include <mutex>
@@ -52,9 +58,8 @@ using PaOperationUnref = void (*)(void *op);
 // The clock libpulse stamps its timing info with.
 double wallSeconds()
 {
-    timeval tv;
-    gettimeofday(&tv, nullptr);
-    return static_cast<double>(tv.tv_sec) + static_cast<double>(tv.tv_usec) * 1e-6;
+    return std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch())
+        .count();
 }
 
 // How far a timing reading is extrapolated. Readings arrive with every
@@ -125,6 +130,7 @@ struct AudioOutput::Impl {
     // thread, the only one where touching the stream is safe.
     void readPulseClock()
     {
+#ifdef MA_HAS_PULSEAUDIO
         void *stream = dev.pulse.pStreamPlayback;
         if (const PaTimingInfo *ti = paGet(stream); ti && !ti->read_index_corrupt) {
             // What the server has read from the stream, less what is still in
@@ -145,6 +151,7 @@ struct AudioOutput::Impl {
         }
         if (void *op = paUpdate(stream, nullptr, nullptr))
             paUnref(op);
+#endif
     }
 };
 
@@ -162,10 +169,16 @@ AudioOutput::AudioOutput(Pull pull, Backend backend)
     cc.pulse.pApplicationName = "orbis-reframe";
     // An explicit list: left to itself miniaudio would fall back to its null
     // device and "play" into nothing with no sign that there's no sound.
+#ifdef _WIN32
+    const ma_backend system[] = {ma_backend_wasapi};
+#else
     const ma_backend system[] = {ma_backend_pulseaudio, ma_backend_alsa, ma_backend_jack};
+#endif
     const ma_backend null[] = {ma_backend_null};
     const bool useNull = backend == Backend::Null;
-    ma_result r = ma_context_init(useNull ? null : system, useNull ? 1 : 3, &cc, &d->ctx);
+    ma_result r =
+        ma_context_init(useNull ? null : system,
+                        useNull ? 1 : static_cast<ma_uint32>(std::size(system)), &cc, &d->ctx);
     if (r != MA_SUCCESS) {
         d->description =
             std::string("none (no sound server found: ") + ma_result_description(r) + ")";
@@ -207,6 +220,7 @@ AudioOutput::AudioOutput(Pull pull, Backend backend)
     d->bufferFrames = static_cast<double>(d->dev.playback.internalPeriodSizeInFrames) *
                       d->dev.playback.internalPeriods * d->rateRatio;
 
+#ifdef MA_HAS_PULSEAUDIO
     if (d->ctx.backend == ma_backend_pulseaudio) {
         void *so = d->ctx.pulse.pulseSO;
         d->paUpdate = reinterpret_cast<PaUpdateTimingInfo>(
@@ -218,6 +232,7 @@ AudioOutput::AudioOutput(Pull pull, Backend backend)
         if (!d->paUpdate || !d->paGet || !d->paUnref)
             d->paUpdate = nullptr;
     }
+#endif
 
     char line[512];
     // The device is the default output when the stream opened; the user may

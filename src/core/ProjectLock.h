@@ -40,6 +40,10 @@ public:
 
     // The lock file of project file `projectFile`.
     static QString pathFor(const QString &projectFile);
+    // This computer's name as QLockFile writes it into a lock: the host name
+    // on Linux, the computer (NetBIOS) name on Windows -- not
+    // QSysInfo::machineHostName() there, which can differ even in case.
+    static QString thisMachine();
 
 private:
     QString m_projectFile;

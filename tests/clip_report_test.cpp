@@ -172,7 +172,7 @@ void compareGolden(const ojson &report)
     CHECK(want.str() == text);
     if (want.str() != text) {
         const std::string got =
-            std::filesystem::temp_directory_path() / "clip_report_golden.got.json";
+            (std::filesystem::temp_directory_path() / "clip_report_golden.got.json").string();
         std::ofstream(got) << text;
         std::printf("  differs from the golden file; this run's in %s\n", got.c_str());
     }
@@ -341,6 +341,13 @@ void testFolders()
                          {"/home/a/My Clips"}) == "[camera] VID_1.insv: no field 27");
     CHECK(WithoutFolders("can't read /media/card/DCIM/x.mp4 (gone)") == "can't read x.mp4 (gone)");
     CHECK(WithoutFolders("ratio 3/4 stays") == "ratio 3/4 stays");
+    // Windows paths: a known folder, a drive's, a server's.
+    CHECK(WithoutFolders("[camera] C:\\Users\\a\\My Clips\\VID_1.insv: no field 27",
+                         {"C:\\Users\\a\\My Clips"}) == "[camera] VID_1.insv: no field 27");
+    CHECK(WithoutFolders("can't read D:\\DCIM\\Camera01\\x.mp4 (gone)") ==
+          "can't read x.mp4 (gone)");
+    CHECK(WithoutFolders("in \\\\nas\\clips\\x.mp4, E:/y.mp4") == "in x.mp4, y.mp4");
+    CHECK(WithoutFolders("ratio 3\\4 stays") == "ratio 3\\4 stays");
 }
 
 } // namespace

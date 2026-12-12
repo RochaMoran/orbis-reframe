@@ -264,17 +264,24 @@ std::string WithoutFolders(const std::string &text, const std::vector<std::strin
     std::vector<std::string> longestFirst = folders;
     std::sort(longestFirst.begin(), longestFirst.end(),
               [](const std::string &a, const std::string &b) { return a.size() > b.size(); });
-    for (std::string f : longestFirst) {
-        if (f.empty())
+    for (const std::string &folder : longestFirst) {
+        if (folder.empty())
             continue;
-        if (f.back() != '/')
-            f += '/';
-        for (size_t at; (at = s.find(f)) != std::string::npos;)
-            s.erase(at, f.size());
+        // Windows paths end their folders with either separator.
+        for (const char sep : {'/', '\\'}) {
+            const std::string f =
+                folder.back() == '/' || folder.back() == '\\' ? folder : folder + sep;
+            for (size_t at; (at = s.find(f)) != std::string::npos;)
+                s.erase(at, f.size());
+        }
     }
     // A slash-led run of names with at least one more slash: its folders.
     static const std::regex rest(R"((^|[\s"'(=:,])(/[^/\s"'():,;]+)+/)");
-    return std::regex_replace(s, rest, "$1");
+    // A Windows path's: from its drive (C:\) or server (\\host\) on, to
+    // its last separator.
+    static const std::regex windows(
+        R"((^|[\s"'(=,])(?:[A-Za-z]:[\\/]|\\\\)(?:[^\\/\s"'():,;]+[\\/])*)");
+    return std::regex_replace(std::regex_replace(s, rest, "$1"), windows, "$1");
 }
 
 } // namespace camera::report

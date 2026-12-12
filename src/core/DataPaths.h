@@ -6,7 +6,9 @@
 // by the .deb (/usr/bin -> /usr/share/orbis-reframe) or an unpacked tarball
 // (<dir>/bin -> <dir>/share/orbis-reframe) -- they sit at <exe
 // dir>/../share/orbis-reframe, found from /proc/self/exe so the install can be
-// anywhere and the binary can be reached through a symlink. Development builds,
+// anywhere and the binary can be reached through a symlink. The Windows
+// folder has the program at its top and the data in its share/orbis-reframe
+// folder. Development builds,
 // which run from build/, fall back to the source tree
 // (ORBIS_SOURCE_TREE_FALLBACK, off in packaged builds). No Qt, no other deps.
 namespace core::paths {

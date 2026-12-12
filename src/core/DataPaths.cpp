@@ -3,17 +3,38 @@
 #include <filesystem>
 #include <system_error>
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 namespace core::paths {
 
 namespace fs = std::filesystem;
 
 std::string installedDataDir()
 {
+#ifdef _WIN32
+    // The Windows folder has the program at its top, the data beside it in
+    // share\orbis-reframe.
+    std::wstring buf(MAX_PATH, L'\0');
+    for (;;) {
+        const DWORD n = GetModuleFileNameW(nullptr, buf.data(), static_cast<DWORD>(buf.size()));
+        if (n == 0)
+            return {};
+        if (n < buf.size()) {
+            buf.resize(n);
+            break;
+        }
+        buf.resize(buf.size() * 2);
+    }
+    return (fs::path(buf).parent_path() / "share" / "orbis-reframe").string();
+#else
     std::error_code ec;
     const fs::path exe = fs::read_symlink("/proc/self/exe", ec);
     if (ec || exe.empty())
         return {};
     return (exe.parent_path().parent_path() / "share" / "orbis-reframe").string();
+#endif
 }
 
 std::string modelDir(const std::string &name)

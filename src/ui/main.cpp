@@ -1,10 +1,10 @@
 // Before any Qt header: QVulkanInstance defines VK_NO_PROTOTYPES (see
-#include "AppSettings.h"
 // EquirectViewportWindow.cpp).
 #include <vulkan/vulkan.h>
 
 #include <QApplication>
 #include <QSettings>
+#include <QSysInfo>
 #include <QLoggingCategory>
 #include <QMessageBox>
 #include <QProcess>
@@ -13,6 +13,7 @@
 #include <QVulkanInstance>
 #include <QWidget>
 
+#include "AppSettings.h"
 #include "GpuSetting.h"
 #include "MainWindow.h"
 #include "SmokeTest.h"
@@ -37,7 +38,11 @@ extern "C" {
 #include <orbis-core/audio/VoiceIsolator.h>
 #endif
 
+#ifdef _WIN32
+#include <windows.h>
+#else
 #include <sys/utsname.h>
+#endif
 
 #include <clocale>
 #include <cstdio>
@@ -47,6 +52,21 @@ extern "C" {
 #include <vector>
 
 namespace {
+
+#ifdef _WIN32
+// The Windows program is a GUI one, so starting it from Explorer opens no
+// console window. Started from a terminal, it writes to that terminal --
+// --version, --help, --clip-report and the log -- unless its output is
+// already redirected somewhere.
+void attachParentConsole()
+{
+    const HANDLE err = GetStdHandle(STD_ERROR_HANDLE);
+    if ((err && err != INVALID_HANDLE_VALUE) || !AttachConsole(ATTACH_PARENT_PROCESS))
+        return;
+    std::freopen("CONOUT$", "w", stdout);
+    std::freopen("CONOUT$", "w", stderr);
+}
+#endif
 
 // Qt word-wraps a tooltip only when it is rich text; a long plain one is shown
 // as one line, as wide as the screen. Turn every long plain tooltip into rich
@@ -124,8 +144,14 @@ int clipReportCommand(int argc, char *argv[], int at)
         return 2;
     }
     std::vector<std::string> diag = {std::string("orbis-reframe ") + core::version::string()};
+#ifdef _WIN32
+    diag.push_back("System: " + QSysInfo::prettyProductName().toStdString() + " " +
+                   QSysInfo::kernelVersion().toStdString() + " " +
+                   QSysInfo::currentCpuArchitecture().toStdString());
+#else
     if (utsname u{}; uname(&u) == 0)
         diag.push_back(std::string("System: ") + u.sysname + " " + u.release + " " + u.machine);
+#endif
     const core::GpuChoice &choice = core::gpuChoice();
     if (choice.gpus.empty())
         diag.push_back("GPU: none found (no Vulkan device)");
@@ -183,6 +209,9 @@ int clipReportCommand(int argc, char *argv[], int at)
 
 int main(int argc, char *argv[])
 {
+#ifdef _WIN32
+    attachParentConsole();
+#endif
     // Answered before anything Qt or Vulkan starts, so they work without a
     // Wayland session or GPU (scripts, package checks, bug reports).
     for (int i = 1; i < argc; ++i) {
@@ -221,6 +250,7 @@ int main(int argc, char *argv[])
             return clipReportCommand(argc, argv, i);
     }
 
+#ifndef _WIN32
     // Wayland only, no X11/XWayland fallback. Setting this
     // before QApplication is constructed means a missing/broken Wayland
     // plugin fails startup instead of silently falling back to xcb.
@@ -232,6 +262,7 @@ int main(int argc, char *argv[])
     // respects an explicit override.
     if (qEnvironmentVariableIsEmpty("QT_VULKAN_LIB"))
         qputenv("QT_VULKAN_LIB", "libvulkan.so.1");
+#endif
 
     QApplication app(argc, argv);
     // What to open, read once Qt has taken its own options out of argv: a
@@ -331,6 +362,13 @@ int main(int argc, char *argv[])
             vulkanProblem = QObject::tr("Vulkan found no graphics card.");
     }
     if (!vulkanProblem.isEmpty()) {
+#ifdef _WIN32
+        const QString text =
+            vulkanProblem + QLatin1Char(' ') +
+            QObject::tr("orbis-reframe needs a graphics card with Vulkan support.\n\n"
+                        "Install or update the card's graphics driver from its maker's "
+                        "website (NVIDIA, AMD or Intel) and restart the computer.");
+#else
         const QString text =
             vulkanProblem + QLatin1Char(' ') +
             QObject::tr("orbis-reframe needs a graphics card with Vulkan support.\n\n"
@@ -339,6 +377,7 @@ int main(int argc, char *argv[])
                         "With AMD or Intel: sudo apt install mesa-vulkan-drivers. "
                         "\"vulkaninfo --summary\" (package vulkan-tools) should then list the "
                         "card.");
+#endif
         std::fprintf(stderr, "%s\n", text.toLocal8Bit().constData());
         QMessageBox::critical(nullptr, QStringLiteral("orbis-reframe"), text);
         return 1;
@@ -386,10 +425,12 @@ int main(int argc, char *argv[])
         QProcess next;
         next.setProgram(self);
         next.setArguments(restartArgs);
+#ifndef _WIN32
         // Nothing of this process's open files: the AppImage runtime gives
         // the app a descriptor on its mount, and one passed on would keep the
         // old mount (and its runtime) alive as long as the new orbis-reframe.
         next.setUnixProcessParameters(QProcess::UnixProcessFlag::CloseFileDescriptors);
+#endif
         if (!next.startDetached())
             std::fprintf(stderr, "couldn't start orbis-reframe again (%s)\n",
                          self.toLocal8Bit().constData());

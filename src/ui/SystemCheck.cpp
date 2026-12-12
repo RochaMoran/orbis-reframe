@@ -45,6 +45,12 @@ QString hwEncoderReport()
 
 QString hwEncoderMissingText()
 {
+#ifdef _WIN32
+    return tr("Exporting needs a hardware video encoder (NVIDIA NVENC or Vulkan "
+              "video), and none was found. Editing and playback work, but File ▸ "
+              "Export flat video… doesn't.\n\nWith an NVIDIA card, install or update "
+              "the graphics driver from NVIDIA's website; it includes the encoder.");
+#endif
     return tr("Exporting needs a hardware video encoder (NVIDIA NVENC, Vulkan "
               "video or VAAPI), and none was found. Editing and playback work, "
               "but File ▸ Export flat video… doesn't.\n\nWith an NVIDIA card, "

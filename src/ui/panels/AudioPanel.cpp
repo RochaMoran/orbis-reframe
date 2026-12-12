@@ -201,6 +201,15 @@ AudioClipSection::AudioClipSection(QWidget *parent)
                     const QSignalBlocker block(m_noiseMode);
                     m_noiseMode->setCurrentIndex(m_lastNoiseIndex);
                 }
+#ifdef _WIN32
+                // The Windows download carries ONNX Runtime itself.
+                QMessageBox::warning(
+                    this, tr("Noise reduction"),
+                    tr("The voice modes can't run on this computer: %1\n\nThey need ONNX Runtime "
+                       "and the DeepFilterNet model, which both come with orbis-reframe "
+                       "(unpack the download again if they're missing).")
+                        .arg(QString::fromStdString(why)));
+#else
                 QMessageBox::warning(
                     this, tr("Noise reduction"),
                     tr("The voice modes can't run on this computer: %1\n\nThey need ONNX Runtime "
@@ -208,6 +217,7 @@ AudioClipSection::AudioClipSection(QWidget *parent)
                        "model that comes with orbis-reframe (reinstall orbis-reframe if it's "
                        "missing).")
                         .arg(QString::fromStdString(why), QString::fromLatin1(kOrtPackage)));
+#endif
                 return;
             }
         }

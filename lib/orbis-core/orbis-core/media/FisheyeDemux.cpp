@@ -3,12 +3,17 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstring>
+#include <memory>
 #include <string>
 #include <utility>
 
 extern "C" {
 #include <libavcodec/avcodec.h>
+#include <libavformat/avformat.h>
+#include <libavutil/hwcontext.h>
+#include <libavutil/pixdesc.h>
 #include <libswscale/swscale.h>
 }
 
@@ -19,6 +24,8 @@ FisheyeDemux::~FisheyeDemux() { close(); }
 void FisheyeDemux::close()
 {
     m_demux.close();
+    av_frame_free(&m_download);
+    av_frame_free(&m_planar);
     // What the next file's lenses are cut to is its own: whole frames unless
     // its open says otherwise.
     m_rect[0] = m_rect[1] = LensRect{};
@@ -35,6 +42,26 @@ bool CpuDecoderSetup(const AVStream *, const AVCodec *, AVCodecContext *ctx, std
     ctx->thread_count = 0; // let FFmpeg pick; frame+slice threading
     return true;
 }
+
+// get_format for the VA-API decoders: VA-API or nothing. FFmpeg offers the
+// software format too, and asks again without VA-API when its hardware
+// decoder can't start; taking neither makes that a decode error, which
+// open() reports, instead of a "VA-API" decode running on the processor.
+enum AVPixelFormat pickVaapi(AVCodecContext *, const enum AVPixelFormat *fmts)
+{
+    for (const enum AVPixelFormat *p = fmts; *p != AV_PIX_FMT_NONE; ++p)
+        if (*p == AV_PIX_FMT_VAAPI)
+            return AV_PIX_FMT_VAAPI;
+    return AV_PIX_FMT_NONE;
+}
+
+// Both lenses' frames are one picture: a stream holding both lenses hands
+// its frame out twice. A VA-API frame has no planes in memory, only its
+// surface (data[3]).
+bool samePicture(const AVFrame *a, const AVFrame *b)
+{
+    return a->data[0] == b->data[0] && a->data[3] == b->data[3];
+}
 } // namespace
 
 bool FisheyeDemux::open(const std::string &path, std::string &err)
@@ -50,11 +77,153 @@ bool FisheyeDemux::open(const std::vector<LensSource> &lenses, std::string &err)
 
 bool FisheyeDemux::open(const std::vector<ClipPart> &parts, std::string &err)
 {
+    return openWith(parts, nullptr, err);
+}
+
+bool FisheyeDemux::open(const std::vector<ClipPart> &parts, AVBufferRef *vaapiDevice,
+                        std::string &err)
+{
+    if (!vaapiDevice || reinterpret_cast<const AVHWDeviceContext *>(vaapiDevice->data)->type !=
+                            AV_HWDEVICE_TYPE_VAAPI) {
+        err = "no VA-API device";
+        return false;
+    }
+    return openWith(parts, vaapiDevice, err);
+}
+
+bool FisheyeDemux::openWith(const std::vector<ClipPart> &parts, AVBufferRef *vaapiDevice,
+                            std::string &err)
+{
     close();
     for (size_t i = 0; i < 2; ++i)
         m_rect[i] =
             !parts.empty() && i < parts[0].lenses.size() ? parts[0].lenses[i].rect : LensRect{};
-    return m_demux.open(parts, CpuDecoderSetup, err);
+    if (!vaapiDevice)
+        return m_demux.open(parts, CpuDecoderSetup, err);
+
+    // The set-up outlives open(): a series of stills sets decoders up as it
+    // reads ahead. So it holds a reference of its own.
+    std::shared_ptr<AVBufferRef> device(av_buffer_ref(vaapiDevice),
+                                        [](AVBufferRef *b) { av_buffer_unref(&b); });
+    if (!device) {
+        err = "out of memory";
+        return false;
+    }
+    const auto setup = [device](const AVStream *st, const AVCodec *dec, AVCodecContext *ctx,
+                                std::string &e) {
+        const AVCodecID codec = st->codecpar->codec_id;
+        if (codec != AV_CODEC_ID_HEVC && codec != AV_CODEC_ID_H264) {
+            e = std::string("no VA-API decode for ") + dec->name;
+            return false;
+        }
+        ctx->hw_device_ctx = av_buffer_ref(device.get());
+        if (!ctx->hw_device_ctx) {
+            e = "out of memory";
+            return false;
+        }
+        ctx->get_format = pickVaapi;
+        // Two frame threads: the next frame decodes on the GPU while the
+        // last is copied and converted. Measured as fast as FFmpeg's own
+        // count (up to 16), each of which holds a picture on the card.
+        ctx->thread_count = 2;
+        return true;
+    };
+    if (!m_demux.open(parts, setup, err)) {
+        close();
+        return false;
+    }
+    for (int l = 0; l < m_demux.lensCount(); ++l) {
+        std::string e;
+        const AVFrame *f = m_demux.peekFrame(l, &e);
+        if (f && f->format == AV_PIX_FMT_VAAPI)
+            continue;
+        err = "the VA-API decoder didn't start on lens " + std::to_string(l) +
+              (e.empty() ? std::string(f ? " (frames not on the GPU)" : " (no frame decoded)")
+                         : " (" + e + ")");
+        close();
+        return false;
+    }
+    return true;
+}
+
+namespace {
+// `f` set up as a `format` picture of `w` x `h`, its buffers kept while
+// those stay. False when they can't be allocated.
+bool reuseFrame(AVFrame *f, int format, int w, int h)
+{
+    if (f->format == format && f->width == w && f->height == h && f->buf[0])
+        return true;
+    av_frame_unref(f);
+    f->format = format;
+    f->width = w;
+    f->height = h;
+    if (av_frame_get_buffer(f, 0) >= 0)
+        return true;
+    av_frame_unref(f);
+    return false;
+}
+
+// NV12 / P010 (`src`, a VA-API frame copied to memory) as the planar
+// yuv420p / yuv420p10 the software decoder gives (`dst`, set up for it):
+// the chroma pairs split, P010's samples moved from the top of their 16
+// bits to the bottom. Lossless, so the swscale conversion after it is the
+// software decode's and gives the same RGB; its semi-planar input paths
+// round differently (up to 2 levels off).
+template <typename T> void splitPlanes(const AVFrame *src, AVFrame *dst, int shift)
+{
+    const int w = src->width;
+    const int h = src->height;
+    for (int y = 0; y < h; ++y) {
+        const T *s = reinterpret_cast<const T *>(src->data[0] +
+                                                 static_cast<ptrdiff_t>(y) * src->linesize[0]);
+        T *d = reinterpret_cast<T *>(dst->data[0] + static_cast<ptrdiff_t>(y) * dst->linesize[0]);
+        for (int x = 0; x < w; ++x)
+            d[x] = static_cast<T>(s[x] >> shift);
+    }
+    const int cw = (w + 1) / 2;
+    const int ch = (h + 1) / 2;
+    for (int y = 0; y < ch; ++y) {
+        const T *s = reinterpret_cast<const T *>(src->data[1] +
+                                                 static_cast<ptrdiff_t>(y) * src->linesize[1]);
+        T *u = reinterpret_cast<T *>(dst->data[1] + static_cast<ptrdiff_t>(y) * dst->linesize[1]);
+        T *v = reinterpret_cast<T *>(dst->data[2] + static_cast<ptrdiff_t>(y) * dst->linesize[2]);
+        for (int x = 0; x < cw; ++x) {
+            u[x] = static_cast<T>(s[2 * x] >> shift);
+            v[x] = static_cast<T>(s[2 * x + 1] >> shift);
+        }
+    }
+}
+} // namespace
+
+bool FisheyeDemux::download(const AVFrame *frm, std::string &err)
+{
+    const auto *fc = reinterpret_cast<const AVHWFramesContext *>(frm->hw_frames_ctx->data);
+    const bool tenBit = fc->sw_format == AV_PIX_FMT_P010;
+    if (fc->sw_format != AV_PIX_FMT_NV12 && !tenBit) {
+        err = std::string("the GPU decodes to ") +
+              (av_get_pix_fmt_name(fc->sw_format) ? av_get_pix_fmt_name(fc->sw_format) : "?") +
+              ", not NV12 or P010";
+        return false;
+    }
+    if ((!m_download && !(m_download = av_frame_alloc())) ||
+        (!m_planar && !(m_planar = av_frame_alloc())) ||
+        !reuseFrame(m_download, fc->sw_format, frm->width, frm->height) ||
+        !reuseFrame(m_planar, tenBit ? AV_PIX_FMT_YUV420P10 : AV_PIX_FMT_YUV420P, frm->width,
+                    frm->height)) {
+        err = "out of memory for the frame copied from the GPU";
+        return false;
+    }
+    if (const int r = av_hwframe_transfer_data(m_download, frm, 0); r < 0) {
+        char why[AV_ERROR_MAX_STRING_SIZE] = {0};
+        av_strerror(r, why, sizeof(why));
+        err = std::string("copying the frame from the GPU failed: ") + why;
+        return false;
+    }
+    if (tenBit)
+        splitPlanes<uint16_t>(m_download, m_planar, 6);
+    else
+        splitPlanes<uint8_t>(m_download, m_planar, 0);
+    return true;
 }
 
 namespace {
@@ -113,6 +282,13 @@ void FisheyeDemux::crop(int lens, Image &img) const
 bool FisheyeDemux::convert(const AVFrame *frm, const InsvStreamInfo &stream, Image &out,
                            std::string &err)
 {
+    if (frm->hw_frames_ctx) {
+        if (!download(frm, err)) {
+            out = {};
+            return false;
+        }
+        frm = m_planar;
+    }
     out.allocForWrite(frm->width, frm->height); // sws_scale writes every byte
 
     // The camera's HEVC decodes as a deprecated full-range JPEG pixel format
@@ -204,7 +380,7 @@ bool FisheyeDemux::readNextPair(Image &out0, Image &out1, FramePts *pts, std::st
         return false;
     // Both lenses in one frame: converted once, into a frame kept for the
     // next, and each lens cut from it.
-    const bool shared = f1->data[0] == f0->data[0];
+    const bool shared = samePicture(f0, f1);
     bool ok = convert(f0, lens(0), shared ? m_frame : out0, err);
     if (ok && !shared)
         ok = convert(f1, lens(1), out1, err);

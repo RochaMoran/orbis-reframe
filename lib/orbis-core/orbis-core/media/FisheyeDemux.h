@@ -18,7 +18,10 @@
 // readNextPair, for NativeStitchSource driving live playback).
 //
 // The demux, decoders and seeking are LensDemuxer's, shared with
-// VulkanVideoDecoder; this adds CPU decode set-up and the RGB conversion.
+// VulkanVideoDecoder; this adds the decoder set-up and the RGB conversion.
+// The decoders are FFmpeg's software ones, or with a VA-API device given to
+// open() the GPU's through VA-API: its frames are copied to memory and
+// converted the same way, so everything after the decode is shared.
 // FFmpeg-dependent, hence in its own static lib (`orbiscore_media`); the
 // projection/gyro core (`insv`) stays dependency-free. Cleanroom otherwise --
 // no Qt, no Vulkan.
@@ -29,6 +32,7 @@
 // sequential playhead. NativeStitchSource uses only the sequential API;
 // tools/orbis_stitch uses only readFrameAt().
 
+struct AVBufferRef;
 struct AVFrame;
 struct SwsContext;
 
@@ -48,6 +52,15 @@ public:
     bool open(const std::vector<LensSource> &lenses, std::string &err);
     // A clip in parts, played back to back (LensDemuxer::open).
     bool open(const std::vector<ClipPart> &parts, std::string &err);
+    // The same, decoded by `vaapiDevice`'s hardware decoder (an FFmpeg
+    // VA-API device; the decoders keep their own references). Only H.264
+    // and H.265, whose decoders give the same pixels everywhere: a JPEG
+    // decoder needn't. Each lens's first frame is decoded here, since FFmpeg
+    // sets the hardware decoder up only then; false with `err` set if a
+    // stream isn't one of those codecs, or the device can't decode it (its
+    // profile, or a full graphics memory) -- no lens falls back to the
+    // software decoder. The caller opens again without the device then.
+    bool open(const std::vector<ClipPart> &parts, AVBufferRef *vaapiDevice, std::string &err);
 
     int lensCount() const { return m_demux.lensCount(); }
     const InsvStreamInfo &lens(int i) const { return m_demux.lens(i); }
@@ -93,14 +106,26 @@ public:
 
 private:
     void close();
-    // `frm` as RGB24 into `out`; false with `err` set if swscale can't.
+    // `frm` as RGB24 into `out`, a hardware frame copied to memory first;
+    // false with `err` set if that or swscale fails.
     bool convert(const AVFrame *frm, const InsvStreamInfo &stream, Image &out, std::string &err);
+    // Hardware frame `frm` into m_planar (through m_download); false with
+    // `err` set.
+    bool download(const AVFrame *frm, std::string &err);
     // Cuts lens `lens`'s part (m_rect) out of `img`; a whole frame stays.
     void crop(int lens, Image &img) const;
     // Lens `lens`'s part of `from` into `out` (`from` itself: a whole frame).
     void cropInto(int lens, const Image &from, Image &out) const;
 
+    // open()'s for both: the decoder set-up, null for the software decoders.
+    bool openWith(const std::vector<ClipPart> &parts, AVBufferRef *vaapiDevice, std::string &err);
+
     LensDemuxer m_demux;
+    // A hardware frame copied to memory (NV12 / P010), and the same as the
+    // software decoder's planar pictures for the conversion; their buffers
+    // kept from frame to frame.
+    AVFrame *m_download = nullptr;
+    AVFrame *m_planar = nullptr;
     Image m_frame; // both lenses' frame converted, kept for the next (readNextPair)
     SwsContext *m_sws = nullptr;
     int m_swsSrcFullRange = -1; // last range fed to sws_setColorspaceDetails (-1 = unset)

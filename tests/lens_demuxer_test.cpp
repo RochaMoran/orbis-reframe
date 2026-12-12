@@ -4,8 +4,9 @@
 // in the order the lenses are given, and paired by time when one lens lacks a
 // frame; and with read and decode errors made on purpose
 // (support/FfmpegFaults.h). Also what the Vulkan decoder hands a frame's
-// consumer and writes back into the frame after it. Exit code is the failure
-// count.
+// consumer and writes back into the frame after it, and that FisheyeDemux
+// on a VA-API device gives the software decoder's pictures. Exit code is the
+// failure count.
 
 #include "GpuChoice.h" // core::gpuChoice
 #include <orbis-core/media/FisheyeDemux.h>
@@ -1013,6 +1014,85 @@ void testPartCodedUnlike(const std::string &a, const std::string &b, const std::
 
 } // namespace
 
+// FisheyeDemux on a VA-API device: the same RGB as the software decoder,
+// pair by pair, after a seek, and for a stream with both lenses side by side;
+// a codec it doesn't decode on VA-API fails the open. Needs a VA-API driver
+// that decodes H.264 on the app's GPU (nvidia-vaapi-driver does on NVIDIA).
+void testVaapi(const std::string &dir)
+{
+    std::printf("  VA-API decode: the software decoder's pictures\n");
+    const core::GpuInfo *gpu = core::gpuChoice().best();
+    const std::string node =
+        gpu && gpu->hasRenderNode ? "/dev/dri/renderD" + std::to_string(gpu->renderMinor) : "";
+    AVBufferRef *dev = nullptr;
+    if (av_hwdevice_ctx_create(&dev, AV_HWDEVICE_TYPE_VAAPI, node.empty() ? nullptr : node.c_str(),
+                               nullptr, 0) < 0) {
+        std::printf("  (no VA-API device: not checked)\n");
+        return;
+    }
+    testmedia::VideoSpec spec;
+    spec.width = 256;
+    spec.height = 128;
+    spec.frames = 30;
+    spec.streams = 2;
+    spec.h264 = true;
+    // Detail in luma that moves, so a wrong frame or a shifted plane shows.
+    spec.luma = [](int frame, int x, int y) {
+        return static_cast<uint8_t>(40 + ((x * 7 + y * 3 + frame * 5) % 160));
+    };
+    const std::string two = dir + "/vaapi_two_lenses.mp4";
+    const std::vector<orbiscore::ClipPart> twoLenses{{0, {{two, 0}, {two, 1}}}};
+    std::string err;
+    orbiscore::FisheyeDemux hw;
+    if (!testmedia::writeVideo(two, spec) || !hw.open(twoLenses, dev, err)) {
+        std::printf("  (no H.264 encoder or VA-API H.264 decode: not checked; %s)\n", err.c_str());
+        av_buffer_unref(&dev);
+        return;
+    }
+    const auto samePairs = [](orbiscore::FisheyeDemux &x, orbiscore::FisheyeDemux &y, int max) {
+        orbiscore::Image a0, a1, b0, b1;
+        std::string e;
+        int pairs = 0;
+        bool same = true;
+        while (pairs < max && x.readNextPair(a0, a1, nullptr, e)) {
+            same = same && y.readNextPair(b0, b1, nullptr, e) && a0.w == b0.w && a0.h == b0.h &&
+                   a0.rgb == b0.rgb && a1.w == b1.w && a1.rgb == b1.rgb;
+            ++pairs;
+        }
+        return same ? pairs : -1;
+    };
+    orbiscore::FisheyeDemux sw;
+    CHECK(sw.open(twoLenses, err));
+    CHECK(samePairs(hw, sw, spec.frames) == spec.frames);
+    CHECK(hw.seekTo(400, err) && sw.seekTo(400, err));
+    CHECK(samePairs(hw, sw, 5) == 5);
+
+    // One stream, both lenses: one picture copied from the GPU, each lens
+    // its half.
+    testmedia::VideoSpec side = spec;
+    side.streams = 1;
+    const std::string proxy = dir + "/vaapi_side_by_side.mp4";
+    CHECK(testmedia::writeVideo(proxy, side));
+    const orbiscore::LensRect left{0.0, 0.0, 0.5, 1.0}, right{0.5, 0.0, 0.5, 1.0};
+    const std::vector<orbiscore::ClipPart> halves{{0, {{proxy, 0, right}, {proxy, 0, left}}}};
+    CHECK(hw.open(halves, dev, err) && sw.open(halves, err));
+    CHECK(hw.lensWidth(0) == 128 && samePairs(hw, sw, spec.frames) == spec.frames);
+
+    // MPEG-4 Part 2 has a VA-API decoder on some cards, but no exact one.
+    testmedia::VideoSpec mpeg4 = spec;
+    mpeg4.h264 = false;
+    const std::string other = dir + "/vaapi_mpeg4.mp4";
+    CHECK(testmedia::writeVideo(other, mpeg4));
+    err.clear();
+    const std::vector<orbiscore::ClipPart> otherLenses{{0, {{other, 0}, {other, 1}}}};
+    CHECK(!hw.open(otherLenses, dev, err));
+    CHECK(err.find("no VA-API decode for") != std::string::npos);
+    // Not a VA-API device.
+    err.clear();
+    CHECK(!hw.open(twoLenses, nullptr, err) && !err.empty());
+    av_buffer_unref(&dev);
+}
+
 int main()
 {
     const auto dir = std::filesystem::temp_directory_path() / "orbis_lens_demuxer_test";
@@ -1038,6 +1118,7 @@ int main()
     testPhotoSeries(dir.string());
     testPartCodedUnlike(a, b, dir.string());
     testFrameState();
+    testVaapi(dir.string());
     if (!g_failures)
         std::filesystem::remove_all(dir);
     std::printf(g_failures ? "%d failure(s)\n" : "all passed\n", g_failures);

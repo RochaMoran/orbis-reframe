@@ -23,8 +23,8 @@ What it needs
 - Windows 10 (version 1903 or newer) or Windows 11, 64-bit.
 - A graphics card with Vulkan and its current driver. NVIDIA is what it's
   made for: decoding and the export's encoder (NVENC) come with NVIDIA's
-  driver. AMD and Intel cards may open and play clips; their encoders
-  aren't supported on Windows yet.
+  driver. AMD and Intel cards may open and play clips; their export goes
+  through Vulkan video encoding, which hasn't been tried on Windows yet.
 
 Where things are
 ----------------

@@ -14,7 +14,7 @@ different on Windows.
 | | Needed |
 |---|---|
 | **Windows** | Windows 10 (version 1903 or newer) or Windows 11, 64-bit. |
-| **Graphics card** | A card with **Vulkan** and its maker's current driver. **NVIDIA** is what it's made for: the driver brings Vulkan video decoding and the hardware encoder (NVENC) that exporting needs. AMD and Intel cards may open and play clips, but exporting needs NVENC on Windows for now. |
+| **Graphics card** | A card with **Vulkan** and its maker's current driver. **NVIDIA** is what it's made for: the driver brings Vulkan video decoding and the hardware encoder (NVENC) that exporting needs. AMD and Intel cards may open and play clips; their export goes through Vulkan video encoding, which hasn't been tried on Windows yet. |
 | **Graphics memory, memory** | As on Linux ([Getting started](getting-started.md#1-check-your-computer)): 6 GB or more on the card for 8K clips, 16 GB RAM. |
 
 ## Install
@@ -65,7 +65,7 @@ address bar to open it.
 |---|---|
 | *"…was not found"* naming a `.dll` | A file of the folder is missing: unpack the whole zip again, into an empty folder. |
 | *"Vulkan couldn't be started"* or *"Vulkan found no graphics card"* | Install or update the graphics driver from the card maker's website, and restart. |
-| At startup: *"Exporting needs a hardware video encoder"* | NVENC wasn't found: update the NVIDIA driver. AMD and Intel cards can't export on Windows yet. |
+| At startup: *"Exporting needs a hardware video encoder"* | No encoder was found: on NVIDIA, update the driver. On AMD and Intel, Vulkan video encoding isn't there or doesn't work with this driver. |
 | At startup: *"Your graphics card or driver can't decode video on the GPU"* | As on Linux ([If it doesn't start](getting-started.md#if-it-doesnt-start)): update the driver, or play from the camera's preview files. |
 
 Other problems: the rest of [If it doesn't start](getting-started.md#if-it-doesnt-start)

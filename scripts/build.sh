@@ -29,8 +29,8 @@ for arg in "$@"; do
             echo "  -c, --clean     remove the build directory first"
             echo "  -r, --run       launch orbis-reframe after a successful build"
             echo "  -s, --sanitize  build with AddressSanitizer + UBSan, in build-sanitize/"
-            echo "  -w, --windows   cross-compile for Windows, in build-windows/ (tests and"
-            echo "                  -r under Wine)"
+            echo "  -w, --windows   cross-compile for Windows, in build-windows/ (tests under"
+            echo "                  Wine; the window needs a Windows PC, so no -r)"
             echo "Env: BUILD_TYPE=Debug|Release (default: Debug)"
             exit 0
             ;;
@@ -76,7 +76,10 @@ if [[ "$WINDOWS" -eq 1 ]]; then
     PLATFORM_ARGS=(-G Ninja
         -DCMAKE_TOOLCHAIN_FILE="$REPO_ROOT/cmake/mingw-w64-ucrt64.cmake"
         -DONNXRUNTIME_ROOT="$("$REPO_ROOT/scripts/windows_sysroot.py" --print-dir)/ucrt64")
-    RUN=("$REPO_ROOT/scripts/wine_run.sh" "$BUILD_DIR/orbis-reframe.exe")
+    # Qt's Windows platform plugin needs a call Wine doesn't implement
+    # (the screen's colour profile): the window opens on Windows only.
+    RUN=(echo "The Windows build's window doesn't open under Wine: run"
+         "scripts/package.sh --target windows and start it on a Windows PC")
 fi
 
 if [[ "$CLEAN" -eq 1 ]]; then

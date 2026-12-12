@@ -106,6 +106,24 @@ library, unpack the AppImage (`--appimage-extract`), replace the library in
 
 <!-- End of the generated table. -->
 
+## Bundled in the Windows build
+
+The Windows zip (`orbis-reframe-<version>-windows-x86_64.zip`, experimental)
+holds what the packages above ship and every DLL the program loads besides
+Windows' own: Qt, OpenCV, ONNX Runtime and what they need, from MSYS2's
+UCRT64 packages (`packaging/windows/msys2-packages.lock` pins each file);
+our own FFmpeg and ncnn, built from source (`scripts/build_ffmpeg.sh
+--windows`, `scripts/fetch_ncnn.sh --windows`); and the MinGW-w64 GCC
+runtime (`libstdc++`, `libgcc_s`, `libgomp`, `winpthreads`: GPL-3.0 with the
+GCC Runtime Library Exception, and MIT / BSD for winpthreads) from Debian's
+cross compiler. In the zip, in `share/doc/orbis-reframe/`:
+
+- `licenses/BUNDLED.txt` lists every DLL with the package and version it
+  comes from;
+- `licenses/msys2/<package>/` holds each MSYS2 package's license texts,
+  `licenses/ffmpeg/` FFmpeg's with its configure line, `licenses/mingw-w64/`
+  the compiler runtime's (Debian's `copyright` files).
+
 ## Used from the system, not shipped
 
 These come from the distribution's own packages (the `.deb` depends on them;

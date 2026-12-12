@@ -65,11 +65,15 @@ OS_TAG=$(. /etc/os-release && echo "${ID}-${VERSION_CODENAME:-${VERSION_ID:-unkn
 if [[ "$WINDOWS" -eq 1 ]]; then
     OS_TAG=windows-x86_64
     SYSROOT="$REPO_ROOT/third_party/windows/sysroot/ucrt64"
+    # The sysroot as seen from the source folder FFmpeg builds in
+    # (third_party/ffmpeg/build.XXXXXX/ffmpeg-<version>/): the libraries
+    # embed the configure line, and it mustn't name this machine's folders.
+    REL_SYSROOT=$(realpath -m --relative-to="$REPO_ROOT/third_party/ffmpeg/build.X/ffmpeg-$FFMPEG_VERSION" "$SYSROOT")
     CONFIGURE_FLAGS=(
         --prefix=/usr
         --enable-cross-compile --cross-prefix=x86_64-w64-mingw32ucrt- --arch=x86_64
         --target-os=mingw32 --pkg-config=pkg-config --pkg-config-flags=--define-prefix
-        --extra-cflags=-I"$SYSROOT/include" --extra-ldflags=-L"$SYSROOT/lib"
+        --extra-cflags=-I"$REL_SYSROOT/include" --extra-ldflags=-L"$REL_SYSROOT/lib"
         --enable-shared --disable-static --disable-programs --disable-doc
         --disable-debug --disable-autodetect --disable-network --disable-avdevice
         --enable-w32threads --enable-zlib

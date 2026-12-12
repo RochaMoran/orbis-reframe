@@ -13,6 +13,13 @@ can run by hand (step 4). Next to them, the AppImage for every distribution
 (`scripts/package.sh --target appimage`, built in a `debian:trixie`
 container; `docs/dev-environment.md`, "The AppImage").
 
+The Windows zip (`scripts/package.sh --target windows`, cross-compiled on
+the build machine; `docs/dev-environment.md`, "The Windows build") isn't
+part of a release yet: it's built by hand and tested on a Windows PC. Before
+it joins, it needs its build in `release.yml`, the source of its copyleft
+DLLs hosted with the release (as the AppImage's), and a row in the table
+below.
+
 A release is:
 
 | File | What |

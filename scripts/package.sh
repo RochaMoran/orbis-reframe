@@ -18,7 +18,9 @@
 # (--target debian-13, ubuntu-26.04) is built in a podman container of that release, which
 # installs the build dependencies itself; the source tree is mounted into it.
 # --target appimage builds the AppImage instead (scripts/package_appimage.sh,
-# in a Debian 13 container) into dist/appimage/.
+# in a Debian 13 container) into dist/appimage/. --target windows builds the
+# Windows zip (scripts/package_windows.sh, cross-compiled on this machine)
+# into dist/windows/.
 #
 # The .deb's Maintainer is CPACK_PACKAGE_CONTACT in cmake/Packaging.cmake;
 # ORBIS_MAINTAINER="Name <email>" overrides it for one run.
@@ -42,6 +44,7 @@ while [[ $# -gt 0 ]]; do
             echo "  --target TARGET  ${ORBIS_TARGETS[*]} (default: this machine's, $HOST_TARGET);"
             echo "                   another one is built in a podman container;"
             echo "                   appimage: the AppImage, built in a Debian 13 container"
+            echo "                   windows: the Windows zip, cross-compiled here"
             echo "  --allow-dirty    package uncommitted changes (version gets .dirty;"
             echo "                   the source archive is still HEAD)"
             echo "Output: dist/<target>/ (replaced). Build dir: build-package/<target>/ (rebuilt from scratch)."
@@ -53,7 +56,8 @@ while [[ $# -gt 0 ]]; do
             ;;
     esac
 done
-target_image "$TARGET" > /dev/null || { echo "Unknown target: $TARGET (${ORBIS_TARGETS[*]} appimage)" >&2; exit 1; }
+[[ "$TARGET" == windows ]] || target_image "$TARGET" > /dev/null \
+    || { echo "Unknown target: $TARGET (${ORBIS_TARGETS[*]} appimage windows)" >&2; exit 1; }
 BUILD_DIR="$REPO_ROOT/build-package/$TARGET"
 DIST_DIR="$REPO_ROOT/dist/$TARGET"
 
@@ -61,6 +65,10 @@ cd "$REPO_ROOT"
 if [[ "$ALLOW_DIRTY" -eq 0 && -n "$(git status --porcelain --untracked-files=no)" ]]; then
     echo "Uncommitted changes -- commit them, or pass --allow-dirty" >&2
     exit 1
+fi
+
+if [[ "$TARGET" == windows ]]; then
+    exec "$REPO_ROOT/scripts/package_windows.sh"
 fi
 
 if [[ "$TARGET" == appimage ]]; then

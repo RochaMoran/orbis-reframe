@@ -1,7 +1,8 @@
 # Getting started
 
 This page covers what your computer needs, which packages to install, and how
-to start orbis-reframe and open your first clip.
+to start orbis-reframe and open your first clip. On Windows, start with
+[Windows](windows.md) instead.
 
 orbis-reframe is a video editor for 360° camera footage. It opens the
 camera's own files directly, from Insta360, Antigravity, DJI and GoPro: you

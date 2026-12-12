@@ -6,6 +6,7 @@ For how the code works, see the other documents in [`docs/`](..).
 | Chapter | Contents |
 |---|---|
 | [Getting started](getting-started.md) | What your computer needs, which packages to install, starting the program and opening your first clip |
+| [Windows](windows.md) | The Windows build (experimental): what it needs, unpacking and starting it, where its files are |
 | [Supported cameras](cameras.md) | Which cameras' clips open, how far each is supported, and what to know about each one's files |
 | [The main window](main-window.md) | A tour of the window: viewport, player bar, timeline, edit toolbar, sidebars and menus |
 | [The timeline](timeline.md) | Moving around, arranging, trimming, splitting and speeding up clips, audio and overlay tracks, linked audio |

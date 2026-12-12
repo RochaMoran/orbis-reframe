@@ -690,8 +690,11 @@ if(FFMPEG_FOUND)
     set_target_properties(orbis-reframe PROPERTIES AUTOMOC ON AUTORCC ON)
     target_link_libraries(orbis-reframe PRIVATE orbis_app)
     # A GUI program on Windows: no console window of its own (main.cpp writes
-    # to the terminal it was started from).
+    # to the terminal it was started from), with its icon.
     set_target_properties(orbis-reframe PROPERTIES WIN32_EXECUTABLE ON)
+    if(WIN32)
+        target_sources(orbis-reframe PRIVATE packaging/windows/orbis-reframe.rc)
+    endif()
 
     # Installed layout -- the same under /usr (.deb)
     # and in the tarball (cmake/Packaging.cmake): bin/orbis-reframe,
@@ -833,6 +836,8 @@ if(FFMPEG_FOUND)
                 set_target_properties(orbis-reframe PROPERTIES
                     INSTALL_RPATH "\$ORIGIN/../lib/orbis-reframe")
                 message(STATUS "ncnn: bundling into lib/orbis-reframe/ (fetched or NCNN_ROOT)")
+            elseif(WIN32)
+                message(STATUS "ncnn: bundled beside the program by scripts/package_windows.sh")
             else()
                 message(STATUS "ncnn: using the installed copy (not bundling)")
             endif()

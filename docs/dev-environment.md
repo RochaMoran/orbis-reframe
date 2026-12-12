@@ -426,10 +426,20 @@ Windows CI runner builds them. Still NVIDIA first; a real Windows PC is
 where they're checked by hand before a release.
 
 ```sh
-sudo apt install g++-mingw-w64-ucrt64 nasm wine fonts-liberation
-./scripts/build.sh --windows          # build-windows/, tests under Wine
-./scripts/build.sh --windows -r       # ... and start the app under Wine
+sudo apt install g++-mingw-w64-ucrt64 nasm wine fonts-liberation zip
+./scripts/build.sh --windows               # build-windows/, tests under Wine
+./scripts/package.sh --target windows      # the zip, into dist/windows/
 ```
+
+`scripts/package_windows.sh` (what `--target windows` runs) builds clean
+with every feature, runs the tests, installs into one folder and adds the
+DLLs the program loads, found by walking their import tables
+(`objdump -p`) from the program, Qt's plugins and ONNX Runtime, with each
+MSYS2 package's licence files and `licenses/BUNDLED.txt`. It then checks the
+unpacked zip: `--version` under Wine with nothing but the zip's folder, no
+build-machine paths, the data and licence files. The app's window doesn't
+open under Wine (Qt's Windows plugin asks for the screen's colour profile,
+which Wine doesn't implement): that, and starting `-r`, is for a Windows PC.
 
 What `--windows` puts together, each fetched or built once into
 `third_party/` (gitignored) and reused:

@@ -1,4 +1,5 @@
 // The whole main window on the offscreen platform, without a GPU: no Vulkan
+#include "AppSettings.h"
 // instance (the viewport keeps its state but never renders) and stand-ins
 // for the clip probe and the stitch source (ClipBackend), so "camera files"
 // are any file named *.insv and frames are flat grey; audio and overlay
@@ -614,7 +615,7 @@ struct WindowSettings {
 
 WindowSettings storedWindowSettings()
 {
-    QSettings settings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"));
+    QSettings settings = appSettings();
     settings.sync();
     return {settings.value(QStringLiteral("mainWindow/geometry")).toRect(),
             settings.value(QStringLiteral("mainWindow/maximized"), false).toBool()};
@@ -622,7 +623,7 @@ WindowSettings storedWindowSettings()
 
 void clearWindowSettings()
 {
-    QSettings settings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"));
+    QSettings settings = appSettings();
     settings.remove(QStringLiteral("mainWindow/geometry"));
     settings.remove(QStringLiteral("mainWindow/maximized"));
     settings.sync();
@@ -655,15 +656,14 @@ void testGpuSetting()
     const auto back = gpusetting::saved();
     CHECK(back && back->uuid == gpu.uuid && back->vendorId == gpu.vendorId &&
           back->deviceId == gpu.deviceId && back->name == gpu.name);
-    QSettings settings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"));
+    QSettings settings = appSettings();
     CHECK(settings.value(QStringLiteral("gpu/uuid")).toString() ==
           QStringLiteral("a0a1a2a3a4a5a6a7a8a9aaabacadaeaf"));
     settings.setValue(QStringLiteral("gpu/uuid"), QStringLiteral("not hex"));
     settings.sync();
     CHECK(!gpusetting::saved());
     gpusetting::save(nullptr);
-    CHECK(!QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"))
-               .contains(QStringLiteral("gpu/uuid")));
+    CHECK(!appSettings().contains(QStringLiteral("gpu/uuid")));
 
     MainWindow w(nullptr, standIns());
     auto *automatic = w.findChild<QAction *>(QStringLiteral("gpuAutomaticAction"));
@@ -854,7 +854,7 @@ void testOversizedSavedSize()
 {
     const WindowSettings before = storedWindowSettings();
     const auto save = [](const QRect &geometry, bool maximized) {
-        QSettings settings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"));
+        QSettings settings = appSettings();
         settings.setValue(QStringLiteral("mainWindow/geometry"), geometry);
         settings.setValue(QStringLiteral("mainWindow/maximized"), maximized);
         settings.sync();
@@ -4181,7 +4181,7 @@ void testMenuFileDialogs(const Ctx &c)
 
 void testViewMenu(const Ctx &c)
 {
-    QSettings settings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"));
+    QSettings settings = appSettings();
     trigger(c, "theme_light_Action");
     CHECK(settings.value(QStringLiteral("ui/theme")).toString() == QLatin1String("light"));
     trigger(c, "theme_ember_Action");
@@ -4648,9 +4648,7 @@ void testUntestedCamera(const Ctx &c)
     QTest::qWait(500);
     // Don't show this again: kept, for both cameras the dialog named.
     const QStringList hidden =
-        QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"))
-            .value(QStringLiteral("untestedCameras/hidden"))
-            .toStringList();
+        appSettings().value(QStringLiteral("untestedCameras/hidden")).toStringList();
     CHECK(hidden.contains(QStringLiteral("Insta360 X4")) &&
           hidden.contains(QStringLiteral("Insta360 X3")));
 
@@ -4673,9 +4671,7 @@ void testUntestedCamera(const Ctx &c)
     CHECK(text.contains(QLatin1String("<b>Insta360 X5</b> at <b>3200 px a lens</b>")) &&
           checkLabel.contains(QLatin1String("this mode")));
     const QStringList hiddenNow =
-        QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"))
-            .value(QStringLiteral("untestedCameras/hidden"))
-            .toStringList();
+        appSettings().value(QStringLiteral("untestedCameras/hidden")).toStringList();
     CHECK(hiddenNow.contains(QStringLiteral("Insta360 X5 at 3200 px a lens")) &&
           !hiddenNow.contains(QStringLiteral("Insta360 X5")));
 }
@@ -5113,7 +5109,7 @@ void testProxyOffer(const Ctx &c)
     QAction *always = action(c, "proxyAlwaysAction");
     if (!bar || !text || !accept || !decline || !notice || !badge || !always)
         return;
-    const QSettings settings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"));
+    const QSettings settings = appSettings();
     trigger(c, "proxyNeverAction");
     CHECK(bar->isHidden());
     notice->clear();
@@ -5404,7 +5400,7 @@ int main(int argc, char **argv)
     // Settings, the project library's list and folder, caches: not the user's.
     QTemporaryDir home;
     qputenv("HOME", home.path().toLocal8Bit());
-    qputenv("XDG_CONFIG_HOME", (home.path() + QStringLiteral("/config")).toLocal8Bit());
+    appSettingsFolder(home.path() + QStringLiteral("/config"));
     qputenv("XDG_DATA_HOME", (home.path() + QStringLiteral("/data")).toLocal8Bit());
     qputenv("XDG_CACHE_HOME", (home.path() + QStringLiteral("/cache")).toLocal8Bit());
     // QFile::moveToTrash needs the data directory's parent to exist.

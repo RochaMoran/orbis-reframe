@@ -4,6 +4,7 @@
 // config directory.
 
 #include "ExportOptionsDialog.h"
+#include "AppSettings.h"
 #include "../core/OutputSettings.h"
 #include <QApplication>
 #include <QLabel>
@@ -55,7 +56,7 @@ ExportOptionsDialog::Scope part()
 int main(int argc, char **argv)
 {
     QTemporaryDir config;
-    qputenv("XDG_CONFIG_HOME", config.path().toLocal8Bit());
+    appSettingsFolder(config.path());
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QApplication app(argc, argv);
 

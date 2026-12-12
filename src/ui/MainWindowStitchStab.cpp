@@ -2,6 +2,7 @@
 // stabilizer cache publish, seam / sync status, and the View menu's preview
 // stitch quality/size checkmarks. Declarations stay in MainWindow.h.
 
+#include "AppSettings.h"
 #include "MainWindow.h"
 
 #include <QAction>
@@ -645,9 +646,8 @@ void MainWindow::pushPreviewConfig(const stitch::PreviewStitchConfig &cfg)
 
 void MainWindow::setPlayFromProxies(bool always)
 {
-    QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"))
-        .setValue(QStringLiteral("player/proxies"),
-                  always ? QStringLiteral("always") : QStringLiteral("never"));
+    appSettings().setValue(QStringLiteral("player/proxies"),
+                           always ? QStringLiteral("always") : QStringLiteral("never"));
     for (QAction *a : m_proxyGroup->actions())
         if (a->data().toBool() == always)
             a->setChecked(true);
@@ -662,9 +662,7 @@ void MainWindow::setPlayFromProxies(bool always)
 bool MainWindow::offerProxies(const QString &reason)
 {
     if (m_playFromProxies || m_proxyOfferAnswered ||
-        !QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"))
-             .value(QStringLiteral("player/offerProxies"), true)
-             .toBool())
+        !appSettings().value(QStringLiteral("player/offerProxies"), true).toBool())
         return false;
     if (!m_proxyOfferBar->isVisible()) // the first reason stays until answered
         m_proxyOfferBar->offer(reason);

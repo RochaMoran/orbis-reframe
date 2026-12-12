@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "AppSettings.h"
 #include "Theme.h"
 
 #include "AboutDialog.h"
@@ -162,7 +163,7 @@ MainWindow::MainWindow(QVulkanInstance *vulkanInstance, ClipBackend clipBackend,
     // wins); otherwise leaving the maximized state -- a saved one, or the one
     // GNOME gives a window that big by itself -- gives a window bigger than
     // the screen.
-    QSettings settings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"));
+    QSettings settings = appSettings();
     QRect normal = settings.value(QStringLiteral("mainWindow/geometry")).toRect();
     if (normal.isValid() && screen())
         normal.setSize(normal.size().boundedTo(screen()->availableGeometry().size()));
@@ -303,19 +304,16 @@ void MainWindow::setupSourcesSidebar()
     const int sourcesWidth = std::max(280, fontMetrics().height() * 17);
     m_sourcesSidebar->setPageWidthRange(200, sourcesWidth, 900);
     m_sourcesSidebar->setPageWidth(
-        QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"))
-            .value(QStringLiteral("sidebars/sourcesWidth"), sourcesWidth)
-            .toInt());
+        appSettings().value(QStringLiteral("sidebars/sourcesWidth"), sourcesWidth).toInt());
     connect(m_sourcesSidebar, &TabSidebar::pageWidthChanged, this, [](int width) {
-        QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"))
-            .setValue(QStringLiteral("sidebars/sourcesWidth"), width);
+        appSettings().setValue(QStringLiteral("sidebars/sourcesWidth"), width);
     });
     m_mediaPanel = new MediaPoolPanel(m_project->mediaPool());
     // The Media tab's view (list / grid), backup-audio filter and each
     // view's picture size are remembered per user; restored before the
     // first thumbnails are read.
     {
-        QSettings settings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"));
+        QSettings settings = appSettings();
         m_mediaPanel->setViewMode(settings.value(QStringLiteral("mediaPool/view")).toString() ==
                                           QStringLiteral("grid")
                                       ? MediaPoolPanel::ViewMode::Grid
@@ -327,24 +325,20 @@ void MainWindow::setupSourcesSidebar()
         m_mediaPanel->setGridScale(
             settings.value(QStringLiteral("mediaPool/gridScale"), 1.0).toDouble());
     }
-    connect(m_mediaPanel, &MediaPoolPanel::viewModeChanged, this,
-            [](MediaPoolPanel::ViewMode mode) {
-                QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"))
-                    .setValue(QStringLiteral("mediaPool/view"),
-                              mode == MediaPoolPanel::ViewMode::Grid ? QStringLiteral("grid")
-                                                                     : QStringLiteral("list"));
-            });
+    connect(
+        m_mediaPanel, &MediaPoolPanel::viewModeChanged, this, [](MediaPoolPanel::ViewMode mode) {
+            appSettings().setValue(QStringLiteral("mediaPool/view"),
+                                   mode == MediaPoolPanel::ViewMode::Grid ? QStringLiteral("grid")
+                                                                          : QStringLiteral("list"));
+        });
     connect(m_mediaPanel, &MediaPoolPanel::backupAudioShownChanged, this, [](bool shown) {
-        QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"))
-            .setValue(QStringLiteral("mediaPool/showBackupAudio"), shown);
+        appSettings().setValue(QStringLiteral("mediaPool/showBackupAudio"), shown);
     });
     connect(m_mediaPanel, &MediaPoolPanel::listScaleChanged, this, [](double scale) {
-        QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"))
-            .setValue(QStringLiteral("mediaPool/listScale"), scale);
+        appSettings().setValue(QStringLiteral("mediaPool/listScale"), scale);
     });
     connect(m_mediaPanel, &MediaPoolPanel::gridScaleChanged, this, [](double scale) {
-        QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"))
-            .setValue(QStringLiteral("mediaPool/gridScale"), scale);
+        appSettings().setValue(QStringLiteral("mediaPool/gridScale"), scale);
     });
     m_thumbnailCache = std::make_shared<ThumbnailCache>();
     m_mediaPanel->setThumbnailProvider(
@@ -364,12 +358,9 @@ void MainWindow::setupSourcesSidebar()
     m_sourcesSidebar->setToggleKeys(
         QKeySequence(Qt::CTRL | Qt::Key_B).toString(QKeySequence::NativeText));
     m_sourcesSidebar->setOpen(
-        QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"))
-            .value(QStringLiteral("sidebars/sourcesOpen"), true)
-            .toBool());
+        appSettings().value(QStringLiteral("sidebars/sourcesOpen"), true).toBool());
     connect(m_sourcesSidebar, &TabSidebar::openChanged, this, [](bool open) {
-        QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"))
-            .setValue(QStringLiteral("sidebars/sourcesOpen"), open);
+        appSettings().setValue(QStringLiteral("sidebars/sourcesOpen"), open);
     });
     m_mediaImport =
         new MediaImporter(m_project, m_mediaPanel, m_sourcesSidebar, m_clipBackend.probe, this);
@@ -466,7 +457,7 @@ void MainWindow::setupLayout(QWidget *viewportContainer)
     // Open / closed, its width, its tab and which sections are open are
     // remembered per user, like the left sidebar's.
     {
-        QSettings settings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"));
+        QSettings settings = appSettings();
         m_sidebar->setPageWidth(
             settings.value(QStringLiteral("sidebars/settingsWidth"), m_sidebar->pageWidth())
                 .toInt());
@@ -476,25 +467,20 @@ void MainWindow::setupLayout(QWidget *viewportContainer)
         for (SettingsPanel *section : m_sidebar->sections()) {
             const QString key = QStringLiteral("sidebars/sections/") + section->objectName();
             section->setExpanded(settings.value(key, section->isExpanded()).toBool());
-            connect(section, &SettingsPanel::expandedToggled, this, [key](bool expanded) {
-                QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"))
-                    .setValue(key, expanded);
-            });
+            connect(section, &SettingsPanel::expandedToggled, this,
+                    [key](bool expanded) { appSettings().setValue(key, expanded); });
         }
     }
     m_sidebar->setToggleKeys(
         QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_B).toString(QKeySequence::NativeText));
     connect(m_sidebar, &TabSidebar::pageWidthChanged, this, [](int width) {
-        QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"))
-            .setValue(QStringLiteral("sidebars/settingsWidth"), width);
+        appSettings().setValue(QStringLiteral("sidebars/settingsWidth"), width);
     });
     connect(m_sidebar, &TabSidebar::openChanged, this, [](bool open) {
-        QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"))
-            .setValue(QStringLiteral("sidebars/settingsOpen"), open);
+        appSettings().setValue(QStringLiteral("sidebars/settingsOpen"), open);
     });
     connect(m_sidebar, &TabSidebar::currentChanged, this, [](int index) {
-        QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"))
-            .setValue(QStringLiteral("sidebars/settingsTab"), index);
+        appSettings().setValue(QStringLiteral("sidebars/settingsTab"), index);
     });
 
     top->addWidget(m_sidebar, 0);
@@ -513,17 +499,14 @@ void MainWindow::setupLayout(QWidget *viewportContainer)
     m_editorPage->setStretchFactor(1, 0);
     {
         const QByteArray state =
-            QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"))
-                .value(QStringLiteral("layout/editorSplitter"))
-                .toByteArray();
+            appSettings().value(QStringLiteral("layout/editorSplitter")).toByteArray();
         m_timelineHeightSet = !state.isEmpty() && m_editorPage->restoreState(state);
         if (!m_timelineHeightSet)
             m_editorPage->setSizes({1000, m_timelinePane->sizeHint().height()});
     }
     connect(m_editorPage, &QSplitter::splitterMoved, this, [this] {
         m_timelineHeightSet = true;
-        QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"))
-            .setValue(QStringLiteral("layout/editorSplitter"), m_editorPage->saveState());
+        appSettings().setValue(QStringLiteral("layout/editorSplitter"), m_editorPage->saveState());
     });
 }
 
@@ -540,12 +523,9 @@ void MainWindow::setupPages()
     });
     // The cards' size is remembered per user.
     m_libraryPage->setCardScale(
-        QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"))
-            .value(QStringLiteral("projectLibrary/cardScale"), 1.0)
-            .toDouble());
+        appSettings().value(QStringLiteral("projectLibrary/cardScale"), 1.0).toDouble());
     connect(m_libraryPage, &ProjectLibraryPage::cardScaleChanged, this, [](double scale) {
-        QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"))
-            .setValue(QStringLiteral("projectLibrary/cardScale"), scale);
+        appSettings().setValue(QStringLiteral("projectLibrary/cardScale"), scale);
     });
     connect(m_libraryPage, &ProjectLibraryPage::openRequested, this, &MainWindow::openProject);
     connect(m_libraryPage, &ProjectLibraryPage::newProjectRequested, this, &MainWindow::newProject);
@@ -798,14 +778,11 @@ void MainWindow::connectTimeline()
     // undo, no unsaved change): the main track's are remembered per user,
     // an overlay track's for this session.
     m_timelineWidget->setSoundCollapsed(
-        0, QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"))
-               .value(QStringLiteral("timeline/videoSoundFolded"), false)
-               .toBool());
+        0, appSettings().value(QStringLiteral("timeline/videoSoundFolded"), false).toBool());
     connect(m_timelineWidget, &TimelineWidget::soundCollapsedToggled, this,
             [this](int videoTrackId, bool collapsed) {
                 if (videoTrackId == 0)
-                    QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"))
-                        .setValue(QStringLiteral("timeline/videoSoundFolded"), collapsed);
+                    appSettings().setValue(QStringLiteral("timeline/videoSoundFolded"), collapsed);
                 fitTimelineHeight();
             });
     connect(m_timelineWidget, &TimelineWidget::addClipRequested, this,
@@ -1462,10 +1439,8 @@ void MainWindow::connectController()
     connect(m_proxyOfferBar, &ProxyOfferBar::accepted, this, [this] { setPlayFromProxies(true); });
     connect(m_proxyOfferBar, &ProxyOfferBar::dismissed, this,
             [this] { m_proxyOfferAnswered = true; });
-    connect(m_proxyOfferBar, &ProxyOfferBar::declined, this, [] {
-        QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"))
-            .setValue(QStringLiteral("player/offerProxies"), false);
-    });
+    connect(m_proxyOfferBar, &ProxyOfferBar::declined, this,
+            [] { appSettings().setValue(QStringLiteral("player/offerProxies"), false); });
     // The audio follows the seeks the controller has applied, not the
     // requests: the controller runs on its own thread, and ticks it queued
     // before taking a seek still carry the old position -- had the audio
@@ -1559,19 +1534,17 @@ void MainWindow::connectPlayerBar()
         }
     });
     {
-        QSettings settings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"));
+        QSettings settings = appSettings();
         m_playerBar->setVolume(settings.value(QStringLiteral("player/volume"), 100).toInt());
         m_playerBar->setMuted(settings.value(QStringLiteral("player/muted"), false).toBool());
     }
     applyPreviewVolume();
     connect(m_playerBar, &PlayerBar::volumeChanged, this, [this](int percent) {
-        QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"))
-            .setValue(QStringLiteral("player/volume"), percent);
+        appSettings().setValue(QStringLiteral("player/volume"), percent);
         applyPreviewVolume();
     });
     connect(m_playerBar, &PlayerBar::mutedChanged, this, [this](bool muted) {
-        QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"))
-            .setValue(QStringLiteral("player/muted"), muted);
+        appSettings().setValue(QStringLiteral("player/muted"), muted);
         applyPreviewVolume();
     });
 }
@@ -1766,7 +1739,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
         // if the window was. A close in full screen keeps the size from
         // before full screen. Cancelling the close keeps the old value.
         noteNormalGeometry();
-        QSettings settings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"));
+        QSettings settings = appSettings();
         settings.setValue(QStringLiteral("mainWindow/geometry"), m_normalGeometry);
         settings.setValue(QStringLiteral("mainWindow/maximized"),
                           m_fullScreen ? m_wasMaximized : isMaximized());
@@ -2754,8 +2727,8 @@ void MainWindow::setupViewMenu()
            "for a computer that can't play the full files smoothly. The picture is softer; "
            "the export and screenshots always use the full files.");
     m_proxyGroup = new QActionGroup(this);
-    m_playFromProxies = QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"))
-                            .value(QStringLiteral("player/proxies")) == QStringLiteral("always");
+    m_playFromProxies =
+        appSettings().value(QStringLiteral("player/proxies")) == QStringLiteral("always");
     for (const bool always : {false, true}) {
         QAction *a = proxyMenu->addAction(always ? tr("&Always") : tr("&Never"));
         a->setObjectName(always ? QStringLiteral("proxyAlwaysAction")
@@ -2789,8 +2762,7 @@ void MainWindow::setupViewMenu()
         if (id == theme::current().id)
             return;
         theme::apply(*qApp, theme::byId(id));
-        QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"))
-            .setValue(QStringLiteral("ui/theme"), id);
+        appSettings().setValue(QStringLiteral("ui/theme"), id);
     });
 
     setupGraphicsCardMenu(viewMenu);

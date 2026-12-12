@@ -1,4 +1,5 @@
 #include "TitleTextPanel.h"
+#include "../AppSettings.h"
 
 #include "PanelFields.h"
 
@@ -24,11 +25,6 @@ namespace {
 
 constexpr int kRecentFonts = 3;
 const QString kRecentKey = QStringLiteral("titles/recentFonts");
-
-QSettings settings()
-{
-    return QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"));
-}
 
 // The installed families a title can use, sorted (private system families
 // aren't fonts to pick).
@@ -321,7 +317,7 @@ void TitleTextPanel::fillFonts(const QString &family)
 {
     const QStringList installed = installedFamilies();
     QStringList recent;
-    for (const QString &f : settings().value(kRecentKey).toStringList())
+    for (const QString &f : appSettings().value(kRecentKey).toStringList())
         if (installed.contains(f) && recent.size() < kRecentFonts)
             recent << f;
     const QFont base = m_font->font();
@@ -347,7 +343,7 @@ void TitleTextPanel::fontPicked(int index)
     const QString family = m_font->itemData(index).toString();
     if (family.isEmpty() || !installedFamilies().contains(family))
         return;
-    QSettings s = settings();
+    QSettings s = appSettings();
     QStringList recent = s.value(kRecentKey).toStringList();
     recent.removeAll(family);
     recent.prepend(family);

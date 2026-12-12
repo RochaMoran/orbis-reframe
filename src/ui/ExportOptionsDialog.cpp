@@ -1,4 +1,5 @@
 #include "ExportOptionsDialog.h"
+#include "AppSettings.h"
 
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -16,12 +17,6 @@
 #include <algorithm>
 
 namespace {
-
-// Same store as the startup checks (SystemCheck.cpp).
-QSettings settings()
-{
-    return QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"));
-}
 
 const QString kQualityKey = QStringLiteral("export/quality");
 const QString kCustomMbpsKey = QStringLiteral("export/customMbps");
@@ -153,7 +148,7 @@ ExportOptionsDialog::ExportOptionsDialog(const Scope &scope, double fps,
     form->addRow(tr("File size:"), m_estimate);
 
     {
-        const QSettings s = settings();
+        const QSettings s = appSettings();
         const int q = m_quality->findData(
             s.value(kQualityKey, int(OutputSettings::Quality::Standard)).toInt());
         m_quality->setCurrentIndex(q >= 0 ? q : 1);
@@ -257,7 +252,7 @@ void ExportOptionsDialog::updateRate()
 
 void ExportOptionsDialog::rememberQuality() const
 {
-    QSettings s = settings();
+    QSettings s = appSettings();
     s.setValue(kQualityKey, int(quality()));
     if (quality() == OutputSettings::Quality::Custom)
         s.setValue(kCustomMbpsKey, m_customMbps->value());

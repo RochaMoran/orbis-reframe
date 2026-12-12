@@ -1,4 +1,5 @@
 // Before any Qt header: QVulkanInstance defines VK_NO_PROTOTYPES (see
+#include "AppSettings.h"
 // EquirectViewportWindow.cpp).
 #include <vulkan/vulkan.h>
 
@@ -284,10 +285,7 @@ int main(int argc, char *argv[])
     // The theme: palette and stylesheet from one set of colour tokens
     // (Theme.h). No system theme under the target Wayland / Sway setup; the
     // user picks one under View ▸ Theme.
-    theme::apply(
-        app, theme::byId(QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"))
-                             .value(QStringLiteral("ui/theme"))
-                             .toString()));
+    theme::apply(app, theme::byId(appSettings().value(QStringLiteral("ui/theme")).toString()));
     app.installEventFilter(new ToolTipWrapper(&app));
     // The graphics card picked under View ▸ Graphics card, before anything
     // asks which GPU to run on (the viewport, the encoder probe below).

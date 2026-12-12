@@ -10,6 +10,7 @@
 // picture of the sidebar.
 
 #include "ProjectSettingsDialog.h"
+#include "AppSettings.h"
 #include "SettingsPanel.h"
 #include "SettingsSidebar.h"
 #include "Theme.h"
@@ -1522,7 +1523,7 @@ int main(int argc, char **argv)
     // The Audio tab's sections read their open / closed state from QSettings:
     // not the user's.
     QTemporaryDir config;
-    qputenv("XDG_CONFIG_HOME", config.path().toLocal8Bit());
+    appSettingsFolder(config.path());
     QApplication app(argc, argv);
     theme::apply(app, theme::themes().first());
     qRegisterMetaType<stitch::PreviewStitchConfig>();

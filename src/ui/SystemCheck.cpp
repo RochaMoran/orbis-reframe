@@ -1,4 +1,5 @@
 #include "SystemCheck.h"
+#include "AppSettings.h"
 
 #include "../core/GpuChoice.h"
 #include "../core/VaapiDecode.h"
@@ -24,13 +25,6 @@ namespace syscheck {
 namespace {
 
 QString tr(const char *text) { return QCoreApplication::translate("syscheck", text); }
-
-QSettings settings()
-{
-    // Not the default QSettings(): that needs an organization name, which
-    // would also move the cache folder (~/.cache/orbis-reframe).
-    return QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"));
-}
 
 const QString kHiddenKey = QStringLiteral("startupWarnings/hidden");
 
@@ -132,7 +126,7 @@ namespace {
 // (per problem, stored in ~/.config/orbis-reframe/orbis-reframe.conf).
 void showStartupWarning(QWidget *parent, bool decodeMissing, bool encoderMissing)
 {
-    const QStringList hidden = settings().value(kHiddenKey).toStringList();
+    const QStringList hidden = appSettings().value(kHiddenKey).toStringList();
     QStringList ids, texts;
     // First: it may be why the two below come up.
     const core::GpuChoice &choice = core::gpuChoice();
@@ -168,7 +162,7 @@ void showStartupWarning(QWidget *parent, bool decodeMissing, bool encoderMissing
     if (box.checkBox()->isChecked()) {
         QStringList now = hidden;
         now << ids;
-        settings().setValue(kHiddenKey, now);
+        appSettings().setValue(kHiddenKey, now);
     }
 }
 

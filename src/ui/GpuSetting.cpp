@@ -1,4 +1,5 @@
 #include "GpuSetting.h"
+#include "AppSettings.h"
 
 #include <QByteArray>
 #include <QSettings>
@@ -10,11 +11,6 @@ namespace gpusetting {
 
 namespace {
 
-QSettings settings()
-{
-    return QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"));
-}
-
 const QString kUuid = QStringLiteral("gpu/uuid");
 const QString kVendor = QStringLiteral("gpu/vendorId");
 const QString kDevice = QStringLiteral("gpu/deviceId");
@@ -24,7 +20,7 @@ const QString kName = QStringLiteral("gpu/name");
 
 std::optional<core::GpuPreference> saved()
 {
-    const QSettings s = settings();
+    const QSettings s = appSettings();
     const QByteArray uuid = QByteArray::fromHex(s.value(kUuid).toByteArray());
     const QString name = s.value(kName).toString();
     // Something unreadable is Automatic, not a GPU that's missing.
@@ -46,7 +42,7 @@ void applyAtStartup()
 
 void save(const core::GpuInfo *gpu)
 {
-    QSettings s = settings();
+    QSettings s = appSettings();
     if (!gpu) {
         s.remove(QStringLiteral("gpu"));
         return;

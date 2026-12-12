@@ -1,4 +1,5 @@
 #include "UntestedCameraNotice.h"
+#include "AppSettings.h"
 
 #include <QCheckBox>
 #include <QCoreApplication>
@@ -13,13 +14,6 @@ namespace untestedcamera {
 namespace {
 
 QString tr(const char *text) { return QCoreApplication::translate("UntestedCameraNotice", text); }
-
-QSettings settings()
-{
-    // Not the default QSettings(): that needs an organization name, which
-    // would also move the cache folder (~/.cache/orbis-reframe).
-    return QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"));
-}
 
 const QString kHiddenKey = QStringLiteral("untestedCameras/hidden");
 
@@ -104,7 +98,7 @@ QString noticeText(const QList<Untested> &untested)
 void tell(QWidget *parent, const QList<Untested> &untested)
 {
     static QSet<QString> told;
-    const QStringList hidden = settings().value(kHiddenKey).toStringList();
+    const QStringList hidden = appSettings().value(kHiddenKey).toStringList();
     const QList<Untested> now = toTell(untested, hidden, told);
     if (now.isEmpty())
         return;
@@ -126,7 +120,7 @@ void tell(QWidget *parent, const QList<Untested> &untested)
         QStringList keep = hidden;
         for (const Untested &u : now)
             keep << u.key();
-        settings().setValue(kHiddenKey, keep);
+        appSettings().setValue(kHiddenKey, keep);
     }
 }
 

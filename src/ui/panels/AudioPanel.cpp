@@ -1,4 +1,5 @@
 #include "AudioPanel.h"
+#include "../AppSettings.h"
 
 #include "../../core/AudioLimits.h"
 #include "../Theme.h"
@@ -347,13 +348,9 @@ namespace {
 void rememberExpanded(SettingsPanel *section)
 {
     const QString key = QStringLiteral("sidebars/sections/") + section->objectName();
-    section->setExpanded(QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"))
-                             .value(key, true)
-                             .toBool());
-    QObject::connect(section, &SettingsPanel::expandedToggled, section, [key](bool expanded) {
-        QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"))
-            .setValue(key, expanded);
-    });
+    section->setExpanded(appSettings().value(key, true).toBool());
+    QObject::connect(section, &SettingsPanel::expandedToggled, section,
+                     [key](bool expanded) { appSettings().setValue(key, expanded); });
 }
 
 // With no clip, what to select; with a clip that has no sound (`scope` says

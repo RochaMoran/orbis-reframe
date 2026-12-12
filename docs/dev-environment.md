@@ -484,9 +484,24 @@ started from a terminal, it writes there.
 Tests run under Wine (`CMAKE_CROSSCOMPILING_EMULATOR`,
 `scripts/wine_run.sh`, its own Wine prefix in `third_party/windows/`).
 Wine passes Vulkan through to the host's driver, so the GPU tests run on
-the real card, H.264 Vulkan decode included; NVENC isn't there, so the
-export tests skip, and Wine has no Recycle Bin, so moving to the trash
-isn't checked. `wine_run.sh` gives the prefix Liberation Sans as Arial
+the real card, H.264 Vulkan decode included (not H.265: Wine's Vulkan
+lacks it, and H.265 clips decode on the CPU there). NVENC isn't in Wine, so
+the export tests skip -- unless the prefix has
+[nvidia-libs](https://github.com/SveSop/nvidia-libs), which pass Windows'
+`nvcuda.dll` and `nvEncodeAPI64.dll` through to the Linux driver (a test
+aid only, never shipped; LGPL-2.1):
+
+```sh
+cd third_party/windows
+gh release download v1.0.5 -R SveSop/nvidia-libs -p 'nvidia-libs-v1.0.5.tar.xz'
+echo "17d4fdfc59bdad4e8425fbd75df1f2828b8e7d6f1ef6434881be47447f78f8de  nvidia-libs-v1.0.5.tar.xz" | sha256sum -c -
+tar -xJf nvidia-libs-v1.0.5.tar.xz      # keep the folder: the prefix links to it
+WINEPREFIX=$PWD/wineprefix nvidia-libs-v1.0.5/setup_nvlibs.sh install
+```
+
+With them the export tests run, and `reframe_export` of an H.264 clip
+under Wine takes the all-GPU path and writes the same bytes as the Linux
+build's. Wine has no Recycle Bin, so moving to the trash isn't checked. `wine_run.sh` gives the prefix Liberation Sans as Arial
 (`fonts-liberation`): Wine has almost no fonts, and titles would draw no
 text. What Wine can't show — NVENC, the window, sound and A/V sync, a real
 driver — is checked on a Windows PC.

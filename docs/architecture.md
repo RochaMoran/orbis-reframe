@@ -33,8 +33,8 @@ discussion in an issue first, not a pull request.
   measured, not copied. Details: [`formats/README.md`](formats/README.md).
   No closed-source or EULA-bound dependency anywhere.
 - **GPUs**: NVIDIA (Vulkan video decode + NVENC) is what is tested and
-  released on. AMD and Intel run on Mesa (RADV / ANV, VA-API or Vulkan video
-  encode) and are best-effort: fixed when someone reports a problem, not
+  released on. AMD and Intel run on Mesa (RADV / ANV; VA-API or Vulkan video
+  decode and encode) and are best-effort: fixed when someone reports a problem, not
   tested by the maintainer.
 - **Wayland only**: Sway is the bar, GNOME a secondary check; no X11 /
   XWayland. Prefer standard Wayland protocols over compositor-specific
@@ -89,8 +89,13 @@ a change on real clips without the GUI ([`tools/README.md`](../tools/README.md))
 
 1. **Demux and decode** (`orbis-core/media/FisheyeDemux`, `orbis-core/media/VulkanVideoDecoder`): the
    two fisheye lens streams, decoded on the GPU through FFmpeg's Vulkan
-   hwaccel into NV12 (8-bit) or P010 (10-bit) images, with a CPU decode
-   fallback when the GPU path can't be used. A series of photos (JPEG,
+   hwaccel into NV12 (8-bit) or P010 (10-bit) images. Where Vulkan video
+   can't decode a clip's codec, the GPU's VA-API driver decodes it
+   (`FisheyeDemux` with a VA-API device, `core::sharedVaapiDevice`): its
+   frames are copied to memory and go the CPU decode's way from there,
+   identical to it (H.264 and H.265 only, whose decoders are exact).
+   Without either, FFmpeg decodes on the CPU. `NativeStitchSource::openDecode`
+   tries them in that order; `ORBIS_DECODER` pins one. A series of photos (JPEG,
    which Vulkan video can't decode) is read ahead on the CPU, several
    photos at once (`LensDemuxer`). For playback only, the
    picture can come from the camera's low-res proxy instead

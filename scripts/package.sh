@@ -111,7 +111,7 @@ if [[ "$TARGET" != "$HOST_TARGET" ]]; then
                 g++ cmake ninja-build pkgconf \
                 qt6-base-dev qt6-base-dev-tools qt6-wayland qt6-svg-plugins \
                 libvulkan-dev glslang-tools nlohmann-json3-dev zlib1g-dev \
-                libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev libavfilter-dev \
+                libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev libavfilter-dev libva-dev \
                 libopencv-dev libopencv-contrib-dev libonnxruntime-dev \
                 git dpkg-dev file desktop-file-utils shared-mime-info xz-utils ca-certificates > /dev/null
             scripts/package.sh --target $TARGET $([[ $ALLOW_DIRTY -eq 1 ]] && echo --allow-dirty)"

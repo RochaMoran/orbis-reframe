@@ -4,6 +4,7 @@
 
 #include "../core/DataPaths.h"
 #include "../core/GpuChoice.h"
+#include "../core/VaapiDecode.h"
 #include "../core/Version.h"
 #include "../export/ReframeFlatten.h"
 #include "../render/EquirectViewportWindow.h"
@@ -73,6 +74,10 @@ QString diagnostics(EquirectViewportWindow *viewport, const QString &audioOutput
                             : QString());
         out << QStringLiteral("Vulkan video decode: H.264 %1, H.265 %2")
                    .arg(yesNo(gpu->decodeH264), yesNo(gpu->decodeH265));
+        // VA-API is what decodes where Vulkan video can't; asked only then
+        // (it opens a device).
+        if (!gpu->decodeH264 || !gpu->decodeH265)
+            out << QString::fromStdString(core::describeVaapiDecode());
         for (int i : choice.order)
             if (i != choice.bestIndex())
                 out << QStringLiteral("Also found: %1")

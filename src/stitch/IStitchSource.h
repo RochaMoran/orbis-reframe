@@ -369,7 +369,8 @@ public:
     // picture comes from now: playback could take it. Default: no.
     virtual bool HasProxy() const { return false; }
     // After a successful Open(): the lenses decode on the CPU, for whatever
-    // reason (GetGpuFallback, a GPU with no video decode at all). Default: no.
+    // reason (GetGpuFallback, a GPU with no video decode at all) -- not on
+    // the GPU through VA-API. Default: no.
     virtual bool DecodesOnCpu() const { return false; }
 
     // Per-lens / per-sensor-row capture-time correction for subsequent frames

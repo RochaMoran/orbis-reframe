@@ -354,7 +354,7 @@ int main(int argc, char **argv)
             if (path == 2 && !cpuStill)
                 continue;
             if (path == 2) {
-                setenv("ORBIS_NO_GPU_DECODE", "1", 1);
+                setenv("ORBIS_DECODER", "cpu", 1);
                 setenv("ORBIS_NO_GPU_STITCH", "1", 1);
             }
             stitch::NativeStitchSource src;
@@ -388,7 +388,7 @@ int main(int argc, char **argv)
                          f.height);
             }
             if (path == 2) {
-                unsetenv("ORBIS_NO_GPU_DECODE");
+                unsetenv("ORBIS_DECODER");
                 unsetenv("ORBIS_NO_GPU_STITCH");
             }
         }

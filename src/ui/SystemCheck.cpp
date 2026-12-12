@@ -1,6 +1,7 @@
 #include "SystemCheck.h"
 
 #include "../core/GpuChoice.h"
+#include "../core/VaapiDecode.h"
 #include "../export/ReframeFlatten.h"
 #include "../render/EquirectViewportWindow.h"
 
@@ -62,16 +63,20 @@ QString hwEncoderMissingText()
 bool gpuVideoDecode()
 {
     const core::GpuInfo *gpu = core::gpuChoice().best();
-    return gpu && gpu->decodeH265;
+    if (!gpu)
+        return false;
+    // VA-API only asked when Vulkan video can't: it opens a device.
+    return gpu->decodeH265 || core::vaapiDecodeSupport().h265;
 }
 
 QString gpuDecodeMissingText()
 {
-    return tr("Your graphics card or driver can't decode video on the GPU (Vulkan video), so "
-              "orbis-reframe decodes it on the processor instead. 5.7K and 8K clips will play "
-              "slowly and may stutter; exports take longer.\n\nAn NVIDIA card from the GTX 16 / "
-              "RTX 20 series onwards with a current driver decodes on the GPU. On AMD and "
-              "Intel, GPU decoding needs a recent Mesa driver.");
+    return tr("Your graphics card or driver can't decode video on the GPU (Vulkan video or "
+              "VA-API), so orbis-reframe decodes it on the processor instead. 5.7K and 8K clips "
+              "will play slowly and may stutter; exports take longer.\n\nAn NVIDIA card from "
+              "the GTX 16 / RTX 20 series onwards with a current driver decodes on the GPU. On "
+              "AMD and Intel, install the VA-API driver: sudo apt install mesa-va-drivers; with "
+              "Intel, intel-media-va-driver. A recent Mesa decodes with Vulkan video too.");
 }
 
 QString gpuFallbackNotice(const QString &what, bool decode, bool stitch, const QString &codec)
@@ -173,14 +178,17 @@ void warnAtStartup(QWidget *parent, EquirectViewportWindow *viewport)
 {
     if (!viewport || !viewport->physicalDeviceProperties())
         return;
-    const bool decodeMissing = !gpuVideoDecode();
     // The encoder probe may still be running (main() starts it): wait for it
-    // on a thread, not here, then warn. No parent for the thread, so it's
-    // never destroyed while running; the warning is dropped if `parent` is
-    // gone by then.
-    QThread *wait = QThread::create([] { hwEncoderAvailable(); });
-    QObject::connect(wait, &QThread::finished, parent, [parent, decodeMissing] {
-        showStartupWarning(parent, decodeMissing, !hwEncoderAvailable());
+    // on a thread, not here, then warn. The decode check there too: without
+    // Vulkan video it opens a VA-API device. No parent for the thread, so
+    // it's never destroyed while running; the warning is dropped if `parent`
+    // is gone by then.
+    QThread *wait = QThread::create([] {
+        hwEncoderAvailable();
+        gpuVideoDecode();
+    });
+    QObject::connect(wait, &QThread::finished, parent, [parent] {
+        showStartupWarning(parent, !gpuVideoDecode(), !hwEncoderAvailable());
     });
     QObject::connect(wait, &QThread::finished, wait, &QObject::deleteLater);
     wait->start();

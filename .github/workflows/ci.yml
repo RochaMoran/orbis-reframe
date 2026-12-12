@@ -64,7 +64,7 @@ jobs:
               g++ cmake ninja-build pkgconf \
               qt6-base-dev qt6-base-dev-tools qt6-wayland qt6-svg-plugins \
               libvulkan-dev glslang-tools nlohmann-json3-dev zlib1g-dev \
-              libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev libavfilter-dev \
+              libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev libavfilter-dev libva-dev \
               $OPTIONAL \
               git curl unzip ca-certificates xz-utils > /dev/null
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -107,7 +107,7 @@ jobs:
           pacman -Syu --noconfirm --needed \
               cmake ninja pkgconf \
               qt6-base qt6-wayland qt6-svg \
-              vulkan-headers vulkan-icd-loader glslang nlohmann-json zlib ffmpeg \
+              vulkan-headers vulkan-icd-loader glslang nlohmann-json zlib ffmpeg libva \
               opencv ncnn onnxruntime-cpu \
               git ttf-dejavu > /dev/null
           pacman -Q gcc qt6-base ffmpeg opencv ncnn onnxruntime-cpu

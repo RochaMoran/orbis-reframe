@@ -19,9 +19,9 @@ QString hwEncoderMissingText();
 // (exportpipe::hwEncoderReport).
 QString hwEncoderReport();
 
-// Whether the GPU the clips decode on (core::gpuChoice) has Vulkan video
-// decode for H.265 (the X5's codec in every mode). Without it clips decode on
-// the CPU: slow for 5.7K / 8K. False without a GPU.
+// Whether the GPU the clips decode on (core::gpuChoice) decodes H.265 (the
+// X5's codec in every mode), with Vulkan video or VA-API. Without either,
+// clips decode on the CPU: slow for 5.7K / 8K. False without a GPU.
 bool gpuVideoDecode();
 QString gpuDecodeMissingText();
 // The edit toolbar's notice for a clip (`what`: "Clip 2") that plays on the

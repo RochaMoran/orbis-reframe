@@ -354,6 +354,15 @@ if(FFMPEG_FOUND)
     add_library(vulkan_hw_device STATIC src/core/VulkanHwDevice.h src/core/VulkanHwDevice.cpp)
     target_include_directories(vulkan_hw_device PUBLIC src/core)
     target_link_libraries(vulkan_hw_device PUBLIC Vulkan::Vulkan PRIVATE PkgConfig::FFMPEG gpu_choice)
+
+    # --- vaapi_decode: the process's VA-API device for the lens decoders and
+    # what its driver decodes (src/core/VaapiDecode). libva for the latter:
+    # FFmpeg doesn't list a device's decode profiles. FFmpeg's own VA-API
+    # support loads libva anyway; this only adds the headers to the build.
+    pkg_check_modules(LIBVA REQUIRED IMPORTED_TARGET libva)
+    add_library(vaapi_decode STATIC src/core/VaapiDecode.h src/core/VaapiDecode.cpp)
+    target_include_directories(vaapi_decode PUBLIC src/core)
+    target_link_libraries(vaapi_decode PRIVATE PkgConfig::FFMPEG PkgConfig::LIBVA gpu_choice)
 endif()
 
 # --- lib/orbis-core: the camera-file and sphere library (file metadata and
@@ -443,7 +452,7 @@ if(FFMPEG_FOUND)
     target_include_directories(stitch PUBLIC src/stitch)
     target_link_libraries(stitch PUBLIC camera orbis-core::orbiscore orbis-core::media
         render_gpu_stitch
-        PRIVATE vulkan_hw_device PkgConfig::FFMPEG)
+        PRIVATE vulkan_hw_device vaapi_decode PkgConfig::FFMPEG)
     # The CPU stitch estimates the seam flow with OpenCV
     # (orbiscore::SeamFlowEstimator); without it only the GPU stitch has one.
     if(TARGET orbis-core::seam_flow)
@@ -660,7 +669,7 @@ if(FFMPEG_FOUND)
     target_link_libraries(orbis_app PUBLIC
         Qt6::Widgets Qt6::Gui Vulkan::Vulkan reframe_model stitch reframe_flatten
         orbis-core::orbiscore privacy_data render_shaders orbis_paths orbis_version audio_output
-        vulkan_hw_device gpu_choice)
+        vulkan_hw_device vaapi_decode gpu_choice)
 
     # The resources go into each executable: a static library's resource
     # initializer would be dropped by the linker.

@@ -1,6 +1,7 @@
 #include "NativeStitchSource.h"
 
 #include "../core/Log.h"
+#include "../core/VaapiDecode.h"    // core::sharedVaapiDevice, decoderChoice
 #include "../core/VulkanHwDevice.h" // core::sharedVulkanDevice
 #include "ClipSeamAnalysis.h"
 
@@ -634,14 +635,26 @@ bool NativeStitchSource::openDecode()
         gpu_params_.seamFlowRows = seam_flow_grid_.rows;
     }
 
+    // The decoders in order: Vulkan video, VA-API, the processor; or the one
+    // ORBIS_DECODER names. VA-API only where Vulkan video can't decode the
+    // clip at all: a Vulkan decode that failed otherwise (graphics memory)
+    // goes to the CPU as before, from where playback tries the GPU again.
+    const core::DecoderChoice choice = core::decoderChoice();
+    bool tryVaapi = choice == core::DecoderChoice::Vaapi;
+    vaapi_decode_ = false;
+
     // --- Stage 2: all-GPU (Vulkan video decode -> GPU stitch on one device) ---
     // Set when the GPU should have decoded and didn't (GetGpuFallback), or
     // decodes video but not this codec: a GPU without any video decode is
     // said once at startup instead, not per clip.
     bool decodeFailed = false;
     std::string decodeCodec;
-    if (!cpu_decode_ && !std::getenv("ORBIS_NO_GPU_DECODE") &&
-        !std::getenv("ORBIS_NO_GPU_STITCH")) {
+    const bool tryVulkan =
+        (choice == core::DecoderChoice::Any || choice == core::DecoderChoice::Vulkan) &&
+        !std::getenv("ORBIS_NO_GPU_STITCH");
+    if (choice == core::DecoderChoice::Any && !tryVulkan)
+        tryVaapi = true;
+    if (!cpu_decode_ && tryVulkan) {
         auto vdec = std::make_unique<orbiscore::VulkanVideoDecoder>();
         std::string derr;
         // The process's one Vulkan device, which the stitch below adopts and
@@ -695,13 +708,28 @@ bool NativeStitchSource::openDecode()
                          derr.c_str());
             decodeCodec = vdec->unsupportedCodec();
             decodeFailed = !vdec->unsupported() || !decodeCodec.empty();
+            if (choice == core::DecoderChoice::Any && vdec->unsupported())
+                tryVaapi = true;
         }
     }
 
-    // --- Stage 1 / fallback: CPU decode + (GPU or CPU) stitch ---
+    // --- Stage 1 / fallback: VA-API or CPU decode + (GPU or CPU) stitch ---
+    // VA-API decodes on the GPU but hands its frames over in memory, as the
+    // CPU decode does: the stitch takes them the same way.
     auto demux = std::make_unique<orbiscore::FisheyeDemux>();
     std::string err;
-    if (!demux->open(lens_sources_, err)) {
+    if (!cpu_decode_ && tryVaapi) {
+        if (AVBufferRef *va = core::sharedVaapiDevice()) {
+            std::string verr;
+            vaapi_decode_ = demux->open(lens_sources_, va, verr);
+            av_buffer_unref(&va);
+            if (!vaapi_decode_)
+                std::fprintf(stderr,
+                             "[NativeStitchSource] VA-API decode unavailable (%s); CPU decode\n",
+                             verr.c_str());
+        }
+    }
+    if (!vaapi_decode_ && !demux->open(lens_sources_, err)) {
         last_error_ = "demux open failed: " + err + ": " + clip_path_;
         return false;
     }
@@ -714,8 +742,13 @@ bool NativeStitchSource::openDecode()
             std::fprintf(stderr, "[NativeStitchSource] GPU stitch unavailable (%s); using CPU\n",
                          gerr.c_str());
     }
-    gpu_fallback_.decode = decodeFailed;
-    gpu_fallback_.codec = decodeCodec;
+    if (vaapi_decode_)
+        core::log::Info("[NativeStitchSource] VA-API decode (frames copied to memory) + %s "
+                        "stitch\n",
+                        gpu_ ? "GPU" : "CPU");
+    // A clip VA-API decodes is on the GPU's decoder, if not its fastest path.
+    gpu_fallback_.decode = decodeFailed && !vaapi_decode_;
+    gpu_fallback_.codec = vaapi_decode_ ? std::string() : decodeCodec;
     gpu_fallback_.stitch = !gpu_ && !std::getenv("ORBIS_NO_GPU_STITCH");
     demux_ = std::move(demux);
     settleSeamFlow();
@@ -1709,7 +1742,10 @@ bool NativeStitchSource::ResumeGpu()
         return false; // still released: a later call tries again
     gpu_released_ = false;
     core::log::Info(
-        "[NativeStitchSource] back on the %s in %.0f ms: %s\n", AllGpu() ? "GPU" : "CPU",
+        "[NativeStitchSource] back on the %s in %.0f ms: %s\n",
+        AllGpu()        ? "GPU"
+        : vaapi_decode_ ? "GPU (VA-API decode)"
+                        : "CPU",
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(),
         clip_path_.c_str());
     return true;

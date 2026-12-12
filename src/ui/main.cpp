@@ -21,6 +21,7 @@
 #include "ClipReportMeasure.h"
 #include "../core/DataPaths.h"
 #include "../core/GpuChoice.h"
+#include "../core/VaapiDecode.h"
 #include "../core/OpenRange.h"
 #include "../core/ProjectFolder.h"
 #include "../core/Log.h"
@@ -136,6 +137,8 @@ int clipReportCommand(int argc, char *argv[], int at)
                  ? std::string(", Vulkan video decode: H.264 ") + (gpu.decodeH264 ? "yes" : "no") +
                        ", H.265 " + (gpu.decodeH265 ? "yes" : "no")
                  : std::string()));
+        if (i == choice.bestIndex() && (!gpu.decodeH264 || !gpu.decodeH265))
+            diag.push_back(core::describeVaapiDecode());
     }
     diag.push_back("Made on the command line: no viewport, no encoders checked");
     camera::ClipReport report = camera::MakeClipReport(files, diag);

@@ -294,9 +294,10 @@ project file. Until a clip is analysed, its seam is worked out as it plays,
 from the frames played so far; a frame you jump to can then look a little
 different from the same frame played into. An export analyses what it
 still needs first, which shows as *Analysing the seam* in its progress. On a
-computer that decodes the video without the graphics card, clips aren't
-analysed in the background (it would take too long) -- only an export's or
-a screenshot's own frames are. It matches the lenses by the
+computer whose graphics card doesn't decode the video with Vulkan video
+(decoding on the processor, or through VA-API on some AMD and Intel
+cards), clips aren't analysed in the background (it would take too long)
+-- only an export's or a screenshot's own frames are. It matches the lenses by the
 detail they see, not by how bright they are, so glare from a low sun on
 the seam, which each lens draws differently, isn't taken for something
 close. Where the match can't tell the distance -- a smooth stretch of sky,

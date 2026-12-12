@@ -107,7 +107,7 @@ public:
     GpuFallback GetGpuFallback() const override { return gpu_fallback_; }
     bool UsingProxy() const override { return proxy_ != nullptr; }
     bool HasProxy() const override { return has_proxy_; }
-    bool DecodesOnCpu() const override { return demux_ != nullptr; }
+    bool DecodesOnCpu() const override { return demux_ != nullptr && !vaapi_decode_; }
 
     // True when ReadFlatFrame() can run: the all-GPU path is active and either
     // the fused view pipeline or the reproject pipeline built. Otherwise
@@ -272,6 +272,9 @@ public:
     // Decoding and stitching on the GPU (Vulkan video decode + compute
     // stitch), not a CPU fallback.
     bool AllGpu() const { return vdec_ && gpu_; }
+    // The lenses decode on the GPU through VA-API, their frames copied to
+    // memory for the stitch: a GPU without Vulkan video for the clip's codec.
+    bool VaapiDecode() const { return vaapi_decode_; }
 
     // The clip's seam analysis (stitch::SeamAnalysisFor: its clip, lens
     // guard, seam correction and lens colour, or for the new stitcher's seam
@@ -506,6 +509,7 @@ private:
     int eq_h_ = 0;
     bool flat_ten_bit_ = false;   // SetFlatTenBit
     bool cpu_decode_ = false;     // SetCpuDecode
+    bool vaapi_decode_ = false;   // demux_ decodes on VA-API (openDecode)
     bool has_proxy_ = false;      // HasProxy
     std::vector<ViewPane> panes_; // SetViewPanes
     PanePoseFn pane_pose_;

@@ -320,6 +320,8 @@ a finished build. `--print-dir` prints that folder, `--print-version` the
 version. Point CMake at it with
 `PKG_CONFIG_PATH=<folder>/usr/lib/pkgconfig`; the libraries have no RUNPATH,
 so running against them needs `LD_LIBRARY_PATH=<folder>/usr/lib`.
+`--windows` builds it for the Windows build instead (*The Windows build*),
+into `<version>-windows-x86_64/`.
 
 - **Checked**: the tarball against its pinned SHA-256 and the signature
   against FFmpeg's release key, kept in `scripts/ffmpeg-release-key.asc`
@@ -416,6 +418,68 @@ with that flag in a `debian:trixie` container with `ci.yml`'s packages.
 `scripts/build.sh` wraps the plain `cmake -B build && cmake --build build`
 invocation — keep it in sync whenever the build gains new flags, targets, or
 steps (e.g. running tests, packaging).
+
+## The Windows build
+
+Windows x64 programs, cross-compiled on Linux: no Windows machine or
+Windows CI runner builds them. Still NVIDIA first; a real Windows PC is
+where they're checked by hand before a release.
+
+```sh
+sudo apt install g++-mingw-w64-ucrt64 nasm wine fonts-liberation
+./scripts/build.sh --windows          # build-windows/, tests under Wine
+./scripts/build.sh --windows -r       # ... and start the app under Wine
+```
+
+What `--windows` puts together, each fetched or built once into
+`third_party/` (gitignored) and reused:
+
+- **Compiler**: Debian's `g++-mingw-w64-ucrt64` (GCC 16, the UCRT C
+  runtime, POSIX threads), through `cmake/mingw-w64-ucrt64.cmake`.
+- **Libraries**: MSYS2's UCRT64 packages — Qt 6, Qt SVG, the Vulkan
+  headers and loader, nlohmann-json, zlib, the ffnvcodec headers, OpenCV,
+  ONNX Runtime and what they depend on — unpacked into
+  `third_party/windows/sysroot/` by `scripts/windows_sysroot.py`.
+  `packaging/windows/msys2-packages.txt` names them;
+  `packaging/windows/msys2-packages.lock` pins every package file with its
+  SHA-256, and a fetch takes exactly those. `scripts/windows_sysroot.py
+  --update` reads MSYS2's database for the current versions and rewrites
+  the lock: review the diff as any dependency update, and run the tests.
+  MSYS2 is a rolling repository: a package not yet rebuilt against a
+  library's new version needs the older one beside it, pinned in the list
+  as `name=version` (the DLL names carry the version, so both fit). MSYS2's
+  own GCC, C runtime and winpthreads are left out: the cross compiler
+  brings its own, and MSYS2 builds with the same GCC version (the lock's
+  header says which; keep them on the same major version).
+- **Qt's host tools** (moc, rcc, uic): `scripts/build_qt_host_tools.sh`
+  builds them from qtbase's source (pinned SHA-256) for exactly the
+  sysroot's Qt version, as Qt requires of a cross build, into
+  `third_party/windows/qt-host-<version>/`. When a lock update moves Qt, move
+  the script's version and checksum with it; it refuses to run otherwise.
+- **FFmpeg**: our own, `scripts/build_ffmpeg.sh --windows` (*Our own
+  FFmpeg*), the same release, source check and licence as the AppImage's;
+  Vulkan and NVENC, no VAAPI / libdrm, Windows threads.
+- **ncnn**: `scripts/fetch_ncnn.sh --windows` builds the pinned release's
+  full source (ncnn's own Windows downloads are MSVC builds, which MinGW
+  code can't link): shared, Vulkan, OpenMP, as its Linux build.
+- **ONNX Runtime**: MSYS2's. Only its C API is used, loaded at run time
+  as on Linux (`onnxruntime.dll`).
+
+Every program carries `packaging/windows/orbis-reframe.manifest`: UTF-8
+as the process's code page (file names travel through the code as UTF-8
+`std::string`s, and the C and C++ runtimes read narrow paths as UTF-8 only
+then), Windows 10 and newer. The app is a GUI program (no console window);
+started from a terminal, it writes there.
+
+Tests run under Wine (`CMAKE_CROSSCOMPILING_EMULATOR`,
+`scripts/wine_run.sh`, its own Wine prefix in `third_party/windows/`).
+Wine passes Vulkan through to the host's driver, so the GPU tests run on
+the real card, H.264 Vulkan decode included; NVENC isn't there, so the
+export tests skip, and Wine has no Recycle Bin, so moving to the trash
+isn't checked. `wine_run.sh` gives the prefix Liberation Sans as Arial
+(`fonts-liberation`): Wine has almost no fonts, and titles would draw no
+text. What Wine can't show — NVENC, the window, sound and A/V sync, a real
+driver — is checked on a Windows PC.
 
 ## The project site
 

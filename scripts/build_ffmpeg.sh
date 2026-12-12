@@ -23,6 +23,13 @@
 # A finished build with the same configure line is reused. Needs a C
 # compiler, make, nasm, pkgconf, curl, gpg and the headers of what it enables:
 # libvulkan-dev libva-dev libdrm-dev libffmpeg-nvenc-dev zlib1g-dev.
+#
+# --windows builds it for the Windows build instead, cross-compiled with
+# g++-mingw-w64-ucrt64 against the Windows sysroot's headers
+# (scripts/windows_sysroot.py: Vulkan, ffnvcodec, zlib), into
+# <version>-windows-x86_64/usr/{bin,lib,include}: the same source and
+# licence, Vulkan and NVENC, without VAAPI / libdrm (Linux only), with
+# Windows' own threads.
 set -euo pipefail
 
 FFMPEG_VERSION=9.1
@@ -44,10 +51,31 @@ CONFIGURE_FLAGS=(
     --enable-vulkan --enable-vaapi --enable-libdrm --enable-ffnvcodec --enable-nvenc
 )
 
+WINDOWS=0
+ARGS=()
+for arg in "$@"; do
+    if [[ "$arg" == "--windows" ]]; then WINDOWS=1; else ARGS+=("$arg"); fi
+done
+set -- "${ARGS[@]+"${ARGS[@]}"}"
+
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CACHE="$REPO_ROOT/third_party/ffmpeg"
 # shellcheck source=/dev/null
 OS_TAG=$(. /etc/os-release && echo "${ID}-${VERSION_CODENAME:-${VERSION_ID:-unknown}}")
+if [[ "$WINDOWS" -eq 1 ]]; then
+    OS_TAG=windows-x86_64
+    SYSROOT="$REPO_ROOT/third_party/windows/sysroot/ucrt64"
+    CONFIGURE_FLAGS=(
+        --prefix=/usr
+        --enable-cross-compile --cross-prefix=x86_64-w64-mingw32ucrt- --arch=x86_64
+        --target-os=mingw32 --pkg-config=pkg-config --pkg-config-flags=--define-prefix
+        --extra-cflags=-I"$SYSROOT/include" --extra-ldflags=-L"$SYSROOT/lib"
+        --enable-shared --disable-static --disable-programs --disable-doc
+        --disable-debug --disable-autodetect --disable-network --disable-avdevice
+        --enable-w32threads --enable-zlib
+        --enable-vulkan --enable-ffnvcodec --enable-nvenc
+    )
+fi
 OUT="$CACHE/$FFMPEG_VERSION-$OS_TAG"
 
 case "${1:-}" in
@@ -55,8 +83,10 @@ case "${1:-}" in
     --print-version) echo "$FFMPEG_VERSION"; exit 0 ;;
     "") ;;
     -h|--help)
-        echo "Usage: $(basename "$0") [--print-dir | --print-version]"
+        echo "Usage: $(basename "$0") [--windows] [--print-dir | --print-version]"
         echo "Builds FFmpeg $FFMPEG_VERSION into $CACHE/$FFMPEG_VERSION-<os>/ (reused when done)."
+        echo "  --windows        build for the Windows build (cross-compiled), into"
+        echo "                   $FFMPEG_VERSION-windows-x86_64/"
         echo "  --print-dir      print that folder for this system and exit"
         echo "  --print-version  print the FFmpeg version and exit"
         exit 0
@@ -102,6 +132,10 @@ tar -xJf "$TARBALL" -C "$WORK"
 SRC="$WORK/ffmpeg-$FFMPEG_VERSION"
 (
     cd "$SRC"
+    if [[ "$WINDOWS" -eq 1 ]]; then
+        [[ -d "$SYSROOT" ]] || { echo "No Windows sysroot: run scripts/windows_sysroot.py" >&2; exit 1; }
+        export PKG_CONFIG_LIBDIR="$SYSROOT/lib/pkgconfig"
+    fi
     ./configure "${CONFIGURE_FLAGS[@]}" > "$WORK/configure.log" 2>&1 \
         || { tail -20 "$WORK/configure.log"; tail -40 ffbuild/config.log; exit 1; }
     # configure's own summary says which licence the result is under.

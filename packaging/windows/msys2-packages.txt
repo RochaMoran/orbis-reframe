@@ -1,0 +1,19 @@
+# The MSYS2 UCRT64 packages the Windows build compiles and links against
+# (scripts/windows_sysroot.py): the libraries the Linux build takes from the
+# distribution. Their dependencies come along; the exact files are pinned in
+# msys2-packages.lock. FFmpeg and ncnn are built from source instead
+# (scripts/build_ffmpeg.sh --windows, scripts/fetch_ncnn.sh --windows).
+qt6-base
+qt6-svg
+vulkan-headers
+vulkan-loader
+nlohmann-json
+zlib
+ffnvcodec-headers
+opencv
+onnxruntime
+
+# onnxruntime 1.29.0-2 is still built against abseil 20260526 (its DLLs are
+# libabsl_*-2605.0.0.dll); the current abseil-cpp is newer. Drop this when
+# MSYS2 rebuilds onnxruntime.
+abseil-cpp=20260526.0-1

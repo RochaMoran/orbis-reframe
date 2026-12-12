@@ -4,6 +4,10 @@ if(POLICY CMP0144)
     cmake_policy(SET CMP0144 NEW)
 endif()
 project(orbis-reframe VERSION 0.13.1 LANGUAGES CXX)
+if(WIN32)
+    # The manifest every program carries (packaging/windows/manifest.rc).
+    enable_language(RC)
+endif()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -16,6 +20,15 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # warning fails there; a local build only shows it.
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     add_compile_options(-Wall -Wextra -Wno-missing-field-initializers)
+endif()
+
+# The Windows build (cross-compiled, cmake/mingw-w64-ucrt64.cmake): windows.h
+# without its min / max macros, which break std::min and std::max. GCC checks
+# MinGW's printf formats against the old msvcrt's, which lacks %zu; the UCRT
+# the build links has it, and the Linux build checks the same formats.
+if(WIN32)
+    add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN)
+    add_compile_options(-Wno-format)
 endif()
 
 # moc / rcc run only on the targets that need them (AUTOMOC / AUTORCC set per
@@ -481,7 +494,7 @@ if(FFMPEG_FOUND)
     target_include_directories(reframe_flatten PUBLIC src/export src/core)
     target_link_libraries(reframe_flatten PUBLIC PkgConfig::FFMPEG Threads::Threads color_lut
         view_projection
-        PRIVATE vulkan_hw_device gpu_choice)
+        PRIVATE vulkan_hw_device gpu_choice orbis-core::orbiscore)
 
     # --- orbis_app: the whole app but main() -- the executable below, and
     # tests/main_window_test, which builds a MainWindow without a GPU.
@@ -676,6 +689,9 @@ if(FFMPEG_FOUND)
     add_executable(orbis-reframe src/ui/main.cpp resources/resources.qrc)
     set_target_properties(orbis-reframe PROPERTIES AUTOMOC ON AUTORCC ON)
     target_link_libraries(orbis-reframe PRIVATE orbis_app)
+    # A GUI program on Windows: no console window of its own (main.cpp writes
+    # to the terminal it was started from).
+    set_target_properties(orbis-reframe PROPERTIES WIN32_EXECUTABLE ON)
 
     # Installed layout -- the same under /usr (.deb)
     # and in the tarball (cmake/Packaging.cmake): bin/orbis-reframe,
@@ -684,13 +700,22 @@ if(FFMPEG_FOUND)
     # binary's own location), share/doc/orbis-reframe/ (licenses, the manual),
     # the desktop entry, icon and file types (the .deb's install runs
     # shared-mime-info's and desktop-file-utils' triggers on them).
-    install(TARGETS orbis-reframe RUNTIME DESTINATION bin)
+    # On Windows the program is at the top of the folder, beside its DLLs
+    # (scripts/package.sh --target windows collects them), with no desktop
+    # entry, icon theme or MIME files.
+    if(WIN32)
+        install(TARGETS orbis-reframe RUNTIME DESTINATION .)
+    else()
+        install(TARGETS orbis-reframe RUNTIME DESTINATION bin)
+    endif()
     install(DIRECTORY resources/models/ DESTINATION share/orbis-reframe/models)
     install(DIRECTORY resources/luts/ DESTINATION share/orbis-reframe/luts)
-    install(FILES packaging/orbis-reframe.desktop DESTINATION share/applications)
-    install(FILES packaging/orbis-reframe-mime.xml DESTINATION share/mime/packages
-        RENAME orbis-reframe.xml)
-    install(FILES packaging/orbis-reframe.svg DESTINATION share/icons/hicolor/scalable/apps)
+    if(NOT WIN32)
+        install(FILES packaging/orbis-reframe.desktop DESTINATION share/applications)
+        install(FILES packaging/orbis-reframe-mime.xml DESTINATION share/mime/packages
+            RENAME orbis-reframe.xml)
+        install(FILES packaging/orbis-reframe.svg DESTINATION share/icons/hicolor/scalable/apps)
+    endif()
     install(FILES LICENSE README.md THIRD_PARTY.md resources/icons/LICENSE.lucide
         DESTINATION share/doc/orbis-reframe)
     # Licenses of what is compiled in or bundled (THIRD_PARTY.md); the models'
@@ -749,6 +774,11 @@ if(FFMPEG_FOUND)
         # scan (the Privacy panel says so) but still applies a scan it has.
         set(NCNN_FETCHED
             ${CMAKE_CURRENT_SOURCE_DIR}/third_party/ncnn/ncnn-20261020-ubuntu-2404-shared)
+        if(WIN32)
+            # Built from source for Windows (scripts/fetch_ncnn.sh --windows).
+            set(NCNN_FETCHED
+                ${CMAKE_CURRENT_SOURCE_DIR}/third_party/ncnn/ncnn-20261020-windows-mingw)
+        endif()
         if(NCNN_ROOT)
             find_package(ncnn CONFIG PATHS ${NCNN_ROOT}/lib/cmake/ncnn NO_DEFAULT_PATH)
         else()
@@ -797,7 +827,7 @@ if(FFMPEG_FOUND)
                 src/ui/PlateJobController.cpp src/ui/PlateJobController.h)
             install(FILES packaging/licenses/ncnn-LICENSE.txt
                 DESTINATION share/doc/orbis-reframe/licenses)
-            if(ORBIS_NCNN_BUNDLED)
+            if(ORBIS_NCNN_BUNDLED AND NOT WIN32)
                 # Fetched / NCNN_ROOT copy: ship next to the app (INSTALL_RPATH).
                 install(IMPORTED_RUNTIME_ARTIFACTS ncnn LIBRARY DESTINATION lib/orbis-reframe)
                 set_target_properties(orbis-reframe PROPERTIES
@@ -971,7 +1001,7 @@ target_link_libraries(zip_reader_test PRIVATE zip_reader ZLIB::ZLIB)
 # The GPU choice's ranking on made-up device lists, and the real one on
 # whatever this machine has.
 add_executable(gpu_choice_test tests/gpu_choice_test.cpp)
-target_link_libraries(gpu_choice_test PRIVATE gpu_choice)
+target_link_libraries(gpu_choice_test PRIVATE gpu_choice orbiscore)
 add_test(NAME gpu_choice_test COMMAND gpu_choice_test)
 
 # The sound output on miniaudio's null device: pulls arrive, start / stop /
@@ -1325,6 +1355,26 @@ if(ORBIS_REQUIRE_ALL_FEATURES)
         list(JOIN missing ", " missing)
         message(FATAL_ERROR "ORBIS_REQUIRE_ALL_FEATURES: missing ${missing}")
     endif()
+endif()
+
+# Every Windows program carries the manifest: UTF-8 file names, Windows 10
+# and newer (packaging/windows/orbis-reframe.manifest).
+if(WIN32)
+    function(orbis_windows_manifests dir)
+        get_property(targets DIRECTORY ${dir} PROPERTY BUILDSYSTEM_TARGETS)
+        foreach(t IN LISTS targets)
+            get_target_property(type ${t} TYPE)
+            if(type STREQUAL "EXECUTABLE")
+                target_sources(${t} PRIVATE
+                    ${CMAKE_CURRENT_SOURCE_DIR}/packaging/windows/manifest.rc)
+            endif()
+        endforeach()
+        get_property(subdirs DIRECTORY ${dir} PROPERTY SUBDIRECTORIES)
+        foreach(sub IN LISTS subdirs)
+            orbis_windows_manifests(${sub})
+        endforeach()
+    endfunction()
+    orbis_windows_manifests(${CMAKE_CURRENT_SOURCE_DIR})
 endif()
 
 include(cmake/Packaging.cmake)

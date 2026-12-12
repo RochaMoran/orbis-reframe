@@ -4,8 +4,8 @@
 # - a file format's folder (insta360/, dji/) is included only from inside
 #   that folder: the core is camera-agnostic, the formats fill its types,
 #   and one format doesn't build on another;
-# - the library includes only itself, the C++ and POSIX headers and its
-#   dependencies (FFmpeg, Vulkan, OpenCV, ONNX Runtime) -- no Qt, nothing of
+# - the library includes only itself, the C++, POSIX and Windows headers
+#   and its dependencies (FFmpeg, Vulkan, OpenCV, ONNX Runtime) -- no Qt, nothing of
 #   the app's -- so it builds on its own.
 
 if(NOT SOURCE_DIR)
@@ -17,6 +17,7 @@ set(allowed
     "^<orbis-core/"
     "^<[a-z_]+>$"                    # the C++ standard library
     "^<(unistd|fcntl|dlfcn)\\.h>$"   # POSIX
+    "^<(windows|io)\\.h>$"           # Windows
     "^<lib(av|sw)[a-z]*/"            # FFmpeg
     "^<vulkan/"
     "^<opencv2/"

@@ -10,6 +10,7 @@
 #include <cstring>
 #include <deque>
 #include <filesystem>
+#include <fstream>
 #include <system_error>
 
 #include <unistd.h> // ftruncate
@@ -371,19 +372,17 @@ namespace {
 // The id in a cache file's header, or "".
 std::string FileId(const std::filesystem::path &p)
 {
-    std::FILE *f = std::fopen(p.c_str(), "rb");
-    if (!f)
-        return {};
+    // By the path itself, not its narrow string: on Windows that's UTF-16.
+    std::ifstream f(p, std::ios::binary);
     char magic[8];
     uint32_t n = 0;
     std::string id;
-    if (std::fread(magic, 1, 8, f) == 8 && std::memcmp(magic, kMagic, 8) == 0 &&
-        std::fread(&n, 4, 1, f) == 1 && n < 4096) {
+    if (f.read(magic, 8) && std::memcmp(magic, kMagic, 8) == 0 &&
+        f.read(reinterpret_cast<char *>(&n), 4) && n < 4096) {
         id.resize(n);
-        if (std::fread(id.data(), 1, n, f) != n)
+        if (!f.read(id.data(), n))
             id.clear();
     }
-    std::fclose(f);
     return id;
 }
 

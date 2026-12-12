@@ -506,7 +506,9 @@ seam flow; `--depth-seam` the old stitcher with its depth-aware seam,
 `--lut-strength PCT`) and a picture-in-picture inset. `--bit-depth 10`
 encodes HEVC Main 10 from the fused view's P010 output (H.265 only); it
 prints when the encoder falls back to 8-bit, or when the frames are 8-bit
-(no fused GPU pass) widened into the 10-bit file.
+(no fused GPU pass) widened into the 10-bit file. When the encoder's driver offers no bitrate control (Intel's
+low-power encoder without its HuC firmware), it prints the constant QP the
+export runs at instead, which `--bitrate` picks.
 `--sharpen A,R,T` sharpens after the grade and look (amount 0..200, radius
 50..300 with 100 = a one-pixel blur at 1080 lines, threshold 0..20 % of
 white). An output that is the input clip or the inset's file is refused.

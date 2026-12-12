@@ -561,6 +561,10 @@ int main(int argc, char **argv)
     if (a.tenBit && !writer.tenBit())
         std::printf("10-bit: not available, encoding 8-bit (%s)\n",
                     writer.tenBitFallback().c_str());
+    if (writer.constantQp() >= 0)
+        std::printf("rate control: constant QP %d (the encoder's driver offers no bitrate "
+                    "control; --bitrate sets the QP)\n",
+                    writer.constantQp());
     src->SetFlatTenBit(writer.tenBit());
 
     // --inset: output frame k is at k / fps on the output timeline.

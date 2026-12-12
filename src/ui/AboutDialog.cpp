@@ -86,6 +86,11 @@ QString diagnostics(EquirectViewportWindow *viewport, const QString &audioOutput
     out << QStringLiteral("Video encoder (export): %1")
                .arg(encoders.isEmpty() ? QStringLiteral("none found")
                                        : encoders.join(QLatin1String(", ")));
+    // A driver without bitrate control: exports come out at a constant QP.
+    for (const bool h265 : {true, false})
+        if (exportpipe::hwEncoderName(h265) && exportpipe::hwEncoderConstantQpOnly(h265))
+            out << QStringLiteral("  %1: constant QP only (the driver has no bitrate control)")
+                       .arg(h265 ? QStringLiteral("H.265") : QStringLiteral("H.264"));
     // Why the encoders tried before (or instead of) those can't be used.
     for (const bool h265 : {true, false})
         if (const std::string why = exportpipe::hwEncoderReport(h265); !why.empty())

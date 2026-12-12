@@ -111,9 +111,21 @@ sudo apt install mesa-vulkan-drivers mesa-va-drivers vainfo vulkan-tools
   `sudo apt install intel-media-va-driver`.
 
 To check that the card can encode, run `vainfo`: it should list
-`VAEntrypointEncSlice` lines for `VAProfileHEVCMain` or `VAProfileH264…`.
-If it doesn't, orbis-reframe tries Vulkan video encoding instead, which
-newer Mesa versions have on some cards.
+`VAEntrypointEncSlice` or `VAEntrypointEncSliceLP` lines for
+`VAProfileHEVCMain` or `VAProfileH264…`. If it doesn't, orbis-reframe tries
+Vulkan video encoding instead, which newer Mesa versions have on some cards.
+
+On **Intel**, the encoder can keep to the export's bitrate only when the
+graphics card's *HuC* firmware is loaded. Without it, orbis-reframe exports
+at constant quality instead: the picture is as good, but the file is as
+large as the picture needs rather than the size the Export dialog
+estimated, and the export's finished message says so (see
+[Exporting the video](projects-and-export.md#exporting-the-video)). To check, run
+`sudo dmesg | grep -i huc`: a loaded HuC is reported as *authenticated*. If
+it's disabled, and the computer has an 11th-generation Intel Core processor
+or older, add `i915.enable_guc=2` to the kernel's command line. On Ubuntu
+and Debian, open `/etc/default/grub` as root, add it inside the quotes of
+`GRUB_CMDLINE_LINUX_DEFAULT`, run `sudo update-grub` and restart.
 
 Vulkan video decoding is fairly new in Mesa, so the newer the system's Mesa,
 the better: Debian 13 has Mesa 25.0, Ubuntu 26.04 Mesa 26.0, and Debian
@@ -438,7 +450,7 @@ Start orbis-reframe from a terminal so you can see its messages.
 | At startup: *"Your graphics card or driver can't decode video on the GPU"* | The card or driver has no Vulkan video decoding. orbis-reframe still works, but decodes on the processor, so 5.7K and 8K clips play slowly. On NVIDIA, update the driver; cards older than the GTX 16 / RTX 20 series can't decode on the GPU. Or play from the camera's preview files (**View ▸ Play from preview files** ▸ **Always**): they're small enough for the processor. On AMD and Intel, decoding needs a newer Mesa (step 2); `vulkaninfo \| grep video_decode` shows whether the driver has it. |
 | In the terminal: `[viewport] the chosen GPU can't show this window` | On a laptop with two graphics cards (step 2), the desktop can't show a picture drawn on the card that decodes the video. orbis-reframe draws on the other card instead, so playback is slower: each frame is copied over. Update both drivers; or pick one card for everything under **View ▸ Graphics card** or with `DRI_PRIME` ([Laptops with two graphics cards](#laptops-with-two-graphics-cards)). |
 | At startup: *"The graphics card picked under View ▸ Graphics card, … isn't there"* | The card chosen there is missing (an external card unplugged, or a driver that no longer lists it). orbis-reframe runs on the card it picks itself. Plug the card back in and restart, or pick another card or **Automatic** under **View ▸ Graphics card**. |
-| At startup or on export: *"Exporting needs a hardware video encoder (NVIDIA NVENC, Vulkan video or VAAPI)"* | On NVIDIA, install `libnvidia-encode1` (step 2). On AMD and Intel, install the VA-API driver (step 2, [AMD and Intel](#amd-and-intel)) and check with `vainfo` that it lists encoding (`VAEntrypointEncSlice`). |
+| At startup or on export: *"Exporting needs a hardware video encoder (NVIDIA NVENC, Vulkan video or VAAPI)"* | On NVIDIA, install `libnvidia-encode1` (step 2). On AMD and Intel, install the VA-API driver (step 2, [AMD and Intel](#amd-and-intel)) and check with `vainfo` that it lists encoding (`VAEntrypointEncSlice` or `VAEntrypointEncSliceLP`). |
 | **Track subject** or **Scan clip** is greyed out, with *"… model, which is missing"* under it | A file from the download is missing or damaged. Install or unpack orbis-reframe again. |
 | Choosing **Voice only** says *"The voice modes can't run on this computer"* | Install `libonnxruntime1.21` (Debian 13) or `libonnxruntime1.23` (Testing, Ubuntu 26.04), as the message says (step 3, option B). If the message mentions the model, unpack or install orbis-reframe again. |
 | *"Clip 2 plays slowly: the graphics card couldn't decode it (its memory may be full)"* in the edit toolbar, or after an export: *"The graphics card couldn't decode or stitch these clips…"* | The graphics card ran out of memory (or failed for another reason) when the clip was opened, so orbis-reframe decodes or stitches it on the processor instead. The picture is the same, but 5.7K and 8K clips play slowly and export takes much longer. Close other programs that use the graphics card (another orbis-reframe, games, a browser with many tabs): once there's room, the clip goes back onto the graphics card by itself the next time you play it. *Graphics memory* in step 1 says how much a project needs. On a card with little memory, playing from the camera's preview files (**View ▸ Play from preview files** ▸ **Always**) needs a small part of it. |

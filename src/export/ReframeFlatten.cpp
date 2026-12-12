@@ -15,6 +15,7 @@ extern "C" {
 
 #include "GpuChoice.h" // core::gpuChoice
 #include "Log.h"
+#include "OutputSettings.h" // OutputSettings::bitrateKbpsFor
 #include "VulkanHwDevice.h" // core::sharedVulkanDevice
 
 #include <algorithm>
@@ -56,6 +57,9 @@ struct Encoder {
     AVBufferRef *hwDevice = nullptr;
     AVBufferRef *hwFrames = nullptr;
     AVFrame *hw = nullptr;
+    // The encoder's constant QP when its driver offers no bitrate control
+    // (FlattenWriter::constantQp), else -1: VBR at the configured bitrate.
+    int constantQp = -1;
     // The hardware video encoder failed: it didn't open although the probe
     // found it usable, or it failed on a frame (FlattenWriter::encoderFailed).
     bool encoderFailed = false;
@@ -159,6 +163,38 @@ AVHWDeviceType deviceFor(const char *encName)
     return AV_HWDEVICE_TYPE_NONE;
 }
 
+// The rate control on a hardware-surface encoder (VAAPI, Vulkan video): VBR
+// at the context's bit_rate, or with `qp` >= 0 that constant QP. The
+// constant QP is the fallback for drivers that offer no bitrate control --
+// Intel's low-power encoder without its HuC firmware reports CQP only, and
+// an explicit VBR then fails the open.
+void setHwRateControl(AVCodecContext *ctx, AVHWDeviceType type, int qp)
+{
+    const bool cqp = qp >= 0;
+    if (cqp) {
+        ctx->bit_rate = 0;
+        ctx->rc_max_rate = 0;
+        av_opt_set_int(ctx->priv_data, "qp", qp, 0);
+    }
+    if (type == AV_HWDEVICE_TYPE_VULKAN)
+        av_opt_set(ctx->priv_data, "rc_mode", cqp ? "cqp" : "vbr", 0);
+    else
+        av_opt_set(ctx->priv_data, "rc_mode", cqp ? "CQP" : "VBR", 0);
+}
+
+// The constant QP that stands in for the export's bitrate when the encoder
+// can't hold one. Measured with NVENC (constant QP against the export's own
+// VBR) on 1080p30 reframed ride footage: QP 18 gives the Standard quality's
+// rate for H.264 and H.265 alike, and each halving of the rate takes ~4.5 QP
+// more; calmer footage comes out smaller at the same QP. HEVC's QP means the
+// same step size at 10 bits, so Main 10 takes the same value.
+int constantQpFor(const FlattenConfig &p)
+{
+    const double standard = double(OutputSettings::bitrateKbpsFor(p.out_w, p.out_h, p.fps, p.h265));
+    const double ratio = std::max(double(p.bitrate_kbps), 1.0) / standard;
+    return std::clamp(int(std::lround(18.0 - 4.5 * std::log2(ratio))), 10, 40);
+}
+
 // The Vulkan device's vendor: NVIDIA cards should keep steering at NVENC --
 // FFmpeg's Vulkan encoders are slower and lower quality there, and silently
 // picking them would hide the "install libnvidia-encode1" hint.
@@ -186,11 +222,14 @@ bool vulkanDeviceIsNvidia(AVBufferRef *device)
 // open is what makes the probe match what export will actually pick. On
 // success a hardware-surface encoder's device is handed back in
 // `deviceOut` (caller unrefs) for the export to run on; on failure `why`
-// says what was missing. `vaapiNode`: the DRM node a VAAPI device opens,
-// nullptr for libva's default.
+// says what was missing. The hardware-surface encoders are opened with the
+// export's VBR, and when that fails at constant QP: `constantQpOnly` says the
+// driver took only the latter. `vaapiNode`: the DRM node a VAAPI device
+// opens, nullptr for libva's default.
 bool encoderUsableOn(const char *encName, const char *vaapiNode, AVBufferRef **deviceOut,
-                     std::string &why)
+                     bool &constantQpOnly, std::string &why)
 {
+    constantQpOnly = false;
     const AVCodec *enc = avcodec_find_encoder_by_name(encName);
     if (!enc) {
         why = "not in this FFmpeg build";
@@ -226,37 +265,55 @@ bool encoderUsableOn(const char *encName, const char *vaapiNode, AVBufferRef **d
     // Throwaway open at export-like settings. NVENC takes NV12 as it is; the
     // hardware-surface encoders need a frames context at open (Vulkan video
     // outright, VAAPI to bind the surfaces).
-    AVCodecContext *ctx = avcodec_alloc_context3(enc);
-    AVBufferRef *frames = nullptr;
-    int ret = AVERROR(ENOMEM);
-    if (ctx) {
-        ctx->width = 1920;
-        ctx->height = 1080;
-        ctx->time_base = {1, 30};
-        ctx->framerate = {30, 1};
-        if (!hw) {
-            ctx->pix_fmt = AV_PIX_FMT_NV12;
-        } else {
-            ctx->pix_fmt = dev == AV_HWDEVICE_TYPE_VULKAN ? AV_PIX_FMT_VULKAN : AV_PIX_FMT_VAAPI;
-            ctx->sw_pix_fmt = AV_PIX_FMT_NV12;
-            ctx->hw_device_ctx = av_buffer_ref(hw);
-            frames = av_hwframe_ctx_alloc(hw);
-            if (frames) {
-                auto *fc = reinterpret_cast<AVHWFramesContext *>(frames->data);
-                fc->format = ctx->pix_fmt;
-                fc->sw_format = AV_PIX_FMT_NV12;
-                fc->width = ctx->width;
-                fc->height = ctx->height;
-                ret = av_hwframe_ctx_init(frames);
-                if (ret == 0)
-                    ctx->hw_frames_ctx = av_buffer_ref(frames);
+    const auto openOnce = [&](int qp) {
+        AVCodecContext *ctx = avcodec_alloc_context3(enc);
+        AVBufferRef *frames = nullptr;
+        int ret = AVERROR(ENOMEM);
+        if (ctx) {
+            ctx->width = 1920;
+            ctx->height = 1080;
+            ctx->time_base = {1, 30};
+            ctx->framerate = {30, 1};
+            if (!hw) {
+                ctx->pix_fmt = AV_PIX_FMT_NV12;
+            } else {
+                ctx->pix_fmt =
+                    dev == AV_HWDEVICE_TYPE_VULKAN ? AV_PIX_FMT_VULKAN : AV_PIX_FMT_VAAPI;
+                ctx->sw_pix_fmt = AV_PIX_FMT_NV12;
+                ctx->hw_device_ctx = av_buffer_ref(hw);
+                ctx->bit_rate = 10'000'000;
+                ctx->rc_max_rate = ctx->bit_rate * 3 / 2;
+                setHwRateControl(ctx, dev, qp);
+                frames = av_hwframe_ctx_alloc(hw);
+                if (frames) {
+                    auto *fc = reinterpret_cast<AVHWFramesContext *>(frames->data);
+                    fc->format = ctx->pix_fmt;
+                    fc->sw_format = AV_PIX_FMT_NV12;
+                    fc->width = ctx->width;
+                    fc->height = ctx->height;
+                    ret = av_hwframe_ctx_init(frames);
+                    if (ret == 0)
+                        ctx->hw_frames_ctx = av_buffer_ref(frames);
+                }
             }
+            if (!hw || ctx->hw_frames_ctx)
+                ret = avcodec_open2(ctx, enc, nullptr);
         }
-        if (!hw || ctx->hw_frames_ctx)
-            ret = avcodec_open2(ctx, enc, nullptr);
+        avcodec_free_context(&ctx);
+        av_buffer_unref(&frames);
+        return ret;
+    };
+    int ret = openOnce(-1);
+    if (ret < 0 && hw) {
+        // Any valid QP: only whether it opens counts here.
+        const int vbrRet = ret;
+        ret = openOnce(18);
+        if (ret == 0) {
+            constantQpOnly = true;
+            core::log::Info("export encoder %s: %s; constant QP opens\n", encName,
+                            avErr("VBR open failed", vbrRet).c_str());
+        }
     }
-    avcodec_free_context(&ctx);
-    av_buffer_unref(&frames);
     if (ret < 0) {
         av_buffer_unref(&hw);
         why = avErr("open failed", ret);
@@ -274,18 +331,19 @@ bool encoderUsableOn(const char *encName, const char *vaapiNode, AVBufferRef **d
 // The encoder takes its frames from system memory, so when the app's GPU
 // can't encode (the decode-only nvidia-vaapi-driver) another GPU's encoder
 // still does: libva's default after it.
-bool encoderUsable(const char *encName, AVBufferRef **deviceOut, std::string &why)
+bool encoderUsable(const char *encName, AVBufferRef **deviceOut, bool &constantQpOnly,
+                   std::string &why)
 {
     if (deviceFor(encName) != AV_HWDEVICE_TYPE_VAAPI)
-        return encoderUsableOn(encName, nullptr, deviceOut, why);
+        return encoderUsableOn(encName, nullptr, deviceOut, constantQpOnly, why);
     const core::GpuInfo *gpu = core::gpuChoice().best();
     if (!gpu || !gpu->hasRenderNode)
-        return encoderUsableOn(encName, nullptr, deviceOut, why);
+        return encoderUsableOn(encName, nullptr, deviceOut, constantQpOnly, why);
     const std::string node = "/dev/dri/renderD" + std::to_string(gpu->renderMinor);
-    if (encoderUsableOn(encName, node.c_str(), deviceOut, why))
+    if (encoderUsableOn(encName, node.c_str(), deviceOut, constantQpOnly, why))
         return true;
     std::string defaultWhy;
-    if (encoderUsableOn(encName, nullptr, deviceOut, defaultWhy)) {
+    if (encoderUsableOn(encName, nullptr, deviceOut, constantQpOnly, defaultWhy)) {
         core::log::Info("export encoder %s: not on %s (%s); on libva's default device\n", encName,
                         node.c_str(), why.c_str());
         return true;
@@ -303,6 +361,7 @@ bool encoderUsable(const char *encName, AVBufferRef **deviceOut, std::string &wh
 struct Probe {
     const char *picked = nullptr;
     AVBufferRef *device = nullptr; // the picked hardware-surface encoder's
+    bool constantQpOnly = false;   // the picked one opens only at constant QP
     std::string report;            // "hevc_nvenc: …; hevc_vaapi: …"
 };
 
@@ -317,13 +376,14 @@ const Probe &probe(bool h265)
             for (int i = 0; i < b.count && !pr.picked; ++i) {
                 const char *name = b.names[codec][i];
                 std::string why;
-                if (encoderUsable(name, &pr.device, why))
+                if (encoderUsable(name, &pr.device, pr.constantQpOnly, why))
                     pr.picked = name;
                 else
                     pr.report += (pr.report.empty() ? "" : "; ") + std::string(name) + ": " + why;
             }
-            core::log::Info("export encoder %s: %s%s%s\n", codec ? "H.265" : "H.264",
+            core::log::Info("export encoder %s: %s%s%s%s\n", codec ? "H.265" : "H.264",
                             pr.picked ? pr.picked : "none",
+                            pr.constantQpOnly ? " (constant QP only)" : "",
                             pr.report.empty() ? "" : " -- not usable: ", pr.report.c_str());
         }
     });
@@ -340,6 +400,8 @@ void probeHwEncodersInBackground()
 bool hwEncoderAvailable() { return probe(false).picked || probe(true).picked; }
 
 const char *hwEncoderName(bool h265) { return probe(h265).picked; }
+
+bool hwEncoderConstantQpOnly(bool h265) { return probe(h265).constantQpOnly; }
 
 std::string hwEncoderReport(bool h265)
 {
@@ -358,8 +420,9 @@ namespace {
 // avcodec_open2(). `tenBit`: HEVC Main 10 from P010 frames (the probe opened
 // 8-bit only, so this open is the first that tries it). False leaves `err`
 // saying why; openEncoder() cleans the codec-side bits out of `e` so the next
-// name can be tried.
-bool tryEncoder(const char *encName, const FlattenConfig &p, bool tenBit, Encoder &e,
+// name can be tried. `qp` >= 0: a hardware-surface encoder at that constant
+// QP instead of the bitrate (its driver offers no bitrate control).
+bool tryEncoder(const char *encName, const FlattenConfig &p, bool tenBit, int qp, Encoder &e,
                 std::string &err)
 {
     const AVPixelFormat swFormat = tenBit ? AV_PIX_FMT_P010LE : AV_PIX_FMT_NV12;
@@ -438,13 +501,13 @@ bool tryEncoder(const char *encName, const FlattenConfig &p, bool tenBit, Encode
         av_opt_set(e.ctx->priv_data, "preset", "p5", 0);
         av_opt_set(e.ctx->priv_data, "tune", "hq", 0);
         av_opt_set(e.ctx->priv_data, "rc", "vbr", 0);
-    } else if (deviceType == AV_HWDEVICE_TYPE_VULKAN) {
-        av_opt_set(e.ctx->priv_data, "rc_mode", "vbr", 0);
-        av_opt_set(e.ctx->priv_data, "tune", "hq", 0);
-        av_opt_set(e.ctx->priv_data, "usage", "transcode", 0);
-        av_opt_set(e.ctx->priv_data, "content", "camera", 0);
-    } else if (deviceType == AV_HWDEVICE_TYPE_VAAPI) {
-        av_opt_set(e.ctx->priv_data, "rc_mode", "VBR", 0);
+    } else {
+        setHwRateControl(e.ctx, deviceType, qp);
+        if (deviceType == AV_HWDEVICE_TYPE_VULKAN) {
+            av_opt_set(e.ctx->priv_data, "tune", "hq", 0);
+            av_opt_set(e.ctx->priv_data, "usage", "transcode", 0);
+            av_opt_set(e.ctx->priv_data, "content", "camera", 0);
+        }
     }
 
     int ret = avcodec_open2(e.ctx, enc, nullptr);
@@ -485,16 +548,20 @@ bool openEncoder(const FlattenConfig &p, Encoder &e, std::string &tenBitWhy, std
             if (!isPick && why.find(std::string(name) + ":") != std::string::npos)
                 continue; // the probe already found it unusable
             err.clear();
+            bool constantQpOnly = false;
             if (isPick) {
                 if (pr.device)
                     e.hwDevice = av_buffer_ref(pr.device);
-            } else if (!encoderUsable(name, &e.hwDevice, err)) {
+                constantQpOnly = pr.constantQpOnly;
+            } else if (!encoderUsable(name, &e.hwDevice, constantQpOnly, err)) {
                 why += (why.empty() ? "" : "; ") + std::string(name) + ": " + err;
                 continue;
             }
-            if (tryEncoder(name, p, tenBit, e, err)) {
+            const int qp = constantQpOnly ? constantQpFor(p) : -1;
+            if (tryEncoder(name, p, tenBit, qp, e, err)) {
                 encName = name;
                 e.tenBit = tenBit;
+                e.constantQp = qp;
                 break;
             }
             // Drop whatever the failed candidate left behind.
@@ -936,6 +1003,8 @@ bool FlattenWriter::tenBit() const { return d->enc.tenBit; }
 const std::string &FlattenWriter::tenBitFallback() const { return d->tenBitWhy; }
 
 bool FlattenWriter::encoderFailed() const { return d->enc.encoderFailed; }
+
+int FlattenWriter::constantQp() const { return d->enc.constantQp; }
 
 bool FlattenWriter::addAudio(const float *interleaved, int64_t frames, std::string &err)
 {

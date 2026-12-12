@@ -765,5 +765,16 @@ void ReframeExportController::run(const Request &req)
                    "decoded on the processor, more slowly: %1")
                     .arg(codecClips.join(QStringLiteral(", ")));
     }
+    // An encoder that can't hold a bitrate: the file's size isn't the one
+    // the Export dialog estimated.
+    if (writer->constantQp() >= 0) {
+        if (!note.isEmpty())
+            note += QStringLiteral("\n\n");
+        note += tr("Exported at constant quality (QP %1): the graphics card's driver offers no "
+                   "bitrate control, so the file is as large as the picture needs rather than "
+                   "the chosen bitrate. On Intel graphics, bitrate control needs the HuC "
+                   "firmware: see Getting started in the user manual.")
+                    .arg(writer->constantQp());
+    }
     emit finished(true, note, req.outPath);
 }

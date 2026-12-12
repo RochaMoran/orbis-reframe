@@ -34,6 +34,11 @@ const char *hwEncoderName(bool h265);
 // plus the ORBIS_ENCODER restriction if set. Empty when the first one
 // works. For the diagnostics.
 std::string hwEncoderReport(bool h265);
+// Whether that encoder opens only at a constant QP: its driver offers no
+// bitrate control (Intel's low-power encoder without its HuC firmware), so
+// an export's size follows the picture instead of the bitrate. For the
+// diagnostics.
+bool hwEncoderConstantQpOnly(bool h265);
 
 struct ReframeView;
 struct PaneView;
@@ -83,6 +88,12 @@ public:
     // did, why (each encoder's error; empty otherwise).
     bool tenBit() const;
     const std::string &tenBitFallback() const;
+
+    // The constant QP the open encoder encodes at, because its driver offers
+    // no bitrate control (hwEncoderConstantQpOnly); -1 when it holds
+    // FlattenConfig::bitrate_kbps. The QP is the one that puts busy footage
+    // at about that bitrate; calmer footage comes out smaller.
+    int constantQp() const;
 
     // After a failed open(), add*Frame() or finish(): whether it was the
     // hardware video encoder that failed -- it didn't open although the

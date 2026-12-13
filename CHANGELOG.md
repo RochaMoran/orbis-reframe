@@ -1,3 +1,37 @@
+## v0.14.0 (2026-12-13)
+
+### Feat
+
+- **ui**: start on Windows
+- **audio**: play through WASAPI on Windows
+- **playback**: decode through VA-API where Vulkan video can't
+- **core**: FisheyeDemux decodes on a VA-API device when given one
+
+### Fix
+
+- **render**: a frame read before a grade change doesn't bring the old grade back
+- **core**: the RGB conversion runs on one thread again
+- **core**: reading a pair allocates no frames of its own again
+- **core**: VA-API decodes on one thread
+- **export**: the From and To arrows step seconds and set the part
+- **ui**: spin box arrows are drawn by the theme
+- **ui**: the export's From and To fields take the theme on Windows
+- **insv**: clip reports leave out Windows folders too
+- **stitch**: read a seam cache file's id through its path
+- **core**: the project lock knows its own computer on Windows
+- **privacy**: a new scan replaces the saved one on Windows
+- **export**: export at constant QP when the driver has no bitrate control
+
+### Refactor
+
+- **ui**: the app's settings through one appSettings()
+- **core**: load optional libraries through one portable helper
+
+### Perf
+
+- **core**: the RGB conversion runs on four threads again
+- **core**: a decoded frame reaches RGB faster
+
 ## v0.13.1 (2026-12-12)
 
 ### Fix

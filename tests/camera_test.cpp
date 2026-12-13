@@ -1347,6 +1347,19 @@ void testTrimmedCopies(const std::filesystem::path &dir)
     CHECK(camera::ClipFileOf(t2) == t2);
 }
 
+// A sample clip put into a test folder under another name: a symlink, or
+// where only administrators may make one (Windows) a hard link, which works
+// only on the same drive. False when neither can be made: the caller skips
+// what needs it -- the clips are too large to copy.
+bool linkSample(const std::filesystem::path &target, const std::filesystem::path &link)
+{
+    std::error_code ec;
+    std::filesystem::create_symlink(std::filesystem::absolute(target), link, ec);
+    if (ec)
+        std::filesystem::create_hard_link(target, link, ec);
+    return !ec;
+}
+
 // The DJI reader on the Avata 360 sample clip (docs/formats/dji-360.md,
 // *Modes and sample clips*), with its .LRF and .SRT beside it.
 void testDjiAvata360(const std::filesystem::path &osv, const std::filesystem::path &dir)
@@ -1498,7 +1511,11 @@ void testDjiAvata360(const std::filesystem::path &osv, const std::filesystem::pa
     const std::filesystem::path aloneDir = dir / "dji_alone";
     std::filesystem::create_directories(aloneDir);
     const std::filesystem::path alone = aloneDir / osv.filename();
-    std::filesystem::create_symlink(std::filesystem::absolute(osv), alone);
+    if (!linkSample(osv, alone)) {
+        std::printf("  (can't link the sample clip into the test folder here: the rest "
+                    "skipped)\n");
+        return;
+    }
     const auto clipAlone = camera::ReadClipMetadata(alone.string(), &err);
     CHECK(clipAlone && clipAlone->proxyPath.empty() && clipAlone->gpsFixes == clip->gpsFixes);
     CHECK(clipAlone && clipAlone->sideFiles.empty());
@@ -1506,8 +1523,8 @@ void testDjiAvata360(const std::filesystem::path &osv, const std::filesystem::pa
     const std::filesystem::path renamedDir = dir / "dji_renamed";
     std::filesystem::create_directories(renamedDir);
     const std::filesystem::path renamed = renamedDir / "flight.OSV";
-    std::filesystem::create_symlink(std::filesystem::absolute(osv), renamed);
-    std::filesystem::create_symlink(std::filesystem::absolute(srt), renamedDir / srt.filename());
+    CHECK(linkSample(osv, renamed));
+    CHECK(linkSample(srt, renamedDir / srt.filename()));
     const auto clipRenamed = camera::ReadClipMetadata(renamed.string(), &err);
     CHECK(clipRenamed && clipRenamed->sideFiles ==
                              std::vector<std::string>{(renamedDir / srt.filename()).string()});
@@ -1531,7 +1548,7 @@ void testDjiAvata360(const std::filesystem::path &osv, const std::filesystem::pa
     const auto fresh = [&](const char *sub) {
         const std::filesystem::path d = dir / sub;
         std::filesystem::create_directories(d);
-        std::filesystem::create_symlink(std::filesystem::absolute(osv), d / osv.filename());
+        CHECK(linkSample(osv, d / osv.filename()));
         return (d / osv.filename()).string();
     };
     // The stream probe before the camera's reader allocates packets of its
@@ -1746,7 +1763,7 @@ void testGoproChapters(const std::filesystem::path &first)
 }
 
 // The three-chapter take with one chapter missing, each case in a folder
-// of its own holding the other two (symlinked). A missing chapter between
+// of its own holding the other two (linked). A missing chapter between
 // two leaves a gap where the camera's clock puts the next; without the
 // first, the take starts at the earliest that's there and names the first;
 // a last chapter as long as the camera writes one names the next.
@@ -1757,12 +1774,21 @@ void testGoproMissingChapters(const std::filesystem::path &first,
     const auto chapter = [&](int c) {
         return fs::absolute(first.parent_path() / ("GS0" + std::to_string(c) + "2266.360"));
     };
+    {
+        const fs::path probe = dir / "gopro_link_probe";
+        fs::create_directories(probe);
+        if (!linkSample(chapter(1), probe / chapter(1).filename())) {
+            std::printf("  (can't link the sample chapters into the test folder here: "
+                        "skipped)\n");
+            return;
+        }
+    }
     const auto without = [&](int missing) {
         const fs::path sub = dir / ("gopro_without_" + std::to_string(missing));
         fs::create_directories(sub);
         for (int c = 1; c <= 3; ++c)
             if (c != missing)
-                fs::create_symlink(chapter(c), sub / chapter(c).filename());
+                CHECK(linkSample(chapter(c), sub / chapter(c).filename()));
         return sub;
     };
     constexpr int64_t kChapterUs = 482560000; // 12064 frames at 25 fps
@@ -1837,9 +1863,9 @@ void testGoproMissingChapters(const std::filesystem::path &first,
     if (!other.empty()) {
         const fs::path sub = dir / "gopro_broken_after_1";
         fs::create_directories(sub);
-        fs::create_symlink(chapter(1), sub / "GS012266.360");
-        fs::create_symlink(fs::absolute(other), sub / "GS022266.360");
-        fs::create_symlink(chapter(3), sub / "GS032266.360");
+        CHECK(linkSample(chapter(1), sub / "GS012266.360"));
+        CHECK(linkSample(other, sub / "GS022266.360"));
+        CHECK(linkSample(chapter(3), sub / "GS032266.360"));
         const std::string gs01 = (sub / "GS012266.360").string();
         const std::string gs02 = (sub / "GS022266.360").string();
         const std::string gs03 = (sub / "GS032266.360").string();
@@ -1871,8 +1897,11 @@ void testGoproShortChapter(const std::filesystem::path &first, const std::filesy
 
     const fs::path sub = dir / "gopro_short_chapter";
     fs::create_directories(sub);
-    for (const char *name : {"GS012270.360", "GS022270.360"})
-        fs::create_symlink(fs::absolute(first.parent_path() / name), sub / name);
+    if (!linkSample(first, sub / "GS012270.360")) {
+        std::printf("  (can't link the sample chapters into the test folder here: skipped)\n");
+        return;
+    }
+    CHECK(linkSample(first.parent_path() / "GS022270.360", sub / "GS022270.360"));
     const auto two = camera::ReadClipMetadata((sub / "GS012270.360").string());
     CHECK(two && two->parts.size() == 2 && std::llabs(two->durationMs - 964080) <= 1);
     CHECK(two && two->mayContinueIn == "GS032270.360");

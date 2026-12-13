@@ -5,6 +5,7 @@ sysroot for the MinGW-w64 cross compiler (cmake/mingw-w64-ucrt64.cmake).
     scripts/windows_sysroot.py               fetch the pinned set, unpack it
     scripts/windows_sysroot.py --print-dir   print the sysroot's folder
     scripts/windows_sysroot.py --update      re-resolve the pinned set
+    scripts/windows_sysroot.py --update-keyring   renew MSYS2's signing keys
 
 packaging/windows/msys2-packages.txt names what the build needs, and as
 name=version any older package file needed beside the current one (when a
@@ -19,11 +20,20 @@ mirror is still there for a rebuild. --update reads the repository's
 database for the current versions and rewrites the lock: review the diff
 like any dependency update.
 
+The checksums --update writes come from MSYS2's signed database: the
+database (and an older package file it doesn't list) is checked with gpgv
+against packaging/windows/msys2-keyring.asc first. That keyring holds
+MSYS2's master keys (msys2-keyring's msys2-trusted, checked against
+https://www.msys2.org/dev/keyring/) and the keys they certify, without the
+revoked ones: the keys pacman accepts, as gpgv doesn't follow
+certifications. --update-keyring makes it anew from the newest
+msys2-keyring package, whose signature the pinned keyring checks first.
+
 MSYS2's compiler, C runtime and winpthreads aren't taken: Debian's
 g++-mingw-w64-ucrt64 brings its own, of the same GCC version (checked by
 --update against the lock's gcc-libs).
 """
-import hashlib, io, os, re, shutil, subprocess, sys, tarfile, urllib.request
+import hashlib, io, os, re, shutil, subprocess, sys, tarfile, tempfile, urllib.request
 
 REPO = "https://repo.msys2.org/mingw/ucrt64/"
 PFX = "mingw-w64-ucrt-x86_64-"
@@ -33,6 +43,8 @@ LOCK = os.path.join(ROOT, "packaging/windows/msys2-packages.lock")
 CACHE = os.path.join(ROOT, "third_party/windows/msys2")
 SYSROOT = os.path.join(ROOT, "third_party/windows/sysroot")
 STAMP = os.path.join(SYSROOT, "msys2-packages.lock")
+KEYRING = os.path.join(ROOT, "packaging/windows/msys2-keyring.asc")
+MSYS_REPO = "https://repo.msys2.org/msys/x86_64/"
 # Supplied by the cross toolchain, or only needed to build in MSYS2 itself.
 SKIP = {PFX + n for n in ("gcc", "gcc-libs", "libgcc", "libstdc++", "libgfortran",
                            "libgomp", "libatomic", "libwinpthread", "winpthreads",
@@ -44,6 +56,63 @@ SKIP = {PFX + n for n in ("gcc", "gcc-libs", "libgcc", "libstdc++", "libgfortran
 def get(url):
     with urllib.request.urlopen(url, timeout=300) as r:
         return r.read()
+
+
+def verify(data, sig, what):
+    """Exits unless `sig` is a good signature of `data` (bytes) by a key of
+    the pinned keyring."""
+    with tempfile.TemporaryDirectory() as tmp:
+        keyring = os.path.join(tmp, "keyring.gpg")
+        subprocess.run(["gpg", "--batch", "--dearmor", "-o", keyring, KEYRING], check=True)
+        for name, content in (("file", data), ("file.sig", sig)):
+            with open(os.path.join(tmp, name), "wb") as f:
+                f.write(content)
+        r = subprocess.run(["gpgv", "--keyring", keyring, os.path.join(tmp, "file.sig"),
+                            os.path.join(tmp, "file")], capture_output=True, text=True)
+        if r.returncode != 0:
+            sys.exit(f"{what}: MSYS2's signature doesn't check out with "
+                     f"{os.path.relpath(KEYRING, ROOT)}:\n{r.stderr}")
+
+
+def update_keyring():
+    listing = get(MSYS_REPO).decode()
+    files = sorted(set(re.findall(r'msys2-keyring-[^"<>]*?-any\.pkg\.tar\.zst(?=")', listing)),
+                   key=lambda f: [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", f)])
+    if not files:
+        sys.exit("no msys2-keyring package in the MSYS2 repository")
+    fn = files[-1]
+    pkg = get(MSYS_REPO + fn)
+    verify(pkg, get(MSYS_REPO + fn + ".sig"), fn)
+    with tempfile.TemporaryDirectory() as tmp:
+        subprocess.run(["tar", "--zstd", "-xf", "-", "-C", tmp], input=pkg, check=True)
+        rings = os.path.join(tmp, "usr/share/pacman/keyrings")
+        masters = [l.split(":")[0] for l in open(os.path.join(rings, "msys2-trusted")) if l.strip()]
+        revoked = {l.strip() for l in open(os.path.join(rings, "msys2-revoked")) if l.strip()}
+        home = os.path.join(tmp, "gnupg")
+        os.mkdir(home, 0o700)
+        gpg = ["gpg", "--batch", "--quiet", "--homedir", home]
+        subprocess.run(gpg + ["--import", os.path.join(rings, "msys2.gpg")], check=True,
+                       capture_output=True)
+        keys = subprocess.run(gpg + ["--list-keys", "--with-colons"], check=True,
+                              capture_output=True, text=True).stdout.splitlines()
+        primaries = [keys[i + 1].split(":")[9] for i, l in enumerate(keys) if l.startswith("pub:")]
+        master_ids = {m[-16:] for m in masters}
+        keep = []
+        for fpr in primaries:
+            if fpr in revoked:
+                continue
+            sigs = subprocess.run(gpg + ["--check-sigs", "--with-colons", fpr],
+                                  capture_output=True, text=True).stdout.splitlines()
+            certified = {l.split(":")[4] for l in sigs if l.startswith("sig:!:")} - {fpr[-16:]}
+            if fpr in masters or certified & master_ids:
+                keep.append(fpr)
+        armored = subprocess.run(gpg + ["--armor", "--export-options", "export-minimal",
+                                        "--export"] + keep, check=True, capture_output=True).stdout
+    with open(KEYRING, "wb") as f:
+        f.write(armored)
+    print(f"{len(keep)} keys from {fn} in {os.path.relpath(KEYRING, ROOT)}: " + " ".join(keep))
+    print("Check msys2-trusted's fingerprints against https://www.msys2.org/dev/keyring/ "
+          "and review the diff.")
 
 
 def sha256(path):
@@ -66,6 +135,7 @@ def read_lock():
 
 def update():
     db = get(REPO + "ucrt64.db")
+    verify(db, get(REPO + "ucrt64.db.sig"), "ucrt64.db")
     pkgs, provides = {}, {}
     with tarfile.open(fileobj=io.BytesIO(subprocess.run(
             ["zstd", "-dc"], input=db, capture_output=True, check=True).stdout)) as t:
@@ -98,7 +168,7 @@ def update():
         todo += pkgs[n].get("DEPENDS", [])
     gcc = pkgs[PFX + "gcc-libs"]["VERSION"][0] if PFX + "gcc-libs" in pkgs else "?"
     # An older file isn't in the database: its checksum is taken from the
-    # download itself, over HTTPS, as the database's are.
+    # download itself, once its own signature checks out.
     rows = []
     for name, version in extras:
         fn = f"{PFX}{name}-{version}-any.pkg.tar.zst"
@@ -108,6 +178,8 @@ def update():
             print(f"Downloading {fn}", flush=True)
             with open(path, "wb") as f:
                 f.write(get(REPO + fn))
+        with open(path, "rb") as f:
+            verify(f.read(), get(REPO + fn + ".sig"), fn)
         rows.append((name, version, fn, sha256(path)))
     # Unpacked in this order: an extra older version first, so where both
     # have a file (headers) the current one's is what stays.
@@ -159,6 +231,8 @@ def main():
         print(SYSROOT)
     elif arg == "--update":
         update()
+    elif arg == "--update-keyring":
+        update_keyring()
     elif arg == "":
         fetch()
     else:

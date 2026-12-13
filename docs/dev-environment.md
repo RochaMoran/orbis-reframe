@@ -459,6 +459,14 @@ What `--windows` puts together, each fetched or built once into
   SHA-256, and a fetch takes exactly those. `scripts/windows_sysroot.py
   --update` reads MSYS2's database for the current versions and rewrites
   the lock: review the diff as any dependency update, and run the tests.
+  The checksums come from the database only once its signature checks out
+  with `gpgv` against `packaging/windows/msys2-keyring.asc` (MSYS2's master
+  keys and the keys they certify, none revoked; an older package file the
+  database doesn't list is checked by its own signature).
+  `scripts/windows_sysroot.py --update-keyring` makes that keyring anew
+  from MSYS2's newest `msys2-keyring` package, checked with the old one
+  first: compare its master keys' fingerprints with
+  <https://www.msys2.org/dev/keyring/> before committing it.
   MSYS2 is a rolling repository: a package not yet rebuilt against a
   library's new version needs the older one beside it, pinned in the list
   as `name=version` (the DLL names carry the version, so both fit). MSYS2's

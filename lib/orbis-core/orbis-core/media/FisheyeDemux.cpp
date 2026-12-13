@@ -13,7 +13,6 @@ extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
 #include <libavutil/hwcontext.h>
-#include <libavutil/opt.h>
 #include <libavutil/pixdesc.h>
 #include <libswscale/swscale.h>
 }
@@ -27,8 +26,6 @@ void FisheyeDemux::close()
     m_demux.close();
     av_frame_free(&m_download);
     av_frame_free(&m_planar);
-    av_frame_free(&m_swsSrc);
-    av_frame_free(&m_swsDst);
     // What the next file's lenses are cut to is its own: whole frames unless
     // its open says otherwise.
     m_rect[0] = m_rect[1] = LensRect{};
@@ -67,23 +64,10 @@ bool samePicture(const AVFrame *a, const AVFrame *b)
 }
 } // namespace
 
-bool FisheyeDemux::makeConvertFrames(std::string &err)
-{
-    // Made on open rather than with the first pair, so that reading
-    // allocates nothing of its own.
-    m_swsSrc = av_frame_alloc();
-    m_swsDst = av_frame_alloc();
-    if (m_swsSrc && m_swsDst)
-        return true;
-    close();
-    err = "out of memory";
-    return false;
-}
-
 bool FisheyeDemux::open(const std::string &path, std::string &err)
 {
     close();
-    return makeConvertFrames(err) && m_demux.open(path, CpuDecoderSetup, err);
+    return m_demux.open(path, CpuDecoderSetup, err);
 }
 
 bool FisheyeDemux::open(const std::vector<LensSource> &lenses, std::string &err)
@@ -111,8 +95,6 @@ bool FisheyeDemux::openWith(const std::vector<ClipPart> &parts, AVBufferRef *vaa
                             std::string &err)
 {
     close();
-    if (!makeConvertFrames(err))
-        return false;
     for (size_t i = 0; i < 2; ++i)
         m_rect[i] =
             !parts.empty() && i < parts[0].lenses.size() ? parts[0].lenses[i].rect : LensRect{};
@@ -187,12 +169,12 @@ bool reuseFrame(AVFrame *f, int format, int w, int h)
 // the chroma pairs split, P010's samples moved from the top of their 16
 // bits to the bottom. Lossless, so the swscale conversion after it is the
 // software decode's and gives the same RGB; its semi-planar input paths
-// round differently (up to 2 levels off). The luma plane only when `luma`.
-template <typename T> void splitPlanes(const AVFrame *src, AVFrame *dst, int shift, bool luma)
+// round differently (up to 2 levels off).
+template <typename T> void splitPlanes(const AVFrame *src, AVFrame *dst, int shift)
 {
     const int w = src->width;
     const int h = src->height;
-    for (int y = 0; luma && y < h; ++y) {
+    for (int y = 0; y < h; ++y) {
         const T *s = reinterpret_cast<const T *>(src->data[0] +
                                                  static_cast<ptrdiff_t>(y) * src->linesize[0]);
         T *d = reinterpret_cast<T *>(dst->data[0] + static_cast<ptrdiff_t>(y) * dst->linesize[0]);
@@ -238,15 +220,10 @@ bool FisheyeDemux::download(const AVFrame *frm, std::string &err)
         err = std::string("copying the frame from the GPU failed: ") + why;
         return false;
     }
-    if (tenBit) {
-        splitPlanes<uint16_t>(m_download, m_planar, 6, true);
-    } else {
-        // NV12's luma plane is already yuv420p's: read where it was copied
-        // to (m_download, kept until the next frame), not copied again.
-        splitPlanes<uint8_t>(m_download, m_planar, 0, false);
-        m_planar->data[0] = m_download->data[0];
-        m_planar->linesize[0] = m_download->linesize[0];
-    }
+    if (tenBit)
+        splitPlanes<uint16_t>(m_download, m_planar, 6);
+    else
+        splitPlanes<uint8_t>(m_download, m_planar, 0);
     return true;
 }
 
@@ -344,15 +321,17 @@ bool FisheyeDemux::convert(const AVFrame *frm, const InsvStreamInfo &stream, Ima
                        : stream.ycbcr.matrix == YcbcrMatrix::Bt2020 ? SWS_CS_BT2020
                                                                     : SWS_CS_ITU601;
 
-    const bool fresh =
-        !m_sws || frm->width != m_swsW || frm->height != m_swsH || srcFmt != m_swsFmt;
-    if (fresh && !makeSws(frm->width, frm->height, srcFmt)) {
+    SwsContext *prev = m_sws;
+    // On failure the old context is freed: the next call starts afresh.
+    m_sws = sws_getCachedContext(m_sws, frm->width, frm->height, srcFmt, frm->width, frm->height,
+                                 AV_PIX_FMT_RGB24, SWS_BILINEAR, nullptr, nullptr, nullptr);
+    if (!m_sws) {
         err = "can't set up the RGB conversion of the " + std::to_string(frm->width) + "x" +
               std::to_string(frm->height) + " frame";
         out = {};
         return false;
     }
-    if (fresh || srcFullRange != m_swsSrcFullRange || coefId != m_swsCoefId) {
+    if (m_sws != prev || srcFullRange != m_swsSrcFullRange || coefId != m_swsCoefId) {
         const int *coef = sws_getCoefficients(coefId);
         // src range = srcFullRange, dst (RGB) range = full; neutral bright/contrast/sat.
         sws_setColorspaceDetails(m_sws, coef, srcFullRange, coef, 1, 0, 1 << 16, 1 << 16);
@@ -360,65 +339,17 @@ bool FisheyeDemux::convert(const AVFrame *frm, const InsvStreamInfo &stream, Ima
         m_swsCoefId = coefId;
     }
 
-    // Through the frame API, the one swscale threads: the source a reference
-    // in the format the context was made for (the plain one of a JPEG
-    // format), the destination `out`'s pixels, which it writes in place.
-    // The two frames are open()'s; only their references change per call.
-    AVFrame *src = m_swsSrc;
-    AVFrame *dst = m_swsDst;
-    int r = src && dst ? av_frame_ref(src, frm) : AVERROR(ENOMEM);
-    if (r >= 0) {
-        src->format = srcFmt;
-        dst->format = AV_PIX_FMT_RGB24;
-        dst->width = out.w;
-        dst->height = out.h;
-        dst->data[0] = out.rgb.data();
-        dst->linesize[0] = out.w * 3;
-        dst->buf[0] =
-            av_buffer_create(out.rgb.data(), out.rgb.size(), [](void *, uint8_t *) { }, nullptr, 0);
-        r = dst->buf[0] ? sws_scale_frame(m_sws, dst, src) : AVERROR(ENOMEM);
-    }
-    if (src)
-        av_frame_unref(src);
-    if (dst)
-        av_frame_unref(dst);
-    if (r < 0) {
+    uint8_t *dst[1] = {out.rgb.data()};
+    int stride[1] = {out.w * 3};
+    if (const int r = sws_scale(m_sws, frm->data, frm->linesize, 0, frm->height, dst, stride);
+        r <= 0) {
         char why[AV_ERROR_MAX_STRING_SIZE] = {0};
-        av_strerror(r, why, sizeof(why));
-        err = std::string("converting the frame to RGB failed: ") + why;
+        if (r < 0)
+            av_strerror(r, why, sizeof(why));
+        err = std::string("converting the frame to RGB failed") + (r < 0 ? ": " : "") + why;
         out = {};
         return false;
     }
-    return true;
-}
-
-bool FisheyeDemux::makeSws(int w, int h, int srcFmt)
-{
-    sws_freeContext(m_sws);
-    m_sws = sws_alloc_context();
-    m_swsFmt = -1;
-    if (!m_sws)
-        return false;
-    // Four threads: the conversion runs on the thread that waits for the
-    // pair, so it adds to every frame (an 8K pair through VA-API: 18.6 ms
-    // on one, 15.5 on four). Slices are converted alike, so the picture is
-    // the one a single thread makes, byte for byte.
-    av_opt_set_int(m_sws, "srcw", w, 0);
-    av_opt_set_int(m_sws, "srch", h, 0);
-    av_opt_set_int(m_sws, "src_format", srcFmt, 0);
-    av_opt_set_int(m_sws, "dstw", w, 0);
-    av_opt_set_int(m_sws, "dsth", h, 0);
-    av_opt_set_int(m_sws, "dst_format", AV_PIX_FMT_RGB24, 0);
-    av_opt_set_int(m_sws, "sws_flags", SWS_BILINEAR, 0);
-    av_opt_set_int(m_sws, "threads", 4, 0);
-    if (sws_init_context(m_sws, nullptr, nullptr) < 0) {
-        sws_freeContext(m_sws);
-        m_sws = nullptr;
-        return false;
-    }
-    m_swsW = w;
-    m_swsH = h;
-    m_swsFmt = srcFmt;
     return true;
 }
 

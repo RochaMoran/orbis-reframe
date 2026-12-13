@@ -22,7 +22,8 @@ Update this file if the toolchain moves.
 - **miniaudio** 0.11.25 (sound output, `src/ui/AudioOutput`): in the repository, `external/miniaudio/miniaudio.h` + its `LICENSE` (Unlicense OR MIT-0), copied unchanged from the release tarball `miniaudio-0.11.25.tar.gz` (<https://github.com/mackron/miniaudio/releases/tag/0.11.25>, SHA-256 `b900edcffe979816e2560a0580b9b1216d674b4f17fbadeca8f777a7f8ab0274`; `miniaudio.h` itself `ac7af4de748b7e26b777f37e01cee313a308a7296a3eb080e2906b320cc55c89`). In the tree rather than fetched so package and offline builds need nothing extra. No dev package: miniaudio `dlopen()`s libpulse (PipeWire's `pipewire-pulse` or PulseAudio), ALSA or JACK at run time. `AudioOutput` reads PulseAudio's timing info from miniaudio's stream (`ma_device::pulse.pStreamPlayback`), an internal member: a new miniaudio version means checking that still holds and measuring A/V sync again (`audio_output_test`, and by ear).
 
 The full list of build packages is written out again in
-`.github/workflows/ci.yml` (Debian's names, and Arch's for the Arch job),
+`.github/workflows/ci.yml` (Debian's names, Arch's for the Arch job, and
+the Windows build's for the `windows` job),
 `.github/workflows/release.yml`, `scripts/package.sh` and
 `tests/release/dev_test.sh`: a new build dependency goes into all of them,
 or CI and the release builds fail.
@@ -422,8 +423,11 @@ steps (e.g. running tests, packaging).
 ## The Windows build
 
 Windows x64 programs, cross-compiled on Linux: no Windows machine or
-Windows CI runner builds them. Still NVIDIA first; a real Windows PC is
-where they're checked by hand before a release.
+Windows CI runner builds them. CI's `windows` job (`ci.yml`) runs
+`scripts/build.sh --windows` on every push, in a `debian:testing`
+container (its MinGW GCC has MSYS2's major version), with the libraries
+below cached; no GPU there, so the GPU and encoder tests skip. Still NVIDIA
+first; a real Windows PC is where they're checked by hand before a release.
 
 ```sh
 sudo apt install g++-mingw-w64-ucrt64 nasm wine fonts-liberation zip

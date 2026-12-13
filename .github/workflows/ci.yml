@@ -8,7 +8,8 @@
 # treats warnings as errors: its GCC is the oldest we ship with, and one
 # target is enough to keep the tree free of them. A last job builds on Arch,
 # which isn't a release target but moves first: a new OpenCV, Qt or FFmpeg
-# shows there before Debian testing has it. No GPU here: ctest runs
+# shows there before Debian testing has it, and one cross-compiles the
+# Windows build and runs its tests under Wine. No GPU here: ctest runs
 # offscreen, and the GPU checks stay with gpu.yml and scripts/release_test.sh.
 # Commit messages are checked by commits.yml, for every push and pull request,
 # and the C++ layout by format.yml.
@@ -124,3 +125,73 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: ctest --test-dir build --output-on-failure --no-tests=error -j"$(nproc)"
+
+  # The Windows build (docs/dev-environment.md, "The Windows build") as
+  # scripts/build.sh --windows makes it: cross-compiled with MinGW-w64, the
+  # tests run under Wine. In Debian testing, whose MinGW GCC has the major
+  # version MSYS2 builds its packages with. No GPU under Wine here either: the
+  # GPU and encoder tests skip. Allowed to fail while it's new.
+  windows:
+    name: Build + test (windows, cross-compiled, tests under Wine)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    continue-on-error: true
+    container: docker.io/library/debian:testing
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      # docs/dev-environment.md's Windows build packages, plus what its
+      # scripts fetch and build with (the host compiler for Qt's tools; gpg
+      # for FFmpeg's signature; zstd for MSYS2's packages and the cache).
+      - name: Install build dependencies
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends \
+              g++ cmake ninja-build pkgconf make nasm python3 zstd \
+              g++-mingw-w64-ucrt64 wine wine64 fonts-liberation glslang-tools \
+              git curl gpg gpg-agent dirmngr unzip ca-certificates xz-utils > /dev/null
+          x86_64-w64-mingw32ucrt-g++ --version | head -1
+          wine --version
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # git describe needs the tags for the version
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      # MSYS2's packages, Qt's host tools and our FFmpeg and ncnn for Windows
+      # take ~20 minutes to fetch and build, and change only with what they're
+      # built from. One exact key over all of that, no older cache as a start:
+      # the scripts keep what they've fetched, so a reused one would grow.
+      # Restored and saved as separate steps, so a failing test doesn't lose
+      # them. The 2.3 GB sysroot isn't cached: it unpacks in seconds.
+      - name: Restore the Windows libraries
+        id: libraries
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            third_party/windows/msys2
+            third_party/windows/qt-host-*
+            third_party/windows/qtbase-everywhere-src-*.tar.xz
+            third_party/ffmpeg
+            third_party/ncnn
+          key: windows-libraries-${{ hashFiles('packaging/windows/msys2-packages.lock', 'scripts/windows_sysroot.py', 'scripts/build_qt_host_tools.sh', 'scripts/build_ffmpeg.sh', 'scripts/fetch_ncnn.sh', 'cmake/mingw-w64-ucrt64.cmake') }}
+      - name: Fetch and build the Windows libraries
+        run: |
+          scripts/windows_sysroot.py
+          scripts/build_qt_host_tools.sh
+          scripts/build_ffmpeg.sh --windows
+          scripts/fetch_ncnn.sh --windows
+      - name: Save the Windows libraries
+        if: steps.libraries.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            third_party/windows/msys2
+            third_party/windows/qt-host-*
+            third_party/windows/qtbase-everywhere-src-*.tar.xz
+            third_party/ffmpeg
+            third_party/ncnn
+          key: ${{ steps.libraries.outputs.cache-primary-key }}
+      - name: Build + test
+        env:
+          BUILD_TYPE: Release
+        run: scripts/build.sh --windows

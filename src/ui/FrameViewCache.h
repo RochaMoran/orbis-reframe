@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 #include <atomic>
 #include <map>
 #include <memory>
@@ -28,6 +29,12 @@ public:
     // PlaybackController::kSourceClipId), if any: only its grade -- its view
     // is the user's, in one pane.
     void update(const Timeline &timeline, const ClipItem *source = nullptr);
+    // How many updates the copy has had: a presented frame's grade carries
+    // the count it was read at (FrameView::gradeVersion), and so does a
+    // grade MainWindow sets on the viewport directly
+    // (EquirectViewportWindow::SetColorGrade), so that a frame read before
+    // the last change can't put the old grade back.
+    uint64_t version() const;
     // While the user drags the view, frames leave it alone (a clip with
     // keys would otherwise pull it back every frame).
     void setDragging(bool dragging);
@@ -55,6 +62,7 @@ private:
         std::mutex mx;
         std::map<int, Clip> clips; // by ClipItem::id
         int lastClipId = 0;        // the clip of the frame asked for last
+        uint64_t version = 0;      // update()s so far, under mx
         std::atomic<bool> dragging{false};
         std::atomic<int> activePane{0};
     };

@@ -99,8 +99,11 @@ void MainWindow::connectColour()
 
 void MainWindow::applyColorGrade(const ClipItem &clip)
 {
+    // The frames' copy first, so that a frame read from it before now
+    // doesn't bring the old grade back after this one (FrameViewCache).
+    updateFrameViews();
     const color::Grade g = clip.renderGrade();
-    m_viewport->SetColorGrade(&g);
+    m_viewport->SetColorGrade(&g, m_frameViews.version());
 }
 
 QString MainWindow::shippedLutsDir()

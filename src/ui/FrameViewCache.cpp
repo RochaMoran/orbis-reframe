@@ -21,6 +21,13 @@ void FrameViewCache::update(const Timeline &timeline, const ClipItem *source)
             ReframeTrack{}, source->renderGrade(), pane::Split{}, {}};
     std::lock_guard<std::mutex> lk(m_shared->mx);
     m_shared->clips = std::move(clips);
+    ++m_shared->version;
+}
+
+uint64_t FrameViewCache::version() const
+{
+    std::lock_guard<std::mutex> lk(m_shared->mx);
+    return m_shared->version;
 }
 
 void FrameViewCache::setDragging(bool dragging) { m_shared->dragging = dragging; }
@@ -32,6 +39,9 @@ PlaybackController::ViewProvider FrameViewCache::provider() const
     return
         [shared = m_shared](int clipId, qint64 sourceMs, EquirectViewportWindow::FrameView &view) {
             std::lock_guard<std::mutex> lk(shared->mx);
+            // Even for a clip not in the copy: its grade (neutral) is as
+            // current as the copy.
+            view.gradeVersion = shared->version;
             const auto it = shared->clips.find(clipId);
             if (it == shared->clips.end())
                 return;

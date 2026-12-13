@@ -35,6 +35,9 @@ struct ViewportFrameView {
     view::Pose pose;
     bool hasGrade = false;
     color::Grade grade; // ColorGrade::render()
+    // The version of the grades `grade` was read from (FrameViewCache):
+    // older than the viewport's own (SetColorGrade), it isn't applied.
+    uint64_t gradeVersion = 0;
     // The clip's split screen (EquirectViewportWindow::SetPanes): its
     // layout and every pane's view; `pose` above is the active pane's.
     bool hasPanes = false;
@@ -192,8 +195,11 @@ public:
 
     // Colour panel: the LUT and the four adjustments; nullptr = neutral.
     // Under a lock (the LUT is shared-owned): any thread sets, the renderer
-    // reads.
-    void SetColorGrade(const color::Grade *grade);
+    // reads. `version`: that of the grades it was taken from (FrameViewCache);
+    // a frame whose grade was read from an older one keeps this grade
+    // instead of its own -- read on the playback thread just before a
+    // change, it would otherwise put the old grade back on a paused picture.
+    void SetColorGrade(const color::Grade *grade, uint64_t version = 0);
     color::Grade CurrentColorGrade() const;
     // For the renderer: SetSurroundColor's value.
     const float *SurroundColor() const { return m_surround; }
@@ -362,7 +368,8 @@ private:
     std::vector<RegionOutline> m_pendingOutlines; // with the pending frame, guarded by m_frameMutex
     std::vector<RegionOutline> m_outlines;        // the shown frame's; renderer thread
     mutable QMutex m_gradeMutex;
-    color::Grade m_colorGrade; // guarded by m_gradeMutex
+    color::Grade m_colorGrade;   // guarded by m_gradeMutex
+    uint64_t m_gradeVersion = 0; // SetColorGrade's newest version, likewise
     float m_surround[3] = {0, 0, 0};
     float m_markerColors[3][3] = {{1.0f, 0.8f, 0.1f}, {0.2f, 0.9f, 0.3f}, {1.0f, 0.25f, 0.2f}};
     float m_outputAspect = 16.0f / 9.0f;    // project output width / height

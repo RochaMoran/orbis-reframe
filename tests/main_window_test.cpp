@@ -2517,6 +2517,18 @@ void testPreviewSettings(const Ctx &c)
     CHECK(c.timeline->clipAt(0).color == timelineA.color);
     CHECK(row->isVisibleTo(c.w)); // still previewed
     CHECK(showsGrade(pool->item(clipE)->settings->color));
+    // A frame the playback thread read the grades for before the edit and
+    // hands over only now: its old grade doesn't come back (paused, no frame
+    // would correct it).
+    {
+        EquirectViewportWindow::FrameView late;
+        late.hasGrade = true;
+        late.grade = ColorGrade{}.render();
+        late.gradeVersion = 0; // read before any change
+        viewport->SetFrame(1, 1, std::vector<uint8_t>(4, 0), nullptr, {}, late);
+        CHECK(viewport->TakePendingFrame(width, height, rgba, lens)); // that one
+        CHECK(viewport->CurrentColorGrade().adjust == pool->item(clipE)->settings->color.packed());
+    }
     settle(c);
     mode->setCurrentIndex(mode->findData(int(StabilizationPanel::Mode::HorizonLock)));
     item = pool->item(clipE);

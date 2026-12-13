@@ -155,8 +155,11 @@ bool EquirectViewportWindow::TakePendingFrame(int &width, int &height, std::vect
         SetPanes(m_pendingView.split, m_pendingView.panePoses);
     if (m_pendingView.hasPose) // ... and the view and grade
         SetPose(m_pendingView.pose);
-    if (m_pendingView.hasGrade)
-        SetColorGrade(&m_pendingView.grade);
+    if (m_pendingView.hasGrade) {
+        QMutexLocker gradeLock(&m_gradeMutex);
+        if (m_pendingView.gradeVersion >= m_gradeVersion)
+            m_colorGrade = m_pendingView.grade;
+    }
     m_pendingView = {};
     if (m_pendingHasOverlay) { // ... and the pose / marker
         const FrameOverlay &o = m_pendingOverlay;
@@ -309,10 +312,11 @@ void EquirectViewportWindow::StabRowMajor(float out[9]) const
         out[i] = m_stab[i];
 }
 
-void EquirectViewportWindow::SetColorGrade(const color::Grade *grade)
+void EquirectViewportWindow::SetColorGrade(const color::Grade *grade, uint64_t version)
 {
     QMutexLocker lock(&m_gradeMutex);
     m_colorGrade = grade ? *grade : color::Grade{};
+    m_gradeVersion = std::max(m_gradeVersion, version);
 }
 
 void EquirectViewportWindow::SetSurroundColor(const QColor &c)

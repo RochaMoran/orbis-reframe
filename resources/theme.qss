@@ -164,6 +164,52 @@ QComboBox QAbstractItemView {
     selection-background-color: @accentSoft;
     outline: none;
 }
+/* A styled spin box leaves its buttons to the platform style, and some
+   (Windows' own) draw them blank and don't step: the buttons and arrows are
+   drawn here, the same everywhere. */
+QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {
+    subcontrol-origin: border;
+    width: 16px;
+    border: none;
+    background: transparent;
+}
+QAbstractSpinBox::up-button {
+    subcontrol-position: top right;
+    border-top-right-radius: 4px;
+}
+QAbstractSpinBox::down-button {
+    subcontrol-position: bottom right;
+    border-bottom-right-radius: 4px;
+}
+QAbstractSpinBox::up-button:hover, QAbstractSpinBox::down-button:hover {
+    background-color: @button;
+}
+QAbstractSpinBox::up-button:pressed, QAbstractSpinBox::down-button:pressed {
+    background-color: @pressed;
+}
+QAbstractSpinBox::up-arrow {
+    image: url(icon:chevron-up/@icon);
+    width: 10px;
+    height: 10px;
+}
+QAbstractSpinBox::down-arrow {
+    image: url(icon:chevron-down/@icon);
+    width: 10px;
+    height: 10px;
+}
+QAbstractSpinBox::up-arrow:hover {
+    image: url(icon:chevron-up/@iconActive);
+}
+QAbstractSpinBox::down-arrow:hover {
+    image: url(icon:chevron-down/@iconActive);
+}
+/* :off -- the value is at that end of its range. */
+QAbstractSpinBox::up-arrow:disabled, QAbstractSpinBox::up-arrow:off {
+    image: url(icon:chevron-up/@textDisabled);
+}
+QAbstractSpinBox::down-arrow:disabled, QAbstractSpinBox::down-arrow:off {
+    image: url(icon:chevron-down/@textDisabled);
+}
 
 /* ---- Sliders (transport / misc) ---- */
 QSlider::groove:horizontal {

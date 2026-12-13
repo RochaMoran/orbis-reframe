@@ -142,14 +142,15 @@ jobs:
     steps:
       # docs/dev-environment.md's Windows build packages, plus what its
       # scripts fetch and build with (the host compiler for Qt's tools; gpg
-      # for FFmpeg's signature; zstd for MSYS2's packages and the cache).
+      # for FFmpeg's signature, gpgv for MSYS2's; zstd for MSYS2's packages
+      # and the cache).
       - name: Install build dependencies
         run: |
           apt-get update -qq
           apt-get install -y -qq --no-install-recommends \
               g++ cmake ninja-build pkgconf make nasm python3 zstd \
               g++-mingw-w64-ucrt64 wine wine64 fonts-liberation glslang-tools \
-              git curl gpg gpg-agent dirmngr unzip ca-certificates xz-utils > /dev/null
+              git curl gpg gpgv gpg-agent dirmngr unzip ca-certificates xz-utils > /dev/null
           x86_64-w64-mingw32ucrt-g++ --version | head -1
           wine --version
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

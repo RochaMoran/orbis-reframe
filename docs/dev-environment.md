@@ -431,7 +431,7 @@ below cached; no GPU there, so the GPU and encoder tests skip. Still NVIDIA
 first; a real Windows PC is where they're checked by hand before a release.
 
 ```sh
-sudo apt install g++-mingw-w64-ucrt64 nasm wine fonts-liberation zip
+sudo apt install g++-mingw-w64-ucrt64 nasm wine fonts-liberation zip gpgv
 ./scripts/build.sh --windows               # build-windows/, tests under Wine
 ./scripts/package.sh --target windows      # the zip, into dist/windows/
 ```

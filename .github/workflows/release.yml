@@ -146,14 +146,15 @@ jobs:
     env:
       DEBIAN_FRONTEND: noninteractive
     steps:
-      # As the CI's windows job, plus zip for the package.
+      # As the CI's windows job, plus zip for the package (gpgv checks the
+      # sources it hosts).
       - name: Install build dependencies
         run: |
           apt-get update -qq
           apt-get install -y -qq --no-install-recommends \
               g++ cmake ninja-build pkgconf make nasm python3 zstd zip \
               g++-mingw-w64-ucrt64 wine wine64 fonts-liberation glslang-tools \
-              git curl gpg gpg-agent dirmngr unzip ca-certificates xz-utils > /dev/null
+              git curl gpg gpgv gpg-agent dirmngr unzip ca-certificates xz-utils > /dev/null
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # git describe needs the tags for the version

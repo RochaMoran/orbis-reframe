@@ -56,6 +56,8 @@ dir="$REPO_ROOT/dist/windows"
 rm -rf "$dir"
 if [[ -f "$download/orbis-reframe-$version-windows-x86_64.zip" ]]; then
     mkdir -p "$dir"
-    cp "$download/orbis-reframe-$version-windows-x86_64.zip"* "$dir/"
+    cp "$download/orbis-reframe-$version-windows-x86_64.zip"* \
+        "$download/orbis-reframe-$version-windows-sources.txt"* "$download"/*.src.tar.zst* \
+        "$download"/ffmpeg-* "$dir/"
     echo "== windows: $(ls "$dir" | tr '\n' ' ')"
 fi

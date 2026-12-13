@@ -122,7 +122,14 @@ zip, in `share/doc/orbis-reframe/`:
   version it comes from;
 - `licenses/msys2/<package>/` holds each MSYS2 package's license texts,
   `licenses/ffmpeg/` FFmpeg's with its configure line, `licenses/mingw-w64/`
-  the runtime's (Debian's `copyright` files).
+  the runtime's (Debian's `copyright` files);
+- `licenses/windows-sources.txt` says where the source of each copyleft
+  component is. Each release has the same list as
+  `orbis-reframe-<version>-windows-sources.txt`: MSYS2's source packages
+  (`mingw-w64-<package>-<version>.src.tar.zst`, checked against MSYS2's
+  signatures) and our FFmpeg's are on the release, Debian's MinGW-w64
+  runtime and the GCC it's built from are linked by their exact version on
+  snapshot.debian.org.
 
 Every component's license was reviewed in `packaging/windows/licenses.tsv`,
 which says why each one can be shipped inside a GPL-3.0-or-later program;

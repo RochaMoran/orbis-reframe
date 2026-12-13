@@ -6,6 +6,8 @@ sysroot for the MinGW-w64 cross compiler (cmake/mingw-w64-ucrt64.cmake).
     scripts/windows_sysroot.py --print-dir   print the sysroot's folder
     scripts/windows_sysroot.py --update      re-resolve the pinned set
     scripts/windows_sysroot.py --update-keyring   renew MSYS2's signing keys
+    scripts/windows_sysroot.py --source NAME VERSION
+                                             fetch a locked package's source
 
 packaging/windows/msys2-packages.txt names what the build needs, and as
 name=version any older package file needed beside the current one (when a
@@ -29,6 +31,12 @@ revoked ones: the keys pacman accepts, as gpgv doesn't follow
 certifications. --update-keyring makes it anew from the newest
 msys2-keyring package, whose signature the pinned keyring checks first.
 
+--source fetches the MSYS2 source package (PKGBUILD, patches and the
+upstream tarballs) a locked package was built from, checks its signature
+against the same keyring, keeps it in third_party/windows/msys2-sources/
+and prints its path: the copyleft ones go on the release
+(scripts/package_windows.sh).
+
 MSYS2's compiler, C runtime and winpthreads aren't taken: Debian's
 g++-mingw-w64-ucrt64 brings its own, of the same GCC version (checked by
 --update against the lock's gcc-libs).
@@ -41,6 +49,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WANTED = os.path.join(ROOT, "packaging/windows/msys2-packages.txt")
 LOCK = os.path.join(ROOT, "packaging/windows/msys2-packages.lock")
 CACHE = os.path.join(ROOT, "third_party/windows/msys2")
+SOURCES = os.path.join(ROOT, "third_party/windows/msys2-sources")
+SOURCE_REPO = "https://repo.msys2.org/mingw/sources/"
 SYSROOT = os.path.join(ROOT, "third_party/windows/sysroot")
 STAMP = os.path.join(SYSROOT, "msys2-packages.lock")
 KEYRING = os.path.join(ROOT, "packaging/windows/msys2-keyring.asc")
@@ -225,6 +235,30 @@ def fetch():
     print(f"Windows sysroot ready in {SYSROOT} ({len(rows)} packages)")
 
 
+def source(name, version):
+    rows = [r for r in read_lock() if r[0] == name and r[1] == version]
+    if not rows:
+        sys.exit(f"{name} {version} isn't in {os.path.relpath(LOCK, ROOT)}")
+    pkg = os.path.join(CACHE, rows[0][2])
+    if not os.path.exists(pkg):
+        sys.exit(f"{rows[0][2]} isn't fetched: run scripts/windows_sysroot.py first")
+    # The package's base name (gettext-runtime is built from gettext's).
+    info = subprocess.run(["tar", "--zstd", "-xOf", pkg, ".PKGINFO"], check=True,
+                          capture_output=True, text=True).stdout
+    base = re.search(r"^pkgbase = (.*)$", info, re.M).group(1)
+    fn = f"{base}-{version}.src.tar.zst"
+    path = os.path.join(SOURCES, fn)
+    if not os.path.exists(path):
+        os.makedirs(SOURCES, exist_ok=True)
+        print(f"Downloading {fn}", file=sys.stderr, flush=True)
+        data = get(SOURCE_REPO + fn)
+        verify(data, get(SOURCE_REPO + fn + ".sig"), fn)
+        with open(path + ".part", "wb") as f:
+            f.write(data)
+        os.replace(path + ".part", path)
+    print(path)
+
+
 def main():
     arg = sys.argv[1] if len(sys.argv) > 1 else ""
     if arg == "--print-dir":
@@ -233,6 +267,8 @@ def main():
         update()
     elif arg == "--update-keyring":
         update_keyring()
+    elif arg == "--source" and len(sys.argv) == 4:
+        source(sys.argv[2], sys.argv[3])
     elif arg == "":
         fetch()
     else:

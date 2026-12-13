@@ -2,7 +2,12 @@
 # The Windows build's package (scripts/package.sh --target windows): a clean
 # Release build cross-compiled with every feature (docs/dev-environment.md,
 # "The Windows build"), its tests under Wine, then one folder zipped ->
-#   dist/windows/orbis-reframe-<version>-windows-x86_64.zip (+ .sha256)
+#   dist/windows/orbis-reframe-<version>-windows-x86_64.zip
+#   dist/windows/orbis-reframe-<version>-windows-sources.txt
+#   dist/windows/ the copyleft DLLs' sources the release hosts: MSYS2's
+#     source packages (mingw-w64-<package>-<version>.src.tar.zst) and
+#     ffmpeg-<version>.tar.xz (+ .asc)
+# each with a .sha256 file (but the .asc), the zip holding
 #     orbis-reframe-<version>-windows-x86_64/
 #       orbis-reframe.exe, the DLLs it loads, qt.conf, plugins/
 #       share/orbis-reframe/           models, LUTs
@@ -230,8 +235,107 @@ done
     done < "$manifest"
 } > "$licenses/BUNDLED.txt"
 
+# --- the source of every copyleft component (the review's `hosted` and
+# `snapshot` rows): MSYS2's source packages, signature-checked, and our
+# FFmpeg's tarball go next to the zip, for the release to host; Debian's
+# runtime is linked by exact version on snapshot.debian.org (checked here).
+# The list goes into the zip and next to it.
+# shellcheck source=snapshot_debian.sh
+. "$REPO_ROOT/scripts/snapshot_debian.sh"
+snapshot_url() { echo "https://snapshot.debian.org/package/$1/${2//:/%3A}/"; }
+ffmpeg_tarball="$(dirname "$(dirname "$ffmpeg")")/ffmpeg-$ffmpeg_version.tar.xz"
+[[ -f "$ffmpeg_tarball" && -f "$ffmpeg_tarball.asc" ]] || { echo "FAIL: no $ffmpeg_tarball (+ .asc)" >&2; exit 1; }
+declare -A offer_of=()
+while IFS=$'\t' read -r pkg ver _ offer _; do
+    [[ -z "$pkg" || "$pkg" == \#* || "$pkg" == package ]] && continue
+    offer_of["$pkg $(upstream "$ver")"]=$offer
+done < packaging/windows/licenses.tsv
+hosted=()   # "package version file"
+debian=()   # "source package version"
+while IFS=$'\t' read -r pkg ver origin; do
+    case "${offer_of["$pkg $(upstream "$ver")"]}:$origin" in
+        hosted:msys2)
+            hosted+=("$pkg $ver $("$REPO_ROOT/scripts/windows_sysroot.py" --source "$pkg" "$ver")") ;;
+        hosted:ours)
+            [[ "$pkg" == ffmpeg ]] || { echo "FAIL: no source to host for our $pkg" >&2; exit 1; }
+            hosted+=("$pkg $ver $ffmpeg_tarball") ;;
+        snapshot:debian)
+            debian+=("$pkg $ver") ;;
+        no:*) ;;
+        *) echo "FAIL: $pkg $ver ($origin): offer '${offer_of["$pkg $(upstream "$ver")"]}' doesn't fit" >&2; exit 1 ;;
+    esac
+done < <(cut -f2- "$manifest" | sort -u)
+# Debian's runtime is built from GCC's own source package as well, which its
+# binary package names (Built-Using).
+for d in "${debian[@]}"; do
+    read -r pkg _ <<< "$d"
+    for bin in $(dpkg-query -W -f '${source:Package} ${Package}\n' | awk -v p="$pkg" '$1 == p { print $2 }'); do
+        dpkg-query -W -f '${Built-Using}\n' "$bin" 2> /dev/null
+    done
+done | tr ',' '\n' | sed -nE 's/^ *([^ ]+) \(= ([^)]+)\).*/\1 \2/p' | sort -u > "$BUILD_DIR/built-using.txt"
+while read -r pkg ver; do debian+=("$pkg $ver"); done < "$BUILD_DIR/built-using.txt"
+
+sources_txt="$BUILD_DIR/windows-sources.txt"
+{
+    echo "Source code for orbis-reframe $version's Windows build"
+    echo "($name.zip)"
+    echo
+    echo "orbis-reframe itself: orbis-reframe-$version-source.tar.xz, on the same"
+    echo "release at https://github.com/Schabo/orbis-reframe/releases."
+    echo
+    echo "The DLLs it bundles under a copyleft licence (GPL, LGPL), with the"
+    echo "source of the exact versions bundled. On the same release:"
+    echo
+    for h in "${hosted[@]}"; do
+        read -r pkg ver file <<< "$h"
+        printf '  %-16s %-14s %s\n' "$pkg" "$ver" "$(basename "$file")"
+    done
+    echo
+    echo "  (MSYS2's source packages hold the PKGBUILD, MSYS2's patches and the"
+    echo "  upstream tarballs; FFmpeg's is the release tarball with FFmpeg's"
+    echo "  signature, configured as licenses/ffmpeg/configure.txt says.)"
+    echo
+    echo "The MinGW-w64 runtime (libstdc++, libgcc_s, libgomp), from Debian's"
+    echo "cross compiler, on snapshot.debian.org:"
+    echo
+    for d in "${debian[@]}"; do
+        read -r pkg ver <<< "$d"
+        printf '  %-16s %-14s %s\n' "$pkg" "$ver" "$(snapshot_url "$pkg" "$ver")"
+    done
+    echo
+    echo "Every other bundled DLL is under a permissive licence. The licence"
+    echo "texts of all of them are in the zip, in"
+    echo "  share/doc/orbis-reframe/licenses/"
+    echo "and"
+    echo "  share/doc/orbis-reframe/licenses/BUNDLED.txt"
+    echo "lists which DLL comes from which package."
+} > "$sources_txt"
+cp "$sources_txt" "$licenses/windows-sources.txt"
+
+echo "== checking the snapshot.debian.org links"
+for d in "${debian[@]}"; do
+    read -r pkg ver <<< "$d"
+    missing_msg="snapshot.debian.org has no $pkg $ver (imported every few hours)"
+    rc=0
+    snapshot_fetch "https://snapshot.debian.org/mr/package/$pkg/${ver//:/%3A}/srcfiles?fileinfo=1" \
+        "$BUILD_DIR/snapshot-srcfiles.json" || rc=$?
+    (( rc == 2 )) && { echo "FAIL: can't check $pkg $ver: snapshot.debian.org is unreachable; try again later" >&2; exit 1; }
+    (( rc == 0 )) && grep -qF "\"name\":\"${pkg}_${ver#*:}.dsc\"" "$BUILD_DIR/snapshot-srcfiles.json" \
+        || { echo "FAIL: $missing_msg" >&2; exit 1; }
+done
+
 (cd "$BUILD_DIR/stage" && zip -q -r -9 "$DIST_DIR/$name.zip" "$name")
-(cd "$DIST_DIR" && sha256sum "$name.zip" > "$name.zip.sha256")
+# The sources this release hosts and their list, beside the zip; a checksum
+# for each file but FFmpeg's signature (it is the tarball's check).
+for h in "${hosted[@]}"; do
+    read -r _ _ file <<< "$h"
+    cp "$file" "$DIST_DIR/"
+    [[ "$file" != "$ffmpeg_tarball" ]] || cp "$file.asc" "$DIST_DIR/"
+done
+cp "$sources_txt" "$DIST_DIR/orbis-reframe-$version-windows-sources.txt"
+(cd "$DIST_DIR" && for f in *; do
+    [[ "$f" == *.asc ]] || sha256sum "$f" > "$f.sha256"
+done)
 
 # --- cheap checks, on the unpacked zip
 echo "== checks"
@@ -256,6 +360,7 @@ for f in share/orbis-reframe/models/deepfilternet3/enc.onnx \
          share/orbis-reframe/models/plates/yolo_v9_s_608_license_plates_heads.ncnn.param \
          "share/orbis-reframe/luts/HLG to Rec.709.cube" share/doc/orbis-reframe/LICENSE \
          share/doc/orbis-reframe/THIRD_PARTY.md share/doc/orbis-reframe/licenses/BUNDLED.txt \
+         share/doc/orbis-reframe/licenses/windows-sources.txt \
          plugins/platforms/qwindows.dll onnxruntime.dll avcodec-63.dll libncnn.dll; do
     [[ -e "$dir/$f" ]] || { echo "FAIL: $f missing" >&2; fail=1; }
 done

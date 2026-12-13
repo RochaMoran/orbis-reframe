@@ -300,6 +300,10 @@ void testSideBySide(const std::string &dir)
     // the halves the last file's lenses were cut to.
     CHECK(d.open(path, err));
     CHECK(d.lensWidth(0) == 128 && d.lensHeight(0) == 64);
+    {
+        orbiscore::Image whole; // converted, as after the other open()s
+        CHECK(d.readFrameAt(0, 0, whole, err) && whole.w == 128 && whole.h == 64);
+    }
     // ... and cut again when opened with halves.
     CHECK(d.open({{path, 0, right}, {path, 0, left}}, err));
     CHECK(d.lensWidth(0) == 64);
@@ -678,15 +682,19 @@ void testAllocErrors(const std::string &a, const std::string &b, const std::stri
         std::string err;
         CHECK(d.open({{a, 0}, {b, 0}}, err));
         orbiscore::Image l0, l1;
-        CHECK(d.readNextPair(l0, l1, nullptr, err));
+        // The scaler is set up for the first pair and kept, so its set-up
+        // fails there; a conversion fails on the second.
+        const int lost = call == Call::ScalerSetup ? 0 : 1;
+        if (lost == 1)
+            CHECK(d.readNextPair(l0, l1, nullptr, err));
         ffmpegfaults::arm(call, 0, AVERROR(ENOMEM));
         CHECK(!d.readNextPair(l0, l1, nullptr, err));
         CHECK(ffmpegfaults::failed(call) == 1);
         CHECK(err.find("RGB conversion") != std::string::npos ||
               err.find("to RGB failed") != std::string::npos);
         CHECK(l0.empty() && l1.empty());
-        const Run rest = readThrough(d, 2); // pair 1 is gone
-        CHECK(rest.errors == 0 && rest.inOrder && rest.inStep && rest.pairs == kFrames - 2);
+        const Run rest = readThrough(d, lost + 1); // the failed pair is gone
+        CHECK(rest.errors == 0 && rest.inOrder && rest.inStep && rest.pairs == kFrames - lost - 1);
     }
 
     std::printf("  a preview picture that doesn't convert: no picture\n");

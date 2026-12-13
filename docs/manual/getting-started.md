@@ -228,7 +228,7 @@ On Debian 13, use this command:
 sudo apt install \
     libqt6core6t64 libqt6gui6 libqt6widgets6 qt6-wayland qt6-svg-plugins \
     libpulse0 \
-    libvulkan1 \
+    libvulkan1 libva2 \
     libavcodec61 libavformat61 libavutil59 libavfilter10 libswscale8 libswresample5 \
     libopencv-core410 libopencv-imgproc410 libopencv-video410 \
     libopencv-calib3d410 libopencv-contrib410 \
@@ -241,7 +241,7 @@ On Debian Testing, use this command:
 sudo apt install \
     libqt6core6t64 libqt6gui6 libqt6widgets6 qt6-wayland qt6-svg-plugins \
     libpulse0 \
-    libvulkan1 \
+    libvulkan1 libva2 \
     libavcodec63 libavformat63 libavutil61 libavfilter12 libswscale10 libswresample7 \
     libopencv-core410 libopencv-imgproc410 libopencv-video410 \
     libopencv-calib3d410 libopencv-contrib410 \
@@ -254,7 +254,7 @@ On Ubuntu 26.04, use this command:
 sudo apt install \
     libqt6core6t64 libqt6gui6 libqt6widgets6 qt6-wayland qt6-svg-plugins \
     libpulse0 \
-    libvulkan1 \
+    libvulkan1 libva2 \
     libavcodec62 libavformat62 libavutil60 libavfilter11 libswscale9 libswresample6 \
     libopencv-core410 libopencv-imgproc410 libopencv-video410 \
     libopencv-calib3d410 libopencv-contrib410 \
@@ -270,6 +270,7 @@ What each group is for:
 | `qt6-svg-plugins` | Draws the toolbar and sidebar icons. Without it the buttons show no icons. |
 | `libpulse0` | Sound during playback, through PipeWire (`pipewire-pulse`) or PulseAudio. Usually installed already. Without it orbis-reframe plays without sound. |
 | `libvulkan1` | Talks to the graphics card. |
+| `libva2` | Asks the card's VA-API driver what it decodes, for clips its Vulkan video can't. Installed with FFmpeg already. |
 | `libavcodec61` … `libswresample5` (Debian 13), `libavcodec63` … `libswresample7` (Testing), `libavcodec62` … `libswresample6` (Ubuntu 26.04) | FFmpeg: reading the video files, audio, and encoding the export. |
 | `libopencv-*` | **Track subject** (Reframe section) and the privacy blur. |
 | `libonnxruntime1.21` (Debian 13), `libonnxruntime1.23` (Testing, Ubuntu 26.04) | The **Voice only** and **Voice + ambience** noise reduction modes (Audio tab). The app starts without it, but those two modes say they can't load ONNX Runtime. |

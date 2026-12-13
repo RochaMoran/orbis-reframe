@@ -442,7 +442,7 @@ cmp -s "$doc/licenses/appimage-sources.txt" "$DIST_DIR/orbis-reframe-$version-ap
 for f in "$(basename "$ffmpeg_tarball")" "$(basename "$ffmpeg_tarball").asc" "type2-runtime-$runtime_version-source.tar.xz"; do
     [[ -f "$DIST_DIR/$f" ]] || { echo "FAIL: $f (named in the sources list) isn't in $DIST_DIR" >&2; fail=1; }
 done
-"$REPO_ROOT/scripts/appimage_third_party.sh" --check || fail=1
+"$REPO_ROOT/scripts/third_party_tables.sh" --check || fail=1
 
 check_install_tree "$root/usr" || fail=1
 

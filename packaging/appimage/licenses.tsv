@@ -10,7 +10,7 @@
 # A new or updated package is read by hand -- the copyright file, and the
 # source where it is unclear which files the shipped library is built from
 # -- before it is added. THIRD_PARTY.md's AppImage table is made from this
-# file (scripts/appimage_third_party.sh --update).
+# file (scripts/third_party_tables.sh --update).
 #
 # Columns:
 #   package   Debian source package, or the project for our own builds

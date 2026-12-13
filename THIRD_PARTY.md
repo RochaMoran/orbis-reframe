@@ -60,7 +60,7 @@ Debian's, the AppImage's FFmpeg is LGPL-2.1-or-later (built without
 library, unpack the AppImage (`--appimage-extract`), replace the library in
 `squashfs-root/usr/lib/` and start `squashfs-root/AppRun`.
 
-<!-- Generated from packaging/appimage/licenses.tsv by scripts/appimage_third_party.sh --update; the AppImage build checks it. -->
+<!-- Generated from packaging/appimage/licenses.tsv by scripts/third_party_tables.sh --update; the AppImage build checks it. -->
 
 | Component | From | Version | License | Source |
 |---|---|---|---|---|
@@ -111,18 +111,82 @@ library, unpack the AppImage (`--appimage-extract`), replace the library in
 The Windows zip (`orbis-reframe-<version>-windows-x86_64.zip`, experimental)
 holds what the packages above ship and every DLL the program loads besides
 Windows' own: Qt, OpenCV, ONNX Runtime and what they need, from MSYS2's
-UCRT64 packages (`packaging/windows/msys2-packages.lock` pins each file);
-our own FFmpeg and ncnn, built from source (`scripts/build_ffmpeg.sh
---windows`, `scripts/fetch_ncnn.sh --windows`); and the MinGW-w64 GCC
-runtime (`libstdc++`, `libgcc_s`, `libgomp`, `winpthreads`: GPL-3.0 with the
-GCC Runtime Library Exception, and MIT / BSD for winpthreads) from Debian's
-cross compiler. In the zip, in `share/doc/orbis-reframe/`:
+UCRT64 packages (`packaging/windows/msys2-packages.lock` pins each file,
+`scripts/windows_sysroot.py` checks MSYS2's signatures); our own FFmpeg and
+ncnn, built from source (`scripts/build_ffmpeg.sh --windows`,
+`scripts/fetch_ncnn.sh --windows`); and the MinGW-w64 runtime (`libstdc++`,
+`libgcc_s`, `libgomp`, winpthreads) from Debian's cross compiler. In the
+zip, in `share/doc/orbis-reframe/`:
 
-- `licenses/BUNDLED.txt` lists every DLL with the package and version it
-  comes from;
+- `licenses/BUNDLED.txt` lists every DLL with the package and the exact
+  version it comes from;
 - `licenses/msys2/<package>/` holds each MSYS2 package's license texts,
   `licenses/ffmpeg/` FFmpeg's with its configure line, `licenses/mingw-w64/`
-  the compiler runtime's (Debian's `copyright` files).
+  the runtime's (Debian's `copyright` files).
+
+Every component's license was reviewed in `packaging/windows/licenses.tsv`,
+which says why each one can be shipped inside a GPL-3.0-or-later program;
+the build fails on a bundled DLL that review doesn't cover. The zip's
+FFmpeg is LGPL-2.1-or-later, as the AppImage's. To run the program with a
+changed version of an LGPL library, replace its DLL in the unpacked folder.
+
+<!-- Generated from packaging/windows/licenses.tsv by scripts/third_party_tables.sh --update; the Windows zip's build checks it. -->
+
+| Component | From | Version | License | Source |
+|---|---|---|---|---|
+| abseil-cpp | MSYS2 UCRT64 | 20260526.0 | Apache-2.0 | -- |
+| abseil-cpp | MSYS2 UCRT64 | 20260817.0 | Apache-2.0 | -- |
+| aom | MSYS2 UCRT64 | 3.15.3 | BSD-2-Clause | -- |
+| brotli | MSYS2 UCRT64 | 1.2.1 | MIT | -- |
+| bzip2 | MSYS2 UCRT64 | 1.0.8 | bzip2-1.0.6 | -- |
+| dav1d | MSYS2 UCRT64 | 1.5.5 | BSD-2-Clause | -- |
+| double-conversion | MSYS2 UCRT64 | 3.4.0 | BSD-3-Clause | -- |
+| freetype | MSYS2 UCRT64 | 2.15.0 | GPL-2.0-or-later OR FTL | on the release |
+| gettext-runtime | MSYS2 UCRT64 | 1.0 | LGPL-2.1-or-later | on the release |
+| glib2 | MSYS2 UCRT64 | 2.90.2 | LGPL-2.1-or-later | on the release |
+| graphite2 | MSYS2 UCRT64 | 1.3.15 | LGPL-2.1-or-later OR MPL-1.1 OR GPL-2.0-or-later | on the release |
+| harfbuzz | MSYS2 UCRT64 | 15.2.0 | MIT | -- |
+| highway | MSYS2 UCRT64 | 1.4.0 | Apache-2.0 OR BSD-3-Clause | -- |
+| icu | MSYS2 UCRT64 | 78.3 | Unicode-3.0 | -- |
+| imath | MSYS2 UCRT64 | 3.2.3 | BSD-3-Clause | -- |
+| jbigkit | MSYS2 UCRT64 | 2.2 | GPL-2.0-or-later | on the release |
+| lcms2 | MSYS2 UCRT64 | 2.20 | MIT | -- |
+| lerc | MSYS2 UCRT64 | 4.3.1 | Apache-2.0 | -- |
+| libavif | MSYS2 UCRT64 | 1.4.2 | BSD-2-Clause | -- |
+| libb2 | MSYS2 UCRT64 | 0.98.1 | CC0-1.0 | -- |
+| libdeflate | MSYS2 UCRT64 | 1.27 | MIT | -- |
+| libiconv | MSYS2 UCRT64 | 1.19.1 | LGPL-2.1-or-later | on the release |
+| libjpeg-turbo | MSYS2 UCRT64 | 3.2.1 | IJG AND BSD-3-Clause AND Zlib | -- |
+| libjxl | MSYS2 UCRT64 | 0.13.0 | BSD-3-Clause | -- |
+| libpng | MSYS2 UCRT64 | 1.6.59 | libpng-2.0 | -- |
+| libtiff | MSYS2 UCRT64 | 4.7.2 | libtiff | -- |
+| libwebp | MSYS2 UCRT64 | 1.6.0 | BSD-3-Clause | -- |
+| libyuv | MSYS2 UCRT64 | 1924.r2921.644251f25 | BSD-3-Clause | -- |
+| md4c | MSYS2 UCRT64 | 0.6.0 | MIT | -- |
+| onnx | MSYS2 UCRT64 | 1.21.0 | Apache-2.0 | -- |
+| onnxruntime | MSYS2 UCRT64 | 1.29.0 | MIT AND Apache-2.0 AND MPL-2.0 | -- |
+| opencv | MSYS2 UCRT64 | 5.1.0 | Apache-2.0 AND BSD-3-Clause AND BSD-2-Clause | -- |
+| openexr | MSYS2 UCRT64 | 3.5.5 | BSD-3-Clause | -- |
+| openjpeg2 | MSYS2 UCRT64 | 2.5.4 | BSD-2-Clause | -- |
+| openjph | MSYS2 UCRT64 | 0.33.0 | BSD-2-Clause | -- |
+| pcre2 | MSYS2 UCRT64 | 10.49 | BSD-3-Clause WITH PCRE2-exception | -- |
+| protobuf | MSYS2 UCRT64 | 36.2 | BSD-3-Clause | -- |
+| qt6-base | MSYS2 UCRT64 | 6.12.1 | LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only | on the release |
+| qt6-svg | MSYS2 UCRT64 | 6.12.1 | LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only | on the release |
+| rav1e | MSYS2 UCRT64 | 0.8.1 | BSD-2-Clause | -- |
+| re2 | MSYS2 UCRT64 | 20251105 | BSD-3-Clause | -- |
+| svt-av1 | MSYS2 UCRT64 | 4.3.1 | BSD-3-Clause-Clear | -- |
+| tbb | MSYS2 UCRT64 | 2023.2.0 | Apache-2.0 | -- |
+| vulkan-loader | MSYS2 UCRT64 | 1~1.4.363.0 | Apache-2.0 | -- |
+| xz | MSYS2 UCRT64 | 5.8.5 | 0BSD | -- |
+| zlib | MSYS2 UCRT64 | 1.4 | Zlib | -- |
+| zstd | MSYS2 UCRT64 | 1.6.0 | BSD-3-Clause OR GPL-2.0-only | -- |
+| gcc-mingw-w64 | Debian testing, the cross compiler's runtime | 29 | GPL-3.0-or-later WITH GCC-exception-3.1 | snapshot.debian.org |
+| mingw-w64 | Debian testing, the cross compiler's runtime | 14.0.0 | MIT AND ZPL-2.1 AND BSD-3-Clause | -- |
+| ffmpeg | our build (`scripts/build_ffmpeg.sh`), configure line in `licenses/ffmpeg/configure.txt` | 9.1 | LGPL-2.1-or-later | on the release |
+| ncnn | Tencent's release | 20261020 | BSD-3-Clause AND Zlib AND BSD-2-Clause | -- |
+
+<!-- End of the generated table. -->
 
 ## Used from the system, not shipped
 

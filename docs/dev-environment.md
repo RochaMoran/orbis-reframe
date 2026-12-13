@@ -298,9 +298,10 @@ linuxdeploy and appimagetool are pinned by SHA-256 to tagged releases in
 `APPIMAGE_EXTRACT_AND_RUN=1`, as a container has no FUSE.
 
 `THIRD_PARTY.md`'s "Bundled in the AppImage" table is made from
-`packaging/appimage/licenses.tsv`: after changing the review, run
-`scripts/appimage_third_party.sh --update` (`--check` is what the build
-runs).
+`packaging/appimage/licenses.tsv` (and its Windows table from
+`packaging/windows/licenses.tsv`): after changing a review, run
+`scripts/third_party_tables.sh --update` (`--check` is what the builds
+run).
 
 `scripts/archive_appimage_sources.sh SOURCES_TXT DIR` keeps a copy of the
 Debian sources a release links: it reads that release's

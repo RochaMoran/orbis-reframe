@@ -100,9 +100,13 @@ A release is:
    For the AppImage, a library it bundles that is new, or at a new upstream
    version, needs its row in `packaging/appimage/licenses.tsv` reviewed
    first (the file's header says how), then
-   `scripts/appimage_third_party.sh --update` for `THIRD_PARTY.md`'s table.
+   `scripts/third_party_tables.sh --update` for `THIRD_PARTY.md`'s table.
    `package.sh --target appimage` stops until both are done, so try it
-   before tagging (step 4) when Debian 13 or the bundle changed.
+   before tagging (step 4) when Debian 13 or the bundle changed. The same
+   for the Windows zip, with `packaging/windows/licenses.tsv`: a DLL from
+   a new MSYS2 package or upstream version (after `windows_sysroot.py
+   --update`), or a new MinGW-w64 runtime in Debian testing, and
+   `package.sh --target windows` stops.
 
 ## 3. Bump the version and tag
 

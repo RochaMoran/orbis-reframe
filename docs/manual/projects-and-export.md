@@ -335,6 +335,9 @@ To pick one:
 and **to** under it are where it starts and ends; type a time into either
 to set the part exactly. `Tab` or a click into another field sets it, and
 the picture shows that frame; `Enter` sets it and starts the export. The
+arrows beside a time, or `Up` and `Down`, step it a second at a time and
+set the part with each step; click into the minutes or the milliseconds
+first to step those instead. The
 **Exporting** summary and the file size follow. The **×** beside the part
 goes back to the whole timeline, as does right-clicking a handle on the
 timeline and choosing **Clear export range**.

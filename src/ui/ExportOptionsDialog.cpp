@@ -3,6 +3,7 @@
 
 #include <QComboBox>
 #include <QDialogButtonBox>
+#include <QFocusEvent>
 #include <QFormLayout>
 #include <QLabel>
 #include <QHBoxLayout>
@@ -10,6 +11,7 @@
 #include <QPushButton>
 #include <QSettings>
 #include <QSize>
+#include <QSizePolicy>
 #include <QSpinBox>
 #include <QTimeEdit>
 #include <QToolButton>
@@ -23,6 +25,42 @@ const QString kCustomMbpsKey = QStringLiteral("export/customMbps");
 
 // Audio is AAC at a fixed rate (FlattenConfig::audio_bitrate_kbps).
 constexpr qint64 kAudioKbps = 192;
+
+// A time field whose arrows and Up / Down step seconds until the cursor is
+// put in another part. Qt's first part is minutes (or hours): a step there
+// leaves a timeline shorter than that and does nothing, and on a longer one
+// jumps too far to set a part with.
+class SecondsTimeEdit : public QTimeEdit {
+public:
+    using QTimeEdit::QTimeEdit;
+
+protected:
+    void focusInEvent(QFocusEvent *event) override
+    {
+        const bool hadFocus = m_hadFocus;
+        m_hadFocus = true;
+        QTimeEdit::focusInEvent(event);
+        // Where Qt selects the first part: always, but for a click (keeps
+        // the part clicked), Shift+Tab (the last) and the window coming back
+        // to a field that had focus (where it was).
+        switch (event->reason()) {
+        case Qt::MouseFocusReason:
+        case Qt::PopupFocusReason:
+        case Qt::BacktabFocusReason:
+            return;
+        case Qt::ActiveWindowFocusReason:
+            if (hadFocus)
+                return;
+            break;
+        default:
+            break;
+        }
+        setSelectedSection(SecondSection);
+    }
+
+private:
+    bool m_hadFocus = false;
+};
 
 } // namespace
 
@@ -47,19 +85,27 @@ ExportOptionsDialog::ExportOptionsDialog(const Scope &scope, double fps,
     m_whole->setText(QStringLiteral("×"));
     m_whole->setAutoRaise(true);
     m_whole->setToolTip(tr("Export the whole timeline"));
+    // Its room is kept while it's hidden: the fields below would otherwise
+    // move down under the mouse when the first arrow step makes a part.
+    QSizePolicy keepRoom = m_whole->sizePolicy();
+    keepRoom.setRetainSizeWhenHidden(true);
+    m_whole->setSizePolicy(keepRoom);
     connect(m_whole, &QToolButton::clicked, this, &ExportOptionsDialog::wholeTimelineRequested);
     auto *scopeRow = new QHBoxLayout;
     scopeRow->addWidget(m_scopeLabel, 1);
     scopeRow->addWidget(m_whole);
     form->addRow(tr("Export:"), scopeRow);
 
-    // Where the part starts and ends, to type in; the timeline's part
-    // follows once a field is left (or Enter), not at every keystroke, so
-    // the part and the picture don't jump while a time is half typed.
-    m_from = new QTimeEdit(this);
+    // Where the part starts and ends, to type in or step with the arrows;
+    // the timeline's part follows each step, and a typed time once the field
+    // is left (or Enter), not at every keystroke, so the part and the
+    // picture don't jump while a time is half typed.
+    m_from = new SecondsTimeEdit(this);
     m_from->setObjectName(QStringLiteral("exportFrom"));
-    m_to = new QTimeEdit(this);
+    m_to = new SecondsTimeEdit(this);
     m_to->setObjectName(QStringLiteral("exportTo"));
+    for (QTimeEdit *e : {m_from, m_to})
+        e->setKeyboardTracking(false);
     auto *timesRow = new QHBoxLayout;
     timesRow->addWidget(m_from);
     timesRow->addWidget(new QLabel(tr("to"), this));
@@ -75,8 +121,8 @@ ExportOptionsDialog::ExportOptionsDialog(const Scope &scope, double fps,
         if (from != wasFrom || to != wasTo)
             emit rangeEdited(from, to);
     };
-    connect(m_from, &QTimeEdit::editingFinished, this, edited);
-    connect(m_to, &QTimeEdit::editingFinished, this, edited);
+    connect(m_from, &QTimeEdit::timeChanged, this, edited);
+    connect(m_to, &QTimeEdit::timeChanged, this, edited);
 
     m_summary = new QLabel(this);
     form->addRow(tr("Exporting:"), m_summary);
@@ -187,7 +233,12 @@ void ExportOptionsDialog::showScope()
             QTime::fromMSecsSinceStartOfDay(int(std::min<qint64>(sc.totalMs, 86399999)));
         for (QTimeEdit *e : {m_from, m_to}) {
             const QSignalBlocker block(e);
-            e->setDisplayFormat(format);
+            // Only when it changes: setting it puts the cursor back in the
+            // first part, and the scope comes back after every step.
+            if (e->displayFormat() != format) {
+                e->setDisplayFormat(format);
+                e->setCurrentSection(QDateTimeEdit::SecondSection);
+            }
             e->setTimeRange(QTime(0, 0), end);
         }
         const QSignalBlocker b1(m_from), b2(m_to);

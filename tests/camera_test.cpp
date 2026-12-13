@@ -1641,10 +1641,14 @@ void testGoproMaxSource(const std::filesystem::path &clip360)
     // The CPU stitch (no GPU stitch at all) draws the same picture: one
     // map, two implementations (EacCubeStitcher, the shader's cubeSample).
     {
+        // Decoded on the CPU too: without the GPU stitch the source takes
+        // VA-API where there is one, and this compares the stitches.
         orbiscore::env::set("ORBIS_NO_GPU_STITCH", "1");
+        orbiscore::env::set("ORBIS_DECODER", "cpu");
         stitch::NativeStitchSource cpu;
         const bool opened = cpu.Open(path, cfg);
         orbiscore::env::unset("ORBIS_NO_GPU_STITCH");
+        orbiscore::env::unset("ORBIS_DECODER");
         CHECK(opened && !cpu.AllGpu());
         stitch::Frame c = cpu.GetFrame(5000);
         CHECK(c.timestamp_ms == f.timestamp_ms && c.rgba.size() == f.rgba.size());

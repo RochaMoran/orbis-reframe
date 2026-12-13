@@ -122,10 +122,11 @@ bool FisheyeDemux::openWith(const std::vector<ClipPart> &parts, AVBufferRef *vaa
             return false;
         }
         ctx->get_format = pickVaapi;
-        // Two frame threads: the next frame decodes on the GPU while the
-        // last is copied and converted. Measured as fast as FFmpeg's own
-        // count (up to 16), each of which holds a picture on the card.
-        ctx->thread_count = 2;
+        // One thread: a decoder opened and seeked while the GPU is busy now
+        // and then hands back a wrong picture with the right time, far more
+        // often with frame threads (nvidia-vaapi-driver 0.0.18: 20 in 512
+        // seeks with two threads, 2 in 768 with one). Two were 25 % faster.
+        ctx->thread_count = 1;
         return true;
     };
     if (!m_demux.open(parts, setup, err)) {

@@ -64,6 +64,8 @@ tar -xJf "$TARBALL" -C "$WORK"
 # Gui and Widgets are built because their tools packages (Qt6GuiTools,
 # Qt6WidgetsTools) are what a cross build's find_package(Qt6 Widgets) asks
 # the host for; what they'd draw with isn't.
+# OpenGL is ruled out as an input too: FEATURE_opengl=OFF alone still
+# fails configure on a machine without GL headers.
 cmake -S "$WORK/qtbase-everywhere-src-$QT_VERSION" -B "$WORK/build" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$OUT" \
     -DQT_BUILD_EXAMPLES=OFF -DQT_BUILD_TESTS=OFF -DBUILD_WITH_PCH=OFF \
@@ -73,7 +75,7 @@ cmake -S "$WORK/qtbase-everywhere-src-$QT_VERSION" -B "$WORK/build" -G Ninja \
     -DFEATURE_system_freetype=OFF -DFEATURE_system_harfbuzz=OFF \
     -DFEATURE_system_png=OFF -DFEATURE_system_jpeg=OFF -DFEATURE_system_zlib=OFF \
     -DFEATURE_system_pcre2=OFF -DFEATURE_system_doubleconversion=OFF \
-    -DINPUT_openssl=no > "$WORK/configure.log" 2>&1 \
+    -DINPUT_openssl=no -DINPUT_opengl=no > "$WORK/configure.log" 2>&1 \
     || { tail -40 "$WORK/configure.log"; exit 1; }
 cmake --build "$WORK/build" -j"$(nproc)" > "$WORK/build.log" 2>&1 \
     || { tail -40 "$WORK/build.log"; exit 1; }

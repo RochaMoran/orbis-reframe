@@ -25,7 +25,8 @@ best-effort. Setups users have confirmed are under
 [Confirmed working](#confirmed-working).
 
 [Download](https://github.com/Schabo/orbis-reframe/releases/latest) a
-`.deb` for Debian or Ubuntu, or an AppImage for other distributions. The
+`.deb` for Debian or Ubuntu, or an AppImage for other distributions
+(there's an experimental [Windows](docs/manual/windows.md) zip too). The
 [user manual](https://schabo.github.io/orbis-reframe/manual/) starts with
 what your computer needs and how to install. Questions? Join the
 [Discord server](https://discord.gg/zDXUDd5Te).
@@ -299,7 +300,7 @@ list and the pinned versions.
 
 | Doc | Contents |
 |---|---|
-| [`docs/manual/`](docs/manual/README.md) | User manual: [getting started](docs/manual/getting-started.md), [supported cameras](docs/manual/cameras.md), [the main window](docs/manual/main-window.md), [timeline](docs/manual/timeline.md), [reframing](docs/manual/reframing.md), [stabilization](docs/manual/stabilization.md), [stitching](docs/manual/stitching.md), [audio](docs/manual/audio.md), [colour](docs/manual/colour.md), [picture in picture](docs/manual/picture-in-picture.md), [titles and gauges](docs/manual/titles.md), [transitions](docs/manual/transitions.md), [privacy blur](docs/manual/privacy.md), [projects and export](docs/manual/projects-and-export.md), [media information](docs/manual/media-information.md), [keyboard shortcuts](docs/manual/keyboard-shortcuts.md) |
+| [`docs/manual/`](docs/manual/README.md) | User manual: [getting started](docs/manual/getting-started.md), [Windows](docs/manual/windows.md), [supported cameras](docs/manual/cameras.md), [the main window](docs/manual/main-window.md), [timeline](docs/manual/timeline.md), [reframing](docs/manual/reframing.md), [stabilization](docs/manual/stabilization.md), [stitching](docs/manual/stitching.md), [audio](docs/manual/audio.md), [colour](docs/manual/colour.md), [picture in picture](docs/manual/picture-in-picture.md), [titles and gauges](docs/manual/titles.md), [transitions](docs/manual/transitions.md), [privacy blur](docs/manual/privacy.md), [projects and export](docs/manual/projects-and-export.md), [media information](docs/manual/media-information.md), [keyboard shortcuts](docs/manual/keyboard-shortcuts.md) |
 | [`docs/architecture.md`](docs/architecture.md) | How the pieces fit, the standing decisions and the rules every change keeps |
 | [`docs/roadmap.md`](docs/roadmap.md) | What's planned and how each piece is meant to work |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Reporting bugs, building, commit messages, licensing of contributions |

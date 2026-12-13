@@ -112,6 +112,9 @@ private:
     // Hardware frame `frm` into m_planar (through m_download); false with
     // `err` set.
     bool download(const AVFrame *frm, std::string &err);
+    // m_sws made anew for `w` x `h` `srcFmt` to RGB24; false (and none) if
+    // swscale can't.
+    bool makeSws(int w, int h, int srcFmt);
     // Cuts lens `lens`'s part (m_rect) out of `img`; a whole frame stays.
     void crop(int lens, Image &img) const;
     // Lens `lens`'s part of `from` into `out` (`from` itself: a whole frame).
@@ -128,6 +131,8 @@ private:
     AVFrame *m_planar = nullptr;
     Image m_frame; // both lenses' frame converted, kept for the next (readNextPair)
     SwsContext *m_sws = nullptr;
+    int m_swsW = 0, m_swsH = 0; // the size and source format m_sws was made for
+    int m_swsFmt = -1;
     int m_swsSrcFullRange = -1; // last range fed to sws_setColorspaceDetails (-1 = unset)
     int m_swsCoefId = -1;       // last SWS_CS_* matrix id set
     LensRect m_rect[2];         // each lens's part of its frame, the first part's

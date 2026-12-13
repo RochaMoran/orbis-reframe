@@ -14,7 +14,7 @@ different on Windows.
 | | Needed |
 |---|---|
 | **Windows** | Windows 10 (version 1903 or newer) or Windows 11, 64-bit. |
-| **Graphics card** | A card with **Vulkan** and its maker's current driver. **NVIDIA** is what it's made for: the driver brings Vulkan video decoding and the hardware encoder (NVENC) that exporting needs. AMD and Intel cards may open and play clips; their export goes through Vulkan video encoding, which hasn't been tried on Windows yet. |
+| **Graphics card** | A card with **Vulkan** and its maker's current driver. **NVIDIA** is what it's made for: the driver brings Vulkan video decoding and the hardware encoder (NVENC) that exporting needs. AMD and Intel cards may open and play clips; their export goes through Vulkan video encoding, which hasn't been tried on Windows yet. VA-API, which decodes on Linux where Vulkan video can't, doesn't exist on Windows: a clip the card's Vulkan video can't decode plays on the processor. |
 | **Graphics memory, memory** | As on Linux ([Getting started](getting-started.md#1-check-your-computer)): 6 GB or more on the card for 8K clips, 16 GB RAM. |
 
 ## Install

@@ -372,10 +372,14 @@ if(FFMPEG_FOUND)
     # what its driver decodes (src/core/VaapiDecode). libva for the latter:
     # FFmpeg doesn't list a device's decode profiles. FFmpeg's own VA-API
     # support loads libva anyway; this only adds the headers to the build.
-    pkg_check_modules(LIBVA REQUIRED IMPORTED_TARGET libva)
+    # VA-API is Linux's: on Windows there is no device, and it says so.
     add_library(vaapi_decode STATIC src/core/VaapiDecode.h src/core/VaapiDecode.cpp)
     target_include_directories(vaapi_decode PUBLIC src/core)
-    target_link_libraries(vaapi_decode PRIVATE PkgConfig::FFMPEG PkgConfig::LIBVA gpu_choice)
+    target_link_libraries(vaapi_decode PRIVATE PkgConfig::FFMPEG gpu_choice)
+    if(NOT WIN32)
+        pkg_check_modules(LIBVA REQUIRED IMPORTED_TARGET libva)
+        target_link_libraries(vaapi_decode PRIVATE PkgConfig::LIBVA)
+    endif()
 endif()
 
 # --- lib/orbis-core: the camera-file and sphere library (file metadata and

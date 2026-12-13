@@ -6,10 +6,14 @@
 extern "C" {
 #include <libavutil/buffer.h>
 #include <libavutil/hwcontext.h>
+#ifndef _WIN32
 #include <libavutil/hwcontext_vaapi.h>
+#endif
 }
 
+#ifndef _WIN32
 #include <va/va.h>
+#endif
 
 #include <algorithm>
 #include <cstdio>
@@ -20,6 +24,27 @@ extern "C" {
 #include <vector>
 
 namespace core {
+
+#ifdef _WIN32
+
+AVBufferRef *sharedVaapiDevice()
+{
+    static std::once_flag said;
+    std::call_once(said, [] { log::Info("[vaapi] no VA-API decode: VA-API is Linux-only\n"); });
+    return nullptr;
+}
+
+const VaapiDecodeSupport &vaapiDecodeSupport()
+{
+    static const VaapiDecodeSupport s = [] {
+        VaapiDecodeSupport out;
+        out.why = "VA-API is Linux-only";
+        return out;
+    }();
+    return s;
+}
+
+#else
 
 namespace {
 
@@ -102,6 +127,8 @@ const VaapiDecodeSupport &vaapiDecodeSupport()
     }();
     return s;
 }
+
+#endif // _WIN32
 
 std::string describeVaapiDecode()
 {

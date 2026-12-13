@@ -36,8 +36,15 @@ discussion in an issue first, not a pull request.
   released on. AMD and Intel run on Mesa (RADV / ANV; VA-API or Vulkan video
   decode and encode) and are best-effort: fixed when someone reports a problem, not
   tested by the maintainer.
-- **Wayland only**: Sway is the bar, GNOME a secondary check; no X11 /
-  XWayland. Prefer standard Wayland protocols over compositor-specific
+- **Linux first, Windows as a second build**: the editor is made and tested
+  on Linux. The Windows zip is cross-compiled there with MinGW-w64 against
+  MSYS2's libraries (no Windows CI runner: its tests run under Wine), NVIDIA
+  only, experimental, checked by hand on a Windows PC per release. The
+  platform differences stay in a few seams (`orbiscore::DynamicLibrary`,
+  the sound output's WASAPI backend, `appSettings()`, start-up); features
+  aren't built for one system only.
+- **Wayland only** on Linux: Sway is the bar, GNOME a secondary check; no
+  X11 / XWayland. Prefer standard Wayland protocols over compositor-specific
   behaviour, but don't take on real complexity for other compositors.
 - **Local only**: editing, playback and export never touch the network. The
   one planned exception is an opt-in royalty-free music library panel.

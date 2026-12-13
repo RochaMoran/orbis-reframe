@@ -300,6 +300,10 @@ void testSideBySide(const std::string &dir)
     // the halves the last file's lenses were cut to.
     CHECK(d.open(path, err));
     CHECK(d.lensWidth(0) == 128 && d.lensHeight(0) == 64);
+    {
+        orbiscore::Image whole; // converted, as after the other open()s
+        CHECK(d.readFrameAt(0, 0, whole, err) && whole.w == 128 && whole.h == 64);
+    }
     // ... and cut again when opened with halves.
     CHECK(d.open({{path, 0, right}, {path, 0, left}}, err));
     CHECK(d.lensWidth(0) == 64);

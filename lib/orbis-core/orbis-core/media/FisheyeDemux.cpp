@@ -27,6 +27,8 @@ void FisheyeDemux::close()
     m_demux.close();
     av_frame_free(&m_download);
     av_frame_free(&m_planar);
+    av_frame_free(&m_swsSrc);
+    av_frame_free(&m_swsDst);
     // What the next file's lenses are cut to is its own: whole frames unless
     // its open says otherwise.
     m_rect[0] = m_rect[1] = LensRect{};
@@ -65,10 +67,23 @@ bool samePicture(const AVFrame *a, const AVFrame *b)
 }
 } // namespace
 
+bool FisheyeDemux::makeConvertFrames(std::string &err)
+{
+    // Made on open rather than with the first pair, so that reading
+    // allocates nothing of its own.
+    m_swsSrc = av_frame_alloc();
+    m_swsDst = av_frame_alloc();
+    if (m_swsSrc && m_swsDst)
+        return true;
+    close();
+    err = "out of memory";
+    return false;
+}
+
 bool FisheyeDemux::open(const std::string &path, std::string &err)
 {
     close();
-    return m_demux.open(path, CpuDecoderSetup, err);
+    return makeConvertFrames(err) && m_demux.open(path, CpuDecoderSetup, err);
 }
 
 bool FisheyeDemux::open(const std::vector<LensSource> &lenses, std::string &err)
@@ -96,6 +111,8 @@ bool FisheyeDemux::openWith(const std::vector<ClipPart> &parts, AVBufferRef *vaa
                             std::string &err)
 {
     close();
+    if (!makeConvertFrames(err))
+        return false;
     for (size_t i = 0; i < 2; ++i)
         m_rect[i] =
             !parts.empty() && i < parts[0].lenses.size() ? parts[0].lenses[i].rect : LensRect{};
@@ -346,8 +363,9 @@ bool FisheyeDemux::convert(const AVFrame *frm, const InsvStreamInfo &stream, Ima
     // Through the frame API, the one swscale threads: the source a reference
     // in the format the context was made for (the plain one of a JPEG
     // format), the destination `out`'s pixels, which it writes in place.
-    AVFrame *src = av_frame_alloc();
-    AVFrame *dst = av_frame_alloc();
+    // The two frames are open()'s; only their references change per call.
+    AVFrame *src = m_swsSrc;
+    AVFrame *dst = m_swsDst;
     int r = src && dst ? av_frame_ref(src, frm) : AVERROR(ENOMEM);
     if (r >= 0) {
         src->format = srcFmt;
@@ -360,8 +378,10 @@ bool FisheyeDemux::convert(const AVFrame *frm, const InsvStreamInfo &stream, Ima
             av_buffer_create(out.rgb.data(), out.rgb.size(), [](void *, uint8_t *) { }, nullptr, 0);
         r = dst->buf[0] ? sws_scale_frame(m_sws, dst, src) : AVERROR(ENOMEM);
     }
-    av_frame_free(&src);
-    av_frame_free(&dst);
+    if (src)
+        av_frame_unref(src);
+    if (dst)
+        av_frame_unref(dst);
     if (r < 0) {
         char why[AV_ERROR_MAX_STRING_SIZE] = {0};
         av_strerror(r, why, sizeof(why));

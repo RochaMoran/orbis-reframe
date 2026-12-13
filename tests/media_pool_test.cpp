@@ -13,6 +13,7 @@
 #include "Theme.h"
 
 #include "../core/MediaPool.h"
+#include "support/DragPos.h"
 
 #include <QAction>
 #include <QApplication>
@@ -487,7 +488,8 @@ void testMediaTabDrops(MediaTabFixture &f)
         mime.setUrls({QUrl::fromLocalFile(f.song), QUrl::fromLocalFile(f.b),
                       QUrl::fromLocalFile(f.tmp.path() + QStringLiteral("/notes.txt"))});
         const QPoint at = list->viewport()->rect().center();
-        QDragEnterEvent enter(at, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QDragEnterEvent enter(testdrag::pos(at), Qt::CopyAction, &mime, Qt::LeftButton,
+                              Qt::NoModifier);
         QApplication::sendEvent(list->viewport(), &enter);
         CHECK(enter.isAccepted());
         QDropEvent drop(QPointF(at), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
@@ -498,7 +500,8 @@ void testMediaTabDrops(MediaTabFixture &f)
     {
         QMimeData mime;
         mime.setUrls({QUrl::fromLocalFile(f.tmp.path() + QStringLiteral("/notes.txt"))});
-        QDragEnterEvent enter(QPoint(5, 5), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QDragEnterEvent enter(testdrag::pos(QPoint(5, 5)), Qt::CopyAction, &mime, Qt::LeftButton,
+                              Qt::NoModifier);
         QApplication::sendEvent(list->viewport(), &enter);
         CHECK(!enter.isAccepted());
     }
@@ -713,7 +716,8 @@ void testMediaGridAndZoom()
         QMimeData mime;
         mime.setUrls({QUrl::fromLocalFile(tmp.path() + QStringLiteral("/DCIM"))});
         const QPoint at = grid->viewport()->rect().center();
-        QDragEnterEvent enter(at, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QDragEnterEvent enter(testdrag::pos(at), Qt::CopyAction, &mime, Qt::LeftButton,
+                              Qt::NoModifier);
         QApplication::sendEvent(grid->viewport(), &enter);
         QDropEvent drop(QPointF(at), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
         QApplication::sendEvent(grid->viewport(), &drop);

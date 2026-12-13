@@ -12,6 +12,7 @@
 #include "TimelineWidget.h"
 #include "Theme.h"
 #include "../src/core/Transition.h"
+#include "support/DragPos.h"
 
 #include <QApplication>
 #include <QContextMenuEvent>
@@ -1051,11 +1052,11 @@ bool dropFiles(QWidget *w, const QStringList &files, QPoint at)
     for (const QString &f : files)
         urls << QUrl::fromLocalFile(f);
     mime.setUrls(urls);
-    QDragEnterEvent enter(at, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QDragEnterEvent enter(testdrag::pos(at), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
     QApplication::sendEvent(w, &enter);
     if (!enter.isAccepted())
         return false;
-    QDragMoveEvent move(at, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QDragMoveEvent move(testdrag::pos(at), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
     QApplication::sendEvent(w, &move);
     QDropEvent drop(QPointF(at), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
     QApplication::sendEvent(w, &drop);
@@ -1356,13 +1357,15 @@ void testDragAutoScroll()
         QSignalSpy dropped(&f.w, &TimelineWidget::audioFilesDropped);
         QMimeData mime;
         mime.setUrls({QUrl::fromLocalFile("/x/a.mp3")});
-        QDragEnterEvent enter(bottom, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QDragEnterEvent enter(testdrag::pos(bottom), Qt::CopyAction, &mime, Qt::LeftButton,
+                              Qt::NoModifier);
         QApplication::sendEvent(&f.w, &enter);
         QTest::qWait(400);
         CHECK(vscroll && vscroll->value() == vscroll->maximum());
         // Scrolled to the end, the pointer is under the last track: onto it.
         const QPoint onto(bottom.x(), trackY(1) - (vscroll ? vscroll->value() : 0));
-        QDragMoveEvent move(onto, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QDragMoveEvent move(testdrag::pos(onto), Qt::CopyAction, &mime, Qt::LeftButton,
+                            Qt::NoModifier);
         QApplication::sendEvent(&f.w, &move);
         QDropEvent drop(QPointF(onto), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
         QApplication::sendEvent(&f.w, &drop);
@@ -1517,11 +1520,13 @@ void testTransitions()
     const auto dropTransition = [](QWidget *w, QPoint at) {
         QMimeData mime;
         mime.setData(QString::fromLatin1(Transition::kMimeType), "crossfade");
-        QDragEnterEvent enter(at, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QDragEnterEvent enter(testdrag::pos(at), Qt::CopyAction, &mime, Qt::LeftButton,
+                              Qt::NoModifier);
         QApplication::sendEvent(w, &enter);
         if (!enter.isAccepted())
             return false;
-        QDragMoveEvent move(at, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QDragMoveEvent move(testdrag::pos(at), Qt::CopyAction, &mime, Qt::LeftButton,
+                            Qt::NoModifier);
         QApplication::sendEvent(w, &move);
         QDropEvent drop(QPointF(at), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
         QApplication::sendEvent(w, &drop);

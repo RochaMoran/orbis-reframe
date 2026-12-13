@@ -118,20 +118,20 @@ QToolButton:disabled {
 }
 
 /* ---- Inputs ---- */
-QComboBox, QSpinBox, QDoubleSpinBox, QLineEdit {
+QComboBox, QAbstractSpinBox, QLineEdit {
     background-color: @panel;
     border: 1px solid @border;
     border-radius: 4px;
     padding: 4px 6px;
     min-height: 18px;
 }
-QComboBox:hover, QSpinBox:hover, QDoubleSpinBox:hover, QLineEdit:hover {
+QComboBox:hover, QAbstractSpinBox:hover, QLineEdit:hover {
     border-color: @borderHover;
 }
-QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus, QLineEdit:focus {
+QComboBox:focus, QAbstractSpinBox:focus, QLineEdit:focus {
     border-color: @accent;
 }
-QComboBox:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled, QLineEdit:disabled {
+QComboBox:disabled, QAbstractSpinBox:disabled, QLineEdit:disabled {
     color: @textDisabled;
     background-color: @window;
 }

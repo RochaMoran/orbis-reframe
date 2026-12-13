@@ -13,12 +13,10 @@ can run by hand (step 4). Next to them, the AppImage for every distribution
 (`scripts/package.sh --target appimage`, built in a `debian:trixie`
 container; `docs/dev-environment.md`, "The AppImage").
 
-The Windows zip (`scripts/package.sh --target windows`, cross-compiled on
-the build machine; `docs/dev-environment.md`, "The Windows build") isn't
-part of a release yet: it's built by hand and tested on a Windows PC. Before
-it joins, it needs its build in `release.yml`, the source of its copyleft
-DLLs hosted with the release (as the AppImage's), and a row in the table
-below.
+And the Windows zip (`scripts/package.sh --target windows`,
+cross-compiled with MinGW-w64 in a `debian:testing` container, its tests
+under Wine; `docs/dev-environment.md`, "The Windows build"), tested by hand
+on a Windows PC (step 6).
 
 A release is:
 
@@ -35,6 +33,7 @@ A release is:
 | `orbis-reframe-<version>-x86_64.AppImage.zsync` | What AppImageUpdate and its kind download a new version with (the AppImage's update information points at the latest release's) |
 | `orbis-reframe-<version>-appimage-sources.txt` | Where the source of each copyleft library in the AppImage is: Debian's on snapshot.debian.org, by exact version, and the two files below |
 | `ffmpeg-<version>.tar.xz` (+ `.asc`) | The FFmpeg release the AppImage's FFmpeg is built from, with FFmpeg's signature |
+| `orbis-reframe-<version>-windows-x86_64.zip` | The Windows build: a folder with the program, its DLLs and data, to unpack anywhere |
 | `type2-runtime-<commit>-source.tar.xz` | The source of the AppImage's runtime and of the libfuse it links |
 | `*.sha256` | One per file above, except the `.asc` (a signature is its own check) and the `.zsync` (only update tools read it, and they check the AppImage against the hash in it) |
 | Release notes | The version's section of `CHANGELOG.md` |
@@ -150,6 +149,7 @@ still be undone. Either of:
   ./scripts/package.sh --target debian-13      # in a debian:trixie container
   ./scripts/package.sh --target ubuntu-26.04   # in an ubuntu:26.04 container
   ./scripts/package.sh --target appimage       # in a debian:trixie container
+  ./scripts/package.sh --target windows        # cross-compiled on this machine
   scripts/release_test.sh --target debian-testing   # and the other two, then appimage
   ```
 
@@ -180,16 +180,19 @@ runner itself, as by hand (`package.sh` needs podman there for the runtime
 and starts its own `debian:trixie` container), with our FFmpeg and the
 runtime cached between runs, then checked in bare `debian:trixie` and
 `ubuntu:26.04` containers with only the libraries it takes from the system.
-Then it makes a draft release `vY` with the 24 files, their build provenance (`gh attestation
+The Windows zip is built in a `debian:testing` container with the CI's
+cached Windows libraries (fetched and built anew, ~20 minutes more, when
+the cache has none for them), its tests and the packed zip's checks under
+Wine. Then it makes a draft release `vY` with the 26 files, their build provenance (`gh attestation
 verify <file> --repo Schabo/orbis-reframe`) and the version's section of
-`CHANGELOG.md` as notes. About 15 minutes.
+`CHANGELOG.md` as notes. About 20 minutes.
 
 If a job fails for a passing reason (a mirror or download hiccup), re-run
 the failed jobs: `gh run rerun <run id> --failed`. If the draft was already
 made, delete it first (`gh release delete vY`; the tag stays).
 
 In the run's log, check the "Build the packages" step of each target (and
-"Build the AppImage"): the
+"Build the AppImage", "Build the zip"): the
 first line says `== orbis-reframe Y (<target>)`, **exactly the new
 version**, and the printed `Depends:` has nothing unexpected -- in
 particular no `qt6-base-private-abi` (from Qt's private-ABI classes; it
@@ -298,6 +301,23 @@ something there:
       On GNOME, Qt draws the window's title bar itself, with the decoration
       plugin from inside the AppImage: it shows, it moves and resizes the
       window, its buttons work. The file dialog (through the portal) opens.
+
+**The Windows zip**, `dist/windows/orbis-reframe-Y-windows-x86_64.zip`
+from `fetch_release.sh`, by hand on a Windows PC with an NVIDIA card
+(nothing tests it there automatically: the workflow ran its tests and
+`--version` under Wine, without a window or a GPU). Unpack it into a new
+folder, with no settings from a test build in
+`%APPDATA%\orbis-reframe\` (rename the folder for the test):
+
+- [ ] It starts (SmartScreen's *More info ▸ Run anyway* the first time:
+      it isn't signed), **Help ▸ About** shows the version, Vulkan video
+      decode, NVENC and all models as found.
+- [ ] Open an X5 clip by drag and drop from Explorer: it plays smoothly
+      with sound; dragging looks around.
+- [ ] Track subject, Scan clip, and an export (HEVC, 1920x1080, with
+      audio) that plays in the Windows player.
+- [ ] Save the project in a folder with non-ASCII letters, close, open it
+      again.
 
 ## 7. If something is wrong
 

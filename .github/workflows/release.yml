@@ -2,7 +2,8 @@
 # (scripts/targets.sh) scripts/package.sh in a clean container of that
 # release -- the same script as by hand -- then the .deb installed in a fresh
 # one; the AppImage (scripts/package.sh --target appimage) and its check in
-# bare Debian 13 and Ubuntu 26.04; then a *draft* GitHub release with the
+# bare Debian 13 and Ubuntu 26.04; the Windows zip (--target windows, its
+# tests and checks under Wine); then a *draft* GitHub release with the
 # files, their build provenance and the version's CHANGELOG.md section. Publishing stays by hand, after the
 # GPU test of the draft's packages (scripts/release_test.sh).
 #
@@ -132,6 +133,65 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # The Windows zip (scripts/package.sh --target windows): cross-compiled
+  # with MinGW-w64 in Debian testing, its tests and the packed zip's checks
+  # under Wine -- as the CI's windows job, whose library cache it reads
+  # (a tag sees the default branch's caches); on a miss the scripts fetch
+  # and build them (~20 minutes).
+  package-windows:
+    name: Package (windows)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    container: docker.io/library/debian:testing
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      # As the CI's windows job, plus zip for the package.
+      - name: Install build dependencies
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends \
+              g++ cmake ninja-build pkgconf make nasm python3 zstd zip \
+              g++-mingw-w64-ucrt64 wine wine64 fonts-liberation glslang-tools \
+              git curl gpg gpg-agent dirmngr unzip ca-certificates xz-utils > /dev/null
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # git describe needs the tags for the version
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: The tag is the version
+        if: github.ref_type == 'tag'
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          grep -qx "version = \"$v\"" .cz.toml || { echo ".cz.toml isn't at $v" >&2; exit 1; }
+          sed -nE 's/^project\(orbis-reframe VERSION ([0-9.]+).*/\1/p' CMakeLists.txt | grep -qx "$v" \
+              || { echo "CMakeLists.txt's project() isn't at $v" >&2; exit 1; }
+      # The same paths and key as ci.yml's windows job.
+      - name: Restore the Windows libraries
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            third_party/windows/msys2
+            third_party/windows/qt-host-*
+            third_party/windows/qtbase-everywhere-src-*.tar.xz
+            third_party/ffmpeg
+            third_party/ncnn
+          key: windows-libraries-${{ hashFiles('packaging/windows/msys2-packages.lock', 'scripts/windows_sysroot.py', 'scripts/build_qt_host_tools.sh', 'scripts/build_ffmpeg.sh', 'scripts/fetch_ncnn.sh', 'cmake/mingw-w64-ucrt64.cmake') }}
+      - name: Build the zip
+        run: scripts/package.sh --target windows
+      - name: The zip carries the tag's version
+        if: github.ref_type == 'tag'
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          test -f "dist/windows/orbis-reframe-$v-windows-x86_64.zip" \
+              || { ls dist/windows; echo "built a version other than $v" >&2; exit 1; }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-windows
+          path: dist/windows/
+          if-no-files-found: error
+          retention-days: 14
+
   # The AppImage in bare images with only the libraries it takes from the
   # system (no glvnd's libOpenGL / libGLX: the bundled fallback is used):
   # every bundled library resolves, --version is right.
@@ -217,7 +277,7 @@ jobs:
 
   release:
     name: Draft release
-    needs: [install, install-appimage]
+    needs: [install, install-appimage, package-windows]
     # A tag push only: a run by hand on a tag is a dry run like any other,
     # and would otherwise make the draft again or a second one.
     if: github.event_name == 'push' && github.ref_type == 'tag'
@@ -241,14 +301,17 @@ jobs:
           cp dist/dist-ubuntu-26.04/*.ubuntu26.04_* dist/dist-ubuntu-26.04/*-ubuntu-26.04-* release/
           # The AppImage, its .zsync, sources list and the sources it hosts.
           cp dist/dist-appimage/* release/
+          # The Windows zip and its checksum.
+          cp dist/dist-windows/* release/
           ls -l release
-          [ "$(ls release | wc -l)" -eq 24 ] || { echo "expected 24 files" >&2; exit 1; }
+          [ "$(ls release | wc -l)" -eq 26 ] || { echo "expected 26 files" >&2; exit 1; }
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             release/*.tar.xz
             release/*.deb
             release/*.AppImage
+            release/*.zip
       # The version's section of CHANGELOG.md (cz bump wrote it).
       - name: Release notes
         run: |

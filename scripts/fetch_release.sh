@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Download a GitHub release's files -- usually the draft the release workflow
-# (.github/workflows/release.yml) made -- into dist/<target>/ and
-# dist/appimage/, laid out as scripts/package.sh leaves them, so
+# (.github/workflows/release.yml) made -- into dist/<target>/,
+# dist/appimage/ and dist/windows/, laid out as scripts/package.sh leaves them, so
 # scripts/release_test.sh tests exactly
 # what will be published (docs/RELEASE.md). Needs the GitHub CLI, logged in
 # (drafts are only visible to the repository's maintainers).
@@ -48,4 +48,14 @@ if [[ -f "$download/orbis-reframe-$version-x86_64.AppImage" ]]; then
     # A download isn't executable; package.sh leaves the AppImage so.
     chmod +x "$dir/orbis-reframe-$version-x86_64.AppImage"
     echo "== appimage: $(ls "$dir" | tr '\n' ' ')"
+fi
+
+# The Windows zip, as package.sh --target windows leaves it (releases
+# before it have none). It's tested by hand on a Windows PC.
+dir="$REPO_ROOT/dist/windows"
+rm -rf "$dir"
+if [[ -f "$download/orbis-reframe-$version-windows-x86_64.zip" ]]; then
+    mkdir -p "$dir"
+    cp "$download/orbis-reframe-$version-windows-x86_64.zip"* "$dir/"
+    echo "== windows: $(ls "$dir" | tr '\n' ' ')"
 fi

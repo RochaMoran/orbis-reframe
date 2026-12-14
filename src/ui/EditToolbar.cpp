@@ -93,6 +93,7 @@ EditToolbar::EditToolbar(QWidget *parent)
     // whole in its tooltip.
     m_noticeLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     m_noticeClear = new QTimer(this);
+    m_noticeClear->setObjectName(QStringLiteral("editNoticeClear"));
     m_noticeClear->setSingleShot(true);
     m_noticeClear->setInterval(6000);
     connect(m_noticeClear, &QTimer::timeout, m_noticeLabel, &QLabel::clear);
@@ -175,10 +176,26 @@ void EditToolbar::showNotice(const QString &text, bool sticky)
 {
     m_noticeLabel->setText(text);
     m_noticeLabel->setToolTip(text);
-    if (sticky)
+    m_noticeWaiting = !sticky && m_noticeHeld;
+    if (sticky || m_noticeHeld)
         m_noticeClear->stop();
     else
         m_noticeClear->start();
+}
+
+void EditToolbar::holdNotice(bool hold)
+{
+    if (hold == m_noticeHeld)
+        return;
+    m_noticeHeld = hold;
+    if (hold) {
+        // One already counting down starts again once the hold ends.
+        m_noticeWaiting = m_noticeClear->isActive();
+        m_noticeClear->stop();
+    } else if (m_noticeWaiting) {
+        m_noticeWaiting = false;
+        m_noticeClear->start();
+    }
 }
 
 void EditToolbar::showProgress(const QString &text, double fraction)

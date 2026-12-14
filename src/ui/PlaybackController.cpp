@@ -197,6 +197,10 @@ void PlaybackController::applyTimeline(const QList<Segment> &segments, qint64 po
         // Don't leave the last project's picture up.
         if (m_viewport)
             m_viewport->ClearPicture();
+        if (m_awaitPicture) {
+            m_awaitPicture = false;
+            emit pictureShown();
+        }
     }
 
     emit durationChanged(m_totalMs);
@@ -249,6 +253,15 @@ void PlaybackController::viewportLostLensFrames()
     }
     m_presentAfterSeek = true;
     m_cv.notify_all();
+}
+
+void PlaybackController::awaitPicture()
+{
+    if (!m_haveTimeline) {
+        emit pictureShown();
+        return;
+    }
+    m_awaitPicture = true;
 }
 
 void PlaybackController::play()
@@ -769,6 +782,10 @@ void PlaybackController::tick()
             else
                 m_viewport->SetFrame(chosen.width, chosen.height, std::move(chosen.rgba),
                                      haveStab ? stab : nullptr, std::move(outlines), view);
+        }
+        if (m_awaitPicture) {
+            m_awaitPicture = false;
+            emit pictureShown();
         }
     }
 

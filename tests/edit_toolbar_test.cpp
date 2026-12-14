@@ -11,6 +11,7 @@
 #include <QLabel>
 #include <QSignalSpy>
 #include <QTest>
+#include <QTimer>
 #include <QToolButton>
 
 #include <cstdio>
@@ -138,6 +139,31 @@ void testNotice()
     bar.showNotice(QStringLiteral("Done"));
     QTest::qWait(6500);
     CHECK(notice->text().isEmpty());
+
+    // Held, a notice's seconds don't run; they start when the hold ends.
+    // One counting down when the hold starts counts afresh after it.
+    auto *clear = bar.findChild<QTimer *>(QStringLiteral("editNoticeClear"));
+    if (!clear) {
+        CHECK(clear);
+        return;
+    }
+    bar.holdNotice(true);
+    bar.showNotice(QStringLiteral("The in point given is before the clip's start"));
+    CHECK(!clear->isActive());
+    bar.holdNotice(false);
+    CHECK(clear->isActive());
+    bar.holdNotice(true);
+    CHECK(!clear->isActive());
+    bar.holdNotice(false);
+    CHECK(clear->isActive());
+    // A sticky one shown during the hold stays after it.
+    bar.holdNotice(true);
+    bar.showNotice(QStringLiteral("Tracking."), true);
+    bar.holdNotice(false);
+    CHECK(!clear->isActive());
+    // Nothing held: a plain notice counts down at once, as before.
+    bar.showNotice(QStringLiteral("Done"));
+    CHECK(clear->isActive());
 }
 
 } // namespace

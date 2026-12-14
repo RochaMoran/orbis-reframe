@@ -35,6 +35,10 @@ public slots:
     // A short status line beside the buttons ("Saved …"), cleared after a
     // few seconds; `sticky` keeps it until the next notice.
     void showNotice(const QString &text, bool sticky = false);
+    // While held, a notice doesn't clear: its few seconds start when the
+    // hold ends. For a notice about a clip that is opening, which is read
+    // once its picture is up, however long that takes.
+    void holdNotice(bool hold);
     // A slow read in the background ("Reading motion data…"): a bar with
     // `text` before it, `fraction` 0..1. It shows only once the read has
     // taken a moment, so a quick one doesn't flash. hideProgress() ends it.
@@ -74,6 +78,8 @@ private:
     QAbstractButton *m_zoomInButton = nullptr;
     QLabel *m_noticeLabel = nullptr;
     QTimer *m_noticeClear = nullptr;
+    bool m_noticeHeld = false;    // holdNotice()
+    bool m_noticeWaiting = false; // held: a notice to clear once the hold ends
     QLabel *m_progressLabel = nullptr;
     QProgressBar *m_progressBar = nullptr;
     QTimer *m_progressReveal = nullptr;

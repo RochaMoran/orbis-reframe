@@ -28,6 +28,7 @@
 #include "ClipMeasurements.h"
 #include "MediaImporter.h"
 #include "MediaProbe.h"
+#include "PlaybackController.h"
 #include "ProjectFiles.h"
 #include "ProjectLibraryPage.h"
 #include "RenderJobs.h"
@@ -114,8 +115,14 @@ void MainWindow::openClip(const QString &clipPath, const openrange::Asked &range
             tr("The in point given is before the clip's start, so it starts at its first frame.");
     else if (placed.outMoved)
         moved = tr("The out point given is past the clip's end, so it runs to its last frame.");
-    if (!moved.isEmpty())
-        QTimer::singleShot(0, this, [this, moved] { m_editToolbar->showNotice(moved); });
+    if (!moved.isEmpty()) {
+        // Its few seconds count from the clip's first frame on screen, not
+        // from now: an 8K clip's picture can take seconds after the window.
+        m_editToolbar->holdNotice(true);
+        m_editToolbar->showNotice(moved);
+        QMetaObject::invokeMethod(m_controller, &PlaybackController::awaitPicture,
+                                  Qt::QueuedConnection);
+    }
 }
 
 void MainWindow::bindEmptyTimeline()

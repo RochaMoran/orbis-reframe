@@ -161,6 +161,10 @@ const QString kBusyMark = QStringLiteral("_busy_");
 constexpr int64_t kBusyFromMs = 1000;
 constexpr int64_t kBusyToMs = 2000;
 std::atomic<int> g_busyServedAfter{0};
+// One whose name contains "_late_" doesn't finish opening while g_holdLate
+// is set: a clip whose first frame takes a while.
+const QString kLateMark = QStringLiteral("_late_");
+std::atomic<bool> g_holdLate{false};
 std::mutex g_openedMutex;
 std::set<std::string> g_opened; // paths the stand-in source was opened on
 std::map<std::string, stitch::PreviewStitchConfig> g_openedWith; // the last open's config
@@ -201,6 +205,9 @@ public:
         m_hasProxy = QString::fromStdString(path).contains(kProxyMark);
         m_proxy = m_hasProxy && config.proxy;
         m_busy = QString::fromStdString(path).contains(kBusyMark);
+        if (QString::fromStdString(path).contains(kLateMark))
+            while (g_holdLate)
+                QThread::msleep(5);
         return true;
     }
     const stitch::ClipInfo &GetInfo() const override { return m_info; }
@@ -1443,6 +1450,32 @@ void testOpenClip(const Ctx &c)
         CHECK(a->isEnabled());
     // Whatever goes on the timeline goes into the media pool too.
     CHECK(c.project->mediaPool()->contains(c.clipA));
+}
+
+// A clip opened with an in point before its start says so on the edit
+// toolbar, and the notice's few seconds start once its first frame is on
+// screen, not when the window is: an 8K clip can take seconds to show.
+void testOpenClipNoticeWaitsForPicture(const Ctx &c)
+{
+    auto *notice = find<QLabel>(c.w, "editNotice");
+    auto *clear = c.w->findChild<QTimer *>(QStringLiteral("editNoticeClear"));
+    if (!notice || !clear) {
+        CHECK(clear);
+        return;
+    }
+    const QString path = QDir(c.dir).filePath(QStringLiteral("VID_20260101_150000") + kLateMark +
+                                              QStringLiteral("008.insv"));
+    writeFile(path);
+    g_holdLate = true;
+    c.w->openClip(path, {.inMs = -1000, .outMs = {}});
+    CHECK(notice->text().contains(QLatin1String("starts at its first frame")));
+    QTest::qWait(300);
+    CHECK(!clear->isActive()); // held: no picture yet
+    CHECK(!notice->text().isEmpty());
+    g_holdLate = false;
+    CHECK(waitFor([&] { return clear->isActive(); }));
+    CHECK(notice->text().contains(QLatin1String("starts at its first frame")));
+    c.w->openClip(c.clipA); // as testOpenClip left it
 }
 
 // The stand-in source is opened on the playback thread and its frames reach
@@ -5510,6 +5543,7 @@ int main(int argc, char **argv)
             testStartScreen(c);
             testOpenClip(c);
             testPlayback(c);
+            testOpenClipNoticeWaitsForPicture(c);
             testAddClipByMenu(c);
             testPlayAcrossCut(c);
             testUndecodableCodec(c);

@@ -126,8 +126,9 @@ out point the time of the first frame not to keep. The trim is an ordinary one:
 it's saved with the project, and the clip's edges can be dragged out to the
 whole recording. A time past either end of the clip is moved to that end,
 and an out point that isn't after the in point opens the whole clip; a
-notice in the toolbar says which. Older versions don't know these options
-and read `--in` as the file to open.
+notice in the toolbar says which, for a few seconds from when the clip's
+picture is up. Older versions don't know these options and read `--in` as
+the file to open.
 
 ### Where the clips are
 

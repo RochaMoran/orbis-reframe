@@ -1508,6 +1508,8 @@ void MainWindow::connectController()
     connect(m_controller, &PlaybackController::bufferingChanged, m_playerBar,
             &PlayerBar::setBuffering);
     connect(m_controller, &PlaybackController::proxyChanged, m_playerBar, &PlayerBar::setFromProxy);
+    connect(m_controller, &PlaybackController::pictureShown, m_editToolbar,
+            [this] { m_editToolbar->holdNotice(false); });
     // The project says only when its config changes; View ▸ Play from
     // preview files counts from the start.
     pushPreviewConfig(m_project->previewStitch());

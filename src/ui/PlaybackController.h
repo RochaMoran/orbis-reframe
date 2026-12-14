@@ -324,6 +324,12 @@ public slots:
     // rate shows what the decoder keeps up with. Not the clips' own speed
     // (Segment::speed), which is part of the edit.
     void setRate(double rate);
+    // The next frame presented emits pictureShown() once; so does the
+    // timeline going empty, when none is coming. Asked after a setTimeline()
+    // (queued in the same order), the frame is the new timeline's: what a
+    // notice about an opening clip waits for, as the picture can take
+    // seconds to come after the window is up.
+    void awaitPicture();
 
 signals:
     // A source couldn't be opened (or is marked missing): its clip plays
@@ -366,6 +372,9 @@ signals:
     // tick still queued from before the seek can't read as a jump.
     void seeked(qint64 timelineMs);
     void playingChanged(bool playing);
+    // The frame awaitPicture() asked for is on screen (or the timeline went
+    // empty).
+    void pictureShown();
     // showSource() / showTimeline() switched what plays: the position,
     // duration and seek signals after this one are the source's (in source
     // ms) / the timeline's.
@@ -499,6 +508,7 @@ private:
         return std::llround(double(m_clock.nsecsElapsed()) * 1e-6 * m_rate);
     }
     bool m_presentAfterSeek = false;
+    bool m_awaitPicture = false; // awaitPicture(): the next frame shown says so
     uint64_t m_shownGen = 0;     // seek generation of the frame on screen
     qint64 m_shownMs = 0;        // and its timeline time
     int m_shownClipId = 0;       // and clip (Segment::clipId): what a transition's layer goes over

@@ -311,6 +311,8 @@ const InsvModel kModels[] = {
     // seam on average, against 0.42 with the file's calibration alone, and
     // the sharpest seam of the corrections tried. One unit measured, its
     // calibration the same in every clip (docs/formats/antigravity-a1.md).
+    // Calibration blocks in order, as its field 80 states, and the
+    // tangential pair as written (InsvModel::calibrationBlocksReversed).
     {
         .name = "Antigravity A1",
         .maker = "Antigravity",

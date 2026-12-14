@@ -293,7 +293,9 @@ same chip powers the X4; the X5 adds two imaging chips).
   it is a fact of the model (`InsvModel::calibrationBlocksReversed`). ✅
   The X4 writes field 79 2 and field 80 1 and, as telemetry-parser says,
   no field 131, on all 23 clips; its calibration blocks are reversed as
-  the X4 Air's are (the seam and the thumbnail, above).
+  the X4 Air's are (the seam and the thumbnail, above). ✅ The Antigravity
+  A1 writes field 80 2 (`TRACK0_STREAM00`), and its blocks are in order
+  ([`antigravity-a1.md`](antigravity-a1.md)), as field 80 says.
 
 ## IMU axes
 

@@ -174,6 +174,24 @@ Markers as in [`README.md`](README.md).
   Studio's lens 1 holds one pose through the clip: the file's, turned by
   that rotation. No other order of the angles gives it (the closest,
   `Rx Rz Ry`, still leaves 0.27°). ❓ Where Studio's tilt comes from.
+- ✅ **The calibration blocks are in the tracks' order** (measured
+  2026-12-14, 17 clips, 8 frames each, `orbis_stitch --seam-offset`,
+  nothing fitted). The A1 writes field 79 (`pano_record_type`) 2, field
+  80 (`pano_record_multi_track_order`) **2, `TRACK0_STREAM00`**, and field
+  131 (`stream_type`) 3, `DUAL_STREAM_TRACK`, on every clip: telemetry-parser's
+  names for lens order equal to track order, where the X5, X4 and X4 Air
+  write 1, `TRACK0_STREAM10`
+  ([`insta360-x4.md`](insta360-x4.md#trailer)). With the blocks in order
+  the lenses are 0.42° apart at the seam on average; reversed as the X4
+  Air's (yaw and pitch turned), 0.66°, worse on every clip, and the
+  per-clip seam fit then needs lens 1 turned ~1.3° and its centre moved
+  0.48 % of the lens width, against ~0.5° and 0.08 % in order. The
+  tangential pair (tokens 14-15 of each block) read in the other order
+  starts lower (0.38°), but leaves the same after the fit, with as large
+  a turn and a larger centre shift, so it explains none of the
+  correction below; telemetry-parser reads the pair as written too
+  (`p1 p2`, OpenCV's order). Studio's stitch agrees: it puts lens 0 where
+  block 0 does (above).
 - ✅ **The app's new stitcher corrects the file's calibration by a fixed
   amount for the model** (`orbiscore::InsvModel::lensCorrection`, as offsets
   from the file's values in the per-clip seam fit's terms, measured

@@ -223,6 +223,8 @@ struct InsvModel {
     // reversed, 0.5-0.67 in order. Their trailers say nothing the X5's
     // doesn't (field 80, `TRACK0_STREAM10`, on all three), and on the X5
     // reversed blocks double the seam error: a model's fact, not the file's.
+    // False on the A1, which writes `TRACK0_STREAM00`: 0.42 deg in order
+    // against 0.66 reversed, worse on all 17 clips.
     bool calibrationBlocksReversed = false;
 
     // How the model's calibration string lays out its distortion terms.

@@ -175,9 +175,9 @@ int main(int argc, char **argv)
     const double focalRefW = ref.w;
     for (orbiscore::LensCalibExt &e : calib.lensesExt)
         e.focalRefW = focalRefW;
-    // The model's corrections to the MEI strings (InsvModel::radialModelsExchanged).
+    // Each block on the lens the file says it describes (field 80).
+    orbiscore::PlaceInsvCalibrationBlocks(rawCalib->multi_track_order, calib);
     if (mei) {
-        orbiscore::ApplyInsvModelCalibration(model, calib);
         std::printf("extended MEI calibration: xi=%.3f fx=%.1f (lens 0), focal reference %g (%s)\n",
                     calib.lensesExt[0].xi, calib.lensesExt[0].fx, focalRefW, ref.from);
     } else {

@@ -125,31 +125,46 @@ void testExtendedCalibration()
     CHECK(near(e0.cx, 2703.310, 1e-3) && near(e0.cy, 2684.030, 1e-3));
     CHECK(near(e0.yaw, 0.241, 1e-3) && near(e0.pitch, 0.068, 1e-3));
     CHECK(near(e0.k[0], 0.22969893, 1e-6) && near(e0.k[3], -3.16975212, 1e-6));
-    CHECK(near(e0.p[0], -0.00144594, 1e-6) && near(e0.s[0], -0.00395632, 1e-6));
     CHECK(near(e0.w, 10752.0, 1e-6) && near(e0.h, 5376.0, 1e-6));
     CHECK(near(e1.cx, 8073.210, 1e-3)); // back lens: offset in the side-by-side frame
     CHECK(near(e1.k[0], 0.24695949, 1e-6));
-    // idx 22-23 kept, unread; no term grows.
-    CHECK(near(e0.unread[0], 0.01116405, 1e-9) && near(e0.unread[1], 0.00953672, 1e-9));
-    CHECK(e0.pr[0] == 0 && e0.pr[1] == 0);
+    // Idx 16-23 Gyroflow's way: the pair the other way round, its growth
+    // with r^2, thin prism at r^2 (s[0], s[2]) and at r^4 (s[1], s[3]).
+    CHECK(e0.p[0] == 0.00040147 && e0.p[1] == -0.00144594);
+    CHECK(e0.pr[0] == -0.00326463 && e0.pr[1] == -0.00395632);
+    CHECK(e0.s[0] == 0.00195414 && e0.s[2] == 0.00044626 && e0.s[1] == 0.01116405 &&
+          e0.s[3] == 0.00953672);
+    // The old reading, to recognise what was measured against it: idx 16-21
+    // as p1 p2 s1..s4, nothing growing.
+    {
+        orbiscore::LensCalibExt t = e0;
+        orbiscore::ThinPrismReading(t);
+        CHECK(t.p[0] == -0.00144594 && t.p[1] == 0.00040147 && t.s[0] == -0.00395632 &&
+              t.s[1] == -0.00326463 && t.s[2] == 0.00195414 && t.s[3] == 0.00044626 &&
+              t.pr[0] == 0 && t.pr[1] == 0);
+    }
 
-    // The X5's strings carry each lens's radial model in the other's place
-    // (InsvModel::radialModelsExchanged): fx, fy and k1-k4 exchanged,
-    // nothing else moves. Not on the A1.
+    // Field 80 puts the blocks on their lenses: TRACK0_STREAM10 reverses
+    // them, each one's yaw and pitch turned and its centre in its lens's
+    // half; TRACK0_STREAM00 or nothing leaves them. Reversing is its own
+    // inverse.
     {
         orbiscore::CameraCalibration x = c;
-        orbiscore::ApplyInsvModelCalibration(orbiscore::FindInsvModel("Insta360 X5"), x);
-        CHECK(x.lensesExt[0].fx == e1.fx && x.lensesExt[0].fy == e1.fy);
-        CHECK(x.lensesExt[1].fx == e0.fx && x.lensesExt[1].fy == e0.fy);
-        CHECK(x.lensesExt[0].k[0] == e1.k[0] && x.lensesExt[0].k[3] == e1.k[3] &&
-              x.lensesExt[1].k[0] == e0.k[0] && x.lensesExt[1].k[3] == e0.k[3]);
-        CHECK(x.lensesExt[0].cx == e0.cx && x.lensesExt[0].p[0] == e0.p[0] &&
-              x.lensesExt[0].s[0] == e0.s[0] && x.lensesExt[0].yaw == e0.yaw &&
-              x.lensesExt[1].cx == e1.cx && x.lensesExt[1].tz == e1.tz);
-        CHECK(x.lensesExt[0].pr[0] == 0 && x.lensesExt[1].pr[1] == 0);
-        orbiscore::CameraCalibration a = c;
-        orbiscore::ApplyInsvModelCalibration(orbiscore::FindInsvModel("Antigravity A1"), a);
-        CHECK(a.lensesExt[0].fx == e0.fx && a.lensesExt[1].fx == e1.fx);
+        orbiscore::PlaceInsvCalibrationBlocks(orbiscore::kInsvTrack0Stream10, x);
+        const auto &r0 = x.lensesExt[0], &r1 = x.lensesExt[1];
+        CHECK(r0.fx == e1.fx && r0.k[0] == e1.k[0] && r0.pr[0] == e1.pr[0] && r0.tz == e1.tz);
+        CHECK(near(r0.cx, 8073.210 - 5376.0, 1e-9) && near(r1.cx, 2703.310 + 5376.0, 1e-9));
+        CHECK(r0.yaw == -e1.yaw && r0.pitch == -e1.pitch && r0.roll == e1.roll);
+        CHECK(r1.fx == e0.fx && r1.yaw == -e0.yaw && r1.pitch == -e0.pitch && r1.roll == e0.roll);
+        orbiscore::ReverseInsvCalibrationBlocks(x.lensesExt[0], x.lensesExt[1]);
+        CHECK(near(x.lensesExt[0].cx, e0.cx, 1e-9) && x.lensesExt[0].yaw == e0.yaw &&
+              x.lensesExt[1].cx == e1.cx && x.lensesExt[1].fx == e1.fx);
+        for (const int64_t order : {int64_t{0}, int64_t{2}}) {
+            orbiscore::CameraCalibration y = c;
+            orbiscore::PlaceInsvCalibrationBlocks(order, y);
+            CHECK(y.lensesExt[0].fx == e0.fx && y.lensesExt[0].cx == e0.cx &&
+                  y.lensesExt[1].yaw == e1.yaw);
+        }
     }
 
     // A model without a row of its own gets the general one, none of the
@@ -163,15 +178,8 @@ void testExtendedCalibration()
         CHECK(!known && &m != &x5);
         for (const orbiscore::InsvModel &row : orbiscore::InsvModels())
             CHECK(&row != &m);
-        orbiscore::CameraCalibration g = c;
-        orbiscore::ApplyInsvModelCalibration(m, g);
-        CHECK(g.lensesExt[0].fx == e0.fx && g.lensesExt[1].fx == e1.fx);
-        CHECK(!m.calibrationBlocksReversed &&
-              m.distortionReading == orbiscore::InsvDistortionReading::ThinPrism &&
-              !x5.calibrationBlocksReversed &&
-              x5.distortionReading == orbiscore::InsvDistortionReading::ThinPrism);
-        CHECK(!m.radialModelsExchanged && !m.photoGravityAxes && !m.timelapseQuatAxes &&
-              !m.photoLensCorrection && m.lensProfiles.empty() && m.fileLimitSec == 0.0 &&
+        CHECK(!m.photoGravityAxes && !m.timelapseQuatAxes && !m.photoLensCorrection &&
+              m.lensProfiles.empty() && m.fileLimitSec == 0.0 &&
               m.lensCorrection == orbiscore::SeamCorrection{} && m.focalRefW == 0.0 &&
               m.parametersFovDeg == 0.0);
         CHECK(std::string(m.maker) == "Insta360" && std::string(m.imuAxes) == x5.imuAxes &&
@@ -273,11 +281,8 @@ void testExtendedCalibration()
               settingOf(orbiscore::FindInsvModel("Insta360 X4 Air"), 5) ==
                   orbiscore::LensGuardSetting::Fitted &&
               orbiscore::FindInsvModel("Insta360 X6").guardSettings.empty());
-        CHECK(!x4.radialModelsExchanged && x4.lensCorrection == orbiscore::SeamCorrection{} &&
-              !x4.photoGravityAxes && !x4.timelapseQuatAxes && !x4.photoLensCorrection &&
-              x4.fileLimitSec == 0.0);
-        CHECK(x4.calibrationBlocksReversed &&
-              x4.distortionReading == orbiscore::InsvDistortionReading::ThinPrism);
+        CHECK(x4.lensCorrection == orbiscore::SeamCorrection{} && !x4.photoGravityAxes &&
+              !x4.timelapseQuatAxes && !x4.photoLensCorrection && x4.fileLimitSec == 0.0);
     }
 
     // The X4 Air has a row of its own: the X5's axes and timing, the X6's
@@ -293,11 +298,8 @@ void testExtendedCalibration()
               std::string(air.captureMode(3008)) == "6K" &&
               std::string(air.captureMode(1920)) == "4K" && !*air.captureMode(2880));
         CHECK(air.focalRefW == 7424.0);
-        CHECK(!air.radialModelsExchanged && air.lensCorrection == orbiscore::SeamCorrection{} &&
-              air.lensProfiles.empty() && !air.photoGravityAxes && !air.timelapseQuatAxes &&
-              air.fileLimitSec == 0.0);
-        CHECK(air.calibrationBlocksReversed &&
-              air.distortionReading == orbiscore::InsvDistortionReading::GrowingTangential);
+        CHECK(air.lensCorrection == orbiscore::SeamCorrection{} && air.lensProfiles.empty() &&
+              !air.photoGravityAxes && !air.timelapseQuatAxes && air.fileLimitSec == 0.0);
     }
 
     // Tolerates the string embedded in a longer buffer (as it sits in a
@@ -341,10 +343,11 @@ const char *kX4AirExtended = "2_2.314940_7093.390_7095.350_3848.150_3831.200_-0.
                              "-0.00251254_-0.00212784_-0.00138653_0.00790690_0.00194149_0.00072563_"
                              "0.00698074_0.00634377_15360_7680_131_394240";
 
-// The X4 Air's row puts each block on its lens (the blocks reversed, yaw
-// and pitch turned with them) and reads the distortion terms as Gyroflow's
-// insta360_v6 does; the stitch then lands each ray where that formula, as
-// written (docs/formats/insta360-x5.md §5.3), puts it.
+// The X4 Air's field 80 (TRACK0_STREAM10) puts each block on its lens (the
+// blocks reversed, yaw and pitch turned with them), and the parser reads
+// the distortion terms as Gyroflow's insta360_v6 does; the stitch then
+// lands each ray where that formula, as written (docs/formats/
+// insta360-x5.md §5.3), puts it.
 void testX4AirCalibration()
 {
     orbiscore::CameraCalibration raw;
@@ -354,7 +357,7 @@ void testX4AirCalibration()
     for (orbiscore::LensCalibExt &e : raw.lensesExt)
         e.focalRefW = 7424;
     orbiscore::CameraCalibration c = raw;
-    orbiscore::ApplyInsvModelCalibration(orbiscore::FindInsvModel("Insta360 X4 Air"), c);
+    orbiscore::PlaceInsvCalibrationBlocks(orbiscore::kInsvTrack0Stream10, c);
     for (int t = 0; t < 2; ++t) {
         const orbiscore::LensCalibExt &b = raw.lensesExt[1 - t];
         const orbiscore::LensCalibExt &e = c.lensesExt[t];
@@ -369,11 +372,11 @@ void testX4AirCalibration()
     orbiscore::FisheyeStitcher st;
     CHECK(st.configure(c, 3008, 3008, params));
     // The block's idx 11-23 as insta360_v6's d0..d12, in the order the
-    // string has them (the ThinPrism parse: k, reserved, p, s, unread).
+    // string has them (LensModel.h has where the parser puts each).
     for (int t = 0; t < 2; ++t) {
         const orbiscore::LensCalibExt &b = raw.lensesExt[1 - t];
-        const double d[13] = {b.k[0], b.k[1], b.k[2], b.k[3], 0,           b.p[0],     b.p[1],
-                              b.s[0], b.s[1], b.s[2], b.s[3], b.unread[0], b.unread[1]};
+        const double d[13] = {b.k[0],  b.k[1],  b.k[2], b.k[3], 0,      b.p[1], b.p[0],
+                              b.pr[1], b.pr[0], b.s[0], b.s[2], b.s[1], b.s[3]};
         const orbiscore::LensProjection &L = st.lensProjection(t);
         for (double a : {0.0, 0.7, 1.9, 3.1, 4.4, 5.6})
             for (double deg : {20.0, 55.0, 88.0}) {
@@ -587,7 +590,7 @@ void testVideoWindow()
     for (orbiscore::LensCalibExt &e : raw.lensesExt)
         e.focalRefW = 5632; // field 27 at 8K
     orbiscore::CameraCalibration c = raw;
-    orbiscore::ApplyInsvModelCalibration(orbiscore::FindInsvModel("Insta360 X4"), c);
+    orbiscore::PlaceInsvCalibrationBlocks(orbiscore::kInsvTrack0Stream10, c);
     orbiscore::FisheyeStitcher st;
     CHECK(st.configure(c, 3840, 3840, insta360Params()));
     for (int t = 0; t < 2; ++t) {

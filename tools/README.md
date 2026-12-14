@@ -56,7 +56,11 @@ lens-guard setting where the file records it, by telemetry-parser's name,
 with its guard detection's finding (field 104) where there is one, and as
 the model's row reads them (the X5: 0 bare, 5 fitted; the X4 set by hand:
 4 standard, 5 premium; 6 when it detects the guard itself, then a guard
-found is a guard fitted).
+found is a guard fitted). `Track order:` is field 80, by telemetry-parser's
+name, which says which lens each calibration block describes: 1
+`TRACK0_STREAM10` the blocks the other way round from the video tracks
+(the X5, X4, X4 Air), 2 `TRACK0_STREAM00` in order (the A1); absent on
+photos and older bodies, which read in order.
 `--imu` / `--exposure` print every sample, one per line, in
 a layout that lines up with `exiftool -ee` for comparison. `--gps` prints
 each GPS fix once (the file repeats it ten times a second): its time in the
@@ -311,7 +315,7 @@ What the summary measures:
   export of it through `ffmpeg -i frame.png ref.ppm`). `refrot=Z,Y,X` is the
   rotation from our sphere to the reference's: R = Rz Ry Rx, about the
   axes x at the image centre, y half way to the right edge, z up (Studio's
-  X5 equirect is ~1.85° off ours: `refrot=1.055,-0.505,1.422` on
+  X5 equirect is ~0.8° off ours: `refrot=0.712,-0.378,-0.006` on
   `192900`).
 
 `--baseline DIR` reads the summaries of an earlier run and marks each
@@ -432,7 +436,9 @@ a frame.
 **When:** comparing a stitcher, or a change to one, with Studio and with the
 last run. On X5 clips, Studio's 8K ProRes exports of `192900` (125-135 s,
 `refstart=125`) and `_086` (0-30 s, `refstart=0`) line up at
-`refrot=1.055,-0.505,1.422`.
+`refrot=0.712,-0.378,-0.006` (the bench's `refrot_fit_*`, 0.700-0.724 /
+−0.381..−0.373 / −0.006..−0.005; it was 1.055,-0.505,1.422 while the X5's
+calibration blocks were read in order).
 
 ```sh
 build/stitch_bench tmp/bench/list.tsv --out tmp/bench/before

@@ -30,10 +30,14 @@ struct SeamCorrection {
 // A correction from an older one is measured again rather than used: 1
 // measured lens 1's rotation only; 2 measured on the X5's radial models as
 // the strings have them, before the reader exchanged them
-// (InsvModel::radialModelsExchanged) -- a correction for the old reading,
+// (ExchangeRadialModels) -- a correction for the old reading,
 // which makes the seam's worst stretches worse on the new one; 3 searched
 // only +-1 deg (a seam further off measured as nearly right) and kept a fit
-// that didn't lower the offset.
-constexpr int kSeamCorrectionMethod = 4;
+// that didn't lower the offset; 4 measured on the calibration blocks in the
+// string's order and its distortion terms read the old way, before the
+// reader put each block on the lens field 80 says
+// (PlaceInsvCalibrationBlocks) and read the terms as Gyroflow does -- a
+// correction for that reading, on the X5 and X6 a different picture.
+constexpr int kSeamCorrectionMethod = 5;
 
 } // namespace orbiscore

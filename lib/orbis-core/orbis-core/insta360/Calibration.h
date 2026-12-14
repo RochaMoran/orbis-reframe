@@ -3,6 +3,7 @@
 
 #include <orbis-core/stitch/LensModel.h>
 
+#include <cstdint>
 #include <string>
 
 // Parses the Insta360 `.insv` lens calibration: the extended per-lens MEI string
@@ -25,8 +26,40 @@ LensPose Insta360LensPose(int lens);
 // spaces, and tolerates the string being embedded in a longer buffer. Returns
 // false and leaves `out` unchanged if the string doesn't hold `1 + 2*27` numeric
 // tokens with both per-lens `xi`/`fx`/`fy`/`w` in a sane range -- so a caller can
-// unconditionally try it on any candidate string.
+// unconditionally try it on any candidate string. The distortion terms are
+// read as Gyroflow reads them (LensModel.h has the layout): on the X5 and
+// X4 Air, with each block on its lens (PlaceInsvCalibrationBlocks), the
+// chart and the seam fit best that way. The blocks are left in the
+// string's order.
 bool ParseExtendedCalibrationString(const std::string &s, CameraCalibration &out);
+
+// The 56-token string's distortion terms, idx 16-23, as the reader placed
+// them before it read them Gyroflow's way (ParseExtendedCalibrationString):
+// p1 p2 from idx 16-17, thin prism s1..s4 from idx 18-21, no growing
+// tangential terms. Only to recognise what was measured against that
+// reading (a saved chart calibration).
+void ThinPrismReading(LensCalibExt &e);
+
+// Field 80's value (InsvMakerNotes::multi_track_order) for a file whose
+// calibration blocks are the other way round from its video tracks:
+// telemetry-parser's TRACK0_STREAM10.
+constexpr int64_t kInsvTrack0Stream10 = 1;
+
+// The two blocks put on each other's lens: block 0 describes track 1's
+// lens, block 1 track 0's. Each block's yaw and pitch are given in its
+// lens's frame turned a half turn about the optical axis, so they change
+// sign; the roll doesn't. Its own inverse.
+void ReverseInsvCalibrationBlocks(LensCalibExt &a, LensCalibExt &b);
+
+// Puts the calibration string's blocks on the lenses the file says they
+// describe: reversed (ReverseInsvCalibrationBlocks) when field 80 is
+// kInsvTrack0Stream10, in order otherwise -- when it says TRACK0_STREAM00
+// (the A1) or nothing (a photo, a body with a file per lens). The X5, X4
+// and X4 Air write TRACK0_STREAM10 on their videos and measure that way:
+// the lenses meet several tenths of a degree closer at the seam, and the
+// X5's chart, the cameras' own thumbnails and Studio's stitch agree
+// (docs/formats/insta360-x5.md §5.3, insta360-x4.md, antigravity-a1.md).
+void PlaceInsvCalibrationBlocks(int64_t multiTrackOrder, CameraCalibration &calib);
 
 // Parses the 40-token `offset_v3` string (metadata field 54) into
 // `out.lensesExt`: the same MEI model in a shorter layout, a leading count,

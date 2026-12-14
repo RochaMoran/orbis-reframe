@@ -405,26 +405,29 @@ v1.11.10):
   stitched with Premium (then read as ProtectorA; the same curve as
   ProtectorS) beside bare: the user judged the
   seams better with it (2026-11-25).
-- **Lens 1 sits differently than in video** ⚠️ (measured 2026-11-26 on the
-  Demo series, Premium guard). With the strings alone the lenses are
-  0.53-0.55° apart at the seam over the series (video: about 0.13°). The
-  camera's own stitch of each photo (record 2, 2560×1280) turns lens 1 by
-  yaw +0.43°, pitch -0.60° against ours, ±0.03° over 13 photos, where on
-  video it turns it +0.05° / +0.35°; nothing in the trailer says so (the
-  photo-only fields 63, 76, 82 and 183 are small integers). It also uses
-  the radial models as written (~0.1 % from ours that way, ±0.5 % with
-  them exchanged as in video, §5.3); the seam is the sharper exchanged,
-  and the lenses are the video's, so the stitch exchanges them on photos
-  too. The per-clip seam fit, pooled over the odd and over the even
-  photos (the fit of a single photo wanders in yaw: the seam's top is sky,
-  its bottom the vehicle), agrees on both halves: lens 1 yaw -0.06°, pitch
-  -0.75°, roll +0.01°, centre -0.085 % / -0.007 %, both lenses' radius
-  -0.075 %. Each half at the other's fit: 0.05-0.06° at the seam (the
-  camera's own turn: 0.33-0.35°). The app applies it to every X5 photo as
-  the model's photo lens correction (`InsvModel::photoLensCorrection`,
-  with the new stitcher, as the A1's). One series from one camera so far:
-  a bare-lens series and a second camera's would show whether it depends
-  on the guard or the unit.
+- **A photo states no track order** (no field 80, §5.3), and its blocks
+  read in order: block 0 is the picture's left half (its `cx` says so)
+  -- the lens that is track 1 in a video, since the same string reads
+  reversed there. Over the Demo series (77 photos, Premium guard), the
+  lenses apart at the seam with the strings alone: in order with
+  Gyroflow's reading 0.32°, reversed 0.76°, as read until 2026-12-14
+  (in order, the radial models exchanged) 0.72° (measured 2026-12-14).
+- **Lens 1 sits differently than in video** ⚠️. The camera's own stitch
+  of each photo (record 2, 2560×1280) turns lens 1 by yaw +0.43°, pitch
+  -0.60° against ours, ±0.03° over 13 photos (2026-11-26, the earlier
+  reading); nothing in the trailer says so (the photo-only fields 63, 76,
+  82 and 183 are small integers). The per-clip seam fit, pooled over the
+  odd and over the even photos (the fit of a single photo wanders in yaw:
+  the seam's top is sky, its bottom the vehicle), agrees on both halves
+  within 0.02° and 0.002 %: lens 1 yaw +0.51°, pitch -0.47°, roll
+  +0.01°, centre +0.040 % / +0.073 %, both lenses' radius -0.082 %
+  (2026-12-14) -- close to the camera's own turn. Each half at the
+  other's fit: 0.05-0.10° at the seam, 0.08° over the series (the
+  earlier reading with the correction fitted to it: 0.19°). The app
+  applies it to every X5 photo as the model's photo lens correction
+  (`InsvModel::photoLensCorrection`, with the new stitcher, as the A1's).
+  One series from one camera so far: a bare-lens series and a second
+  camera's would show whether it depends on the guard or the unit.
 - **The IMU record holds one unit vector, the camera's gravity** ✅: the
   100 samples (1 ms apart) all carry the same accelerometer reading, of
   length 1.000 on every photo, and a zero gyro. It is gravity with the
@@ -715,59 +718,62 @@ trailing token `flag`. Each lens block ends in `w h lensType` (`10752 5376
 | 54/56 | `offset_v3` | 40 | 19: **`xi fx fy cx cy yaw pitch roll tx ty tz k1 k2 k3 p1 p2 w h lensType`** 📖, then a trailing `flag` |
 | 111/112 | (v4?) | 56 | 27: the full MEI model below ✅ 📖 (insv-stitch). Slightly different values (fx 4294.03 vs 4297.15), so probably a newer or refined calibration |
 
-**56-token MEI layout** (`orbiscore::LensCalibExt`, matching insv-stitch):
+**56-token MEI layout** (`orbiscore::LensCalibExt`; idx 0–15 as insv-stitch
+reads them, idx 16–23 as Gyroflow does). On a video the first block is
+**track 1's lens** (field 80, below):
 
-| idx | field | lens 0 value | notes |
+| idx | field | block 0 value | notes |
 |---|---|---|---|
 | 0 | `xi` | 2.000000 | MEI mirror parameter |
 | 1–2 | `fx fy` | 4294.03 4293.86 | sensor px, then `· 3840/5312` (field 27) |
-| 3–4 | `cx cy` | 2703.31 2684.03 | in the 10752×5376 side-by-side frame; lens 1 `cx −= 5376`, then `· 3840/5376` |
+| 3–4 | `cx cy` | 2703.31 2684.03 | in the 10752×5376 side-by-side frame, each block in its own half (block 1 `cx −= 5376`), then `· 3840/5376` |
 | 5–7 | `yaw pitch roll` | 0.241 0.068 89.993 | degrees (see below: also the lens↔IMU rotation) |
-| 8–10 | `tx ty tz` | 0 0 0; lens 1: 0.00077 0.00017 **−0.0318** | lens 1 is **~32 mm** behind lens 0 (the stereo baseline). Sign checked on seam parallax: lens 0's centre is the one ahead along lens 0's own axis; the flipped model matches nothing |
+| 8–10 | `tx ty tz` | 0 0 0; block 1: 0.00077 0.00017 **−0.0318** | the lenses are **~32 mm** apart along their axes (the stereo baseline; the stitch takes its length) |
 | 11–14 | `k1..k4` | 0.2297 1.602 −1.242 −3.170 | radial |
 | 15 | reserved | 0 | |
-| 16–17 | `p1 p2` | −0.00145 0.00040 | tangential |
-| 18–21 | `s1..s4` | … | thin-prism (Gyroflow: not all of them, below) |
-| 22–23 | reserved | | Gyroflow: thin prism at r⁴ (below) |
+| 16–17 | `p2 p1` | −0.00145 0.00040 | tangential, the pair the other way round from OpenCV's |
+| 18–19 | `pr2 pr1` | | the tangential terms' growth with r² |
+| 20–21 | `s1 s3` | | thin prism at r² |
+| 22–23 | `s2 s4` | 0.0112 0.0095 | thin prism at r⁴ |
 | 24–26 | `w h type` | 10752 5376 113 | |
 
-- ⚠️ **Gyroflow reads idx 11–23 otherwise** (its `insta360_v6` model, the
-  13 terms `d0..d12`): radial `1 + d0·r² + d1·r⁴ + d2·r⁶ + d3·r⁸ + d4·r¹⁰`;
-  decentering `px = d5 + d7·r²`, `py = d6 + d8·r²`, with
-  `x += (r²+2x²)·px + 2xy·py` and `y += (r²+2y²)·py + 2xy·px` -- `d5` on
-  the term our `p1` isn't on; thin prism `x += d9·r² + d11·r⁴`,
-  `y += d10·r² + d12·r⁴`. So our `s1..s4` are its `d7..d10`, and idx 22–23
-  ("reserved" above) are its r⁴ thin-prism terms. They aren't zero: 0.0112 /
-  0.0095 (lens 0) and −0.0084 / −0.0244 (lens 1) on `185106`, 0.028 on an
-  X4 Air lens. At the seam's radius, thin prism shifts the picture by one
-  vector, which is the along / across cos-sin pattern below.
-  - **Scored on the chart** (2026-11-27; three X5 chart clips, bare
-    `_007`, `_008`, Premium `_009`; reprojection rms lens 0 / lens 1, board
-    poses free, the radial models exchanged as the app reads them):
-    ours 0.31 / 0.57 px (0.36 / 0.58 on `_009`), Gyroflow's as written
-    0.39–0.43 / 0.59–0.69 -- **worse**, on every clip. Its formula is
-    built for lens 0 only (Gyroflow's lens profile takes the first
-    lens), and there ours is the better fit. The X4 Air is read
-    Gyroflow's way (`InsvDistortionReading::GrowingTangential`): with its
-    calibration blocks put on their lenses (they are the other way round
-    there), the seam is 0.07-0.15° with Gyroflow's reading and 0.32-0.41°
-    with ours ([`insta360-x4.md`](insta360-x4.md)). On the X5 the chart
-    doesn't bear that out, nor the seam (chart clip `_008`: 0.214° ours,
-    0.709° Gyroflow's), and neither do reversed blocks (0.44-0.51°), though
-    its trailer states the X4 Air's track layout (field 80): a fact of each
-    model, in its row.
-  - Lens 1 alone fits the chart better with its y-odd terms negated (idx
-    17, 19, 21: 0.57 -> 0.36 / 0.41 / 0.47; Gyroflow's
-    `mirror_coefficients_y`), but that isn't a better reading: at the
-    seam it is mixed (lens-to-lens agreement 0.207 -> 0.200° on
-    `192900`, 0.211 -> 0.194° on `_086`, 0.334 -> 0.382° on `193105`)
-    and against Studio's All-off it is worse (seam band 0.110 -> 0.128°
-    and 0.114 -> 0.128°). Fitting only the odd terms gets lens 1 to
-    0.24–0.28 px, only its centre to 0.28–0.33 (the chart's free fit
-    0.20): most of lens 1's error is a shift-like term the strings don't
-    give as we read them, which the mirrored terms partly stand in for.
-  - So the stitch keeps the table's reading; idx 22–23 stay unread, and
-    what they are is open ❓.
+- ✅ **Each block describes the lens field 80 names, and idx 16–23 read
+  as Gyroflow reads them** (measured 2026-12-14). The X5's videos write
+  field 79 (`pano_record_type`) 2, field 80 (`pano_record_multi_track_order`)
+  **1, `TRACK0_STREAM10`**, and field 131 (`stream_type`) 4,
+  `DUAL_STREAM_TRACK_REVERSE`, by telemetry-parser's names: block 0 is
+  track 1's lens, block 1 track 0's, and each block's yaw and pitch are
+  given in its lens's frame turned a half turn about the optical axis, so
+  they change sign (`orbiscore::PlaceInsvCalibrationBlocks`). The 13
+  terms (idx 11–23) are Gyroflow's `insta360_v6` `d0..d12`: radial
+  `1 + d0·r² + d1·r⁴ + d2·r⁶ + d3·r⁸ + d4·r¹⁰`; decentering
+  `px = d5 + d7·r²`, `py = d6 + d8·r²`, with `x += (r²+2x²)·px + 2xy·py`
+  and `y += (r²+2y²)·py + 2xy·px`; thin prism `x += d9·r² + d11·r⁴`,
+  `y += d10·r² + d12·r⁴`. The X4 Air reads the same way, the X4 and the
+  A1 by field 80 too ([`insta360-x4.md`](insta360-x4.md),
+  [`antigravity-a1.md`](antigravity-a1.md)). Against the reading before
+  (the blocks in order, idx 16–21 as `p1 p2 s1..s4`, the radial models
+  exchanged, below), nothing fitted:
+  - Chart `_008` (bare; `lens_calib` on its corners, board poses free):
+    reprojection 0.315 / 0.576 px -> **0.272 / 0.277 px**; lens 0 -> 1
+    transfer 0.188 -> **0.096°**; against the chart's own fit at the seam
+    0.28 / 0.23 -> 0.15 / 0.17°.
+  - Seam, lens to lens (16 frames a clip): `_008` 0.200 -> 0.176°, `_007`
+    0.240 -> 0.220°, `192900` 0.212 -> 0.190°, `_086` 0.205 -> 0.102°,
+    and the second camera's `fliperama/…_042` **0.645 -> 0.039°**.
+  - Studio's All-off (`stitch_bench`, template stitch, `192900` and
+    `_086`): seam band median 0.119 -> **0.05°**, p95 0.19 -> 0.09°,
+    beside the band 0.17 -> 0.08°, band PSNR +2.6 / +4.1 dB; Studio's
+    sphere is no longer turned 1.44° about x from ours (below).
+  - The camera's own thumbnail, lens 1 against lens 0: 0.37-1.41° ->
+    0.20-0.69° on four clips of two cameras (0.29° on the second camera,
+    was 1.41°).
+  Taken apart, only the radial models (fx, fy, k1–k4) want the other
+  block on their own; the centres, angles and distortion terms each fit
+  worse moved, until the 13 terms are read Gyroflow's way as well -- why
+  each part on its own pointed the other way. A seam test on the chart
+  clip's first 20 s, where little lines up across the seam (55-68
+  blocks), also had the reversed blocks at twice the seam error.
 - The MEI forward model is implemented in `FisheyeProjection.cpp` and
   `fisheye_stitch_common.glsl`: `x = Xs/(Zs+xi)`, then distortion (radial
   k1–k4, tangential p1/p2, thin-prism s1–s4 in the OpenCV-omnidir form), then
@@ -802,67 +808,31 @@ trailing token `flag`. Each lens block ends in `w h lensType` (`10752 5376
   of the width across and −0.03 to −0.04 % down, both lenses' radius
   −0.06 to −0.08 %, pitch +0.3 to +0.4°; the offset on other frames of the
   clip drops from 0.16–0.18° (rotation only) to 0.04–0.10°. The app
-  measures it per clip from the video.
-- **The strings carry each lens's radial model in the other lens's
-  place** ✅ (2026-11-25/26): the focal length (fx, fy) and the radial
-  distortion (k1–k4). Every string (fields 5, 53, 54, 111) makes lens 0's
-  picture the larger: 0.57 % at the seam in field 111, the same in field 54
-  and in field 53's `radius` (which is field 111's image radius at 100.4°,
-  nothing new). Ground truth and Insta360's own stitches all make lens 1
-  the larger instead:
-  - The chart fit (bare `No_Lensprotector/…_008`) finds fx 3092.7 for lens 0
-    and 3105.8 for lens 1 (video px); the file has 3104.1 and 3092.3, the
-    same two values within 0.05 % in the other lens's place.
-  - Scored on that chart (reprojection rms, lens 0 / lens 1, board pose
-    free per lens): the file as read 0.48 / 0.76 px; fx fy exchanged 0.36 /
-    0.63; fx fy and k1–k4 exchanged 0.31 / 0.58; the chart fit 0.21 / 0.20.
-    In the joint fit of both lenses with the file's radial models held:
-    0.47 / 0.51 as read, 0.34 / 0.34 with fx exchanged, 0.29 / 0.31 with
-    fx and k. No other reading tried does better: p or s dropped, swapped
-    or sign-flipped, tokens 22–23 as extra thin-prism terms, the centres
-    mirrored or transposed, field 54's centres or angles (all 0.47-1.28 on
-    one lens or both).
-  - `stitch_bench` against Studio's All-off (`192900` 125-135 s / `_086`
-    0-10 s, the new stitcher's template: no flow, colour blend or
-    capture-time correction): seam-band geometry median 0.45 / 0.45° as
-    read, 0.15 / 0.15° with fx exchanged, **0.11 / 0.11°** with fx and k;
-    band p95 0.67 / 0.67 -> 0.20 / 0.19°; body median 0.22 / 0.20 -> 0.12 /
-    0.11°; band PSNR (gain-matched) 23.3 / 21.1 -> 29.4 / 26.8 dB; per-lens
-    radial error at 50-80° −0.25 / +0.21° -> +0.04 / −0.09° (`192900`).
-    The app's new stitcher with its seam flow and colour blend: band median
-    0.45 / 0.49 -> 0.16 / 0.18°, band PSNR 21.3 / 21.6 -> 22.7 / 22.6 dB.
-    Seam sharpness unchanged.
-  - Against Studio's `_086` frame 0 alone, per-lens image radius Studio /
-    ours +0.30 % / −0.38 % as read, −0.07 % / −0.03 % with fx fy
-    exchanged; against the camera's own thumbnail (record 2) +0.32 % /
-    −0.10 % and −0.03 % / +0.27 %. A second camera (`fliperama/…_042`,
-    whose strings make lens 1 the larger) moves towards its own thumbnail
-    the same way: −0.24 % / +0.37 % as read, −0.07 % / +0.17 % exchanged.
-    Method: dense optical flow from our render to the other stitch on far
-    content (above the horizon, 15° clear of the seam), a rotation and an
-    image-radius scale fitted per lens; checked by recovering an injected
-    3° lens-1 turn to 0.08° and a 0.5 % radius change to 0.01 %.
-  The seam offset the per-clip fit measures (lens to lens, at the seam)
-  hardly moves (six riding clips, −0.02 to +0.05° with fx alone): the two
-  lenses' errors pushed seam content the same way, towards lens 0, which
-  only a reference shows. The app exchanges them for the X5
-  (`orbiscore::InsvModel::radialModelsExchanged`), on its photos too,
-  although the camera's photo stitch reads them as written (§3.6); not the
-  A1, whose string matches Studio as it stands. A chart calibration saved before
-  the exchange still matches its camera's files.
-- **Insta360's stitches turn lens 1 against the file's calibration**,
-  as the per-clip seam fit does. In seam-correction terms (lens 1 yaw /
-  pitch): Studio's All-off of `_086` +0.41° / +0.37°, the camera's
-  thumbnail of the same clip +0.15° / +0.37°, of the bare `_008` +0.22° /
-  +0.49°; the seam fit on this camera's videos finds pitch +0.3 to +0.4°.
-  None of the strings' angles gives it (field 54's, or exchanging the
-  lenses' angles). On the second camera the thumbnail says yaw −0.59°,
-  pitch −1.29°: stitched with that, its seam offset falls from 0.48° to
-  0.28° (the seam fit: yaw −1.26°, pitch −0.48°, centre −0.32 %, 0.05°).
-  In a photo the thumbnail turns lens 1 about 1° the other way in pitch
-  (`IMG_…_012`: yaw +0.47°, pitch −0.58°), as the per-photo seam fit
-  does (pitch −0.5 to −1.2° on eight Demo photos, +0.3 to +0.6° on the
-  day's videos) with byte-identical strings.
+  measures it per clip from the video. (Measured on the strings as read
+  then, the blocks in order; with each block on its lens, above, the
+  centre the per-clip fit finds is −0.06 / +0.03 % on `_086` / `192900`,
+  was −0.19 / −0.11 %, and its pitch −0.23 / −0.12°, was +0.18 / +0.28°.)
+- **Read in order, the strings carry each lens's radial model in the
+  other lens's place** (2026-11-25/26): every string (fields 5, 53, 54,
+  111) makes lens 0's picture the larger, by 0.57 % at the seam, where a
+  chart, Insta360 Studio's All-off export and the camera's own stitch all
+  make lens 1 the larger by about as much; the chart's fitted focal
+  lengths (3092.7 lens 0, 3105.8 lens 1, video px) are the file's (3104.1,
+  3092.3) in the other lens's place, within 0.05 %. From then until
+  2026-12-14 the app exchanged fx, fy and k1–k4 between the lenses, which
+  brought Studio's All-off from 0.45 to 0.11° in the seam band. It was
+  the visible part of the blocks belonging to the other lenses (above):
+  read so, nothing is exchanged. A chart calibration saved against either
+  earlier reading still matches its camera's files, and is applied as it
+  was measured.
+- **Insta360's stitches turn lens 1 a little against the file's
+  calibration.** With each block on its lens, the camera's thumbnail
+  turns lens 1 by 0.20-0.29° on far content (`192900`, `_086`, the
+  second camera's `_042`); read in order the turn was 0.37-0.40° on this
+  camera and 1.41° on the second one, mostly the reading's, not the
+  camera's. In a photo
+  (§3.6) the thumbnail turns lens 1 by yaw +0.47°, pitch −0.58°
+  (`IMG_…_012`), as the photos' seam fit does.
 - The MEI calibration is the **bare-lens** model. With a lens guard or dive
   case fitted, scale its image radius by the accessory profile (§5.4).
 - Gyroflow's X5 path multiplies `cx` by 2 ("`cx_fix`", because of the

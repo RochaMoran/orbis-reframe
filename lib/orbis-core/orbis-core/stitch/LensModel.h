@@ -38,13 +38,14 @@ namespace orbiscore {
 //   [10] tz
 //   [11..14] k1 k2 k3 k4     radial distortion (r^2 .. r^8)
 //   [15]     (reserved)
-//   [16..17] p1 p2           tangential distortion
-//   [18..21] s1 s2 s3 s4     thin-prism distortion
-//   [22..23] (unread)
+//   [16..17] p2 p1           tangential distortion (p[1], p[0])
+//   [18..19] pr2 pr1         its growth with r^2 (pr[1], pr[0])
+//   [20..21] s1 s3           thin-prism distortion at r^2 (s[0], s[2])
+//   [22..23] s2 s4           and at r^4 (s[1], s[3])
 //
-// That is the X5's reading of idx 16-23. A model can read them another way
-// (orbiscore::InsvModel::distortionReading), which puts them into these
-// fields its own way and uses `pr` besides.
+// That is Gyroflow's reading of idx 16-23 (telemetry-parser's insta360_v6),
+// which the X5's and X4 Air's charts and seams bear out
+// (ParseExtendedCalibrationString).
 //   [24] w        combined frame width  the coords live in (X5: 10752)
 //   [25] h        combined frame height (X5: 5376)
 //   [26] type
@@ -58,12 +59,10 @@ struct LensCalibExt {
     double p[2] = {0, 0};       // tangential
     double s[4] = {0, 0, 0, 0}; // thin-prism
     // The tangential terms' growth with r^2: the lens's tangential terms
-    // are p[i] + pr[i] r^2 (LensProjection has the formula). 0 in the X5's
-    // reading. Not a chart fit's: it keeps the clip's.
+    // are p[i] + pr[i] r^2 (LensProjection has the formula). 0 where the
+    // calibration has no such terms (the 40-token string, other cameras).
+    // Not a chart fit's: it keeps the clip's.
     double pr[2] = {0, 0};
-    // idx 22-23 as the string has them, which the X5's reading has no
-    // term for; a model that reads them places them (InsvModels.h).
-    double unread[2] = {0, 0};
     double w = 0, h = 0; // combined-frame dims the cx/cy live in (VideoWindowOf)
     int type = 0;
     // Not in the string: the width of the sensor window fx/fy are given in
@@ -144,8 +143,10 @@ struct LensMask {
 };
 
 // Exchanges the two lenses' radial models: focal length (fx, fy) and
-// radial distortion (k1-k4). What a camera whose strings carry each lens's
-// in the other's place needs (orbiscore::InsvModel::radialModelsExchanged).
+// radial distortion (k1-k4). How the reader once corrected the X5's
+// strings, before it put their blocks on the lenses field 80 says
+// (PlaceInsvCalibrationBlocks): now only to recognise what was measured
+// against that reading (a saved chart calibration).
 inline void ExchangeRadialModels(LensCalibExt &a, LensCalibExt &b)
 {
     std::swap(a.fx, b.fx);

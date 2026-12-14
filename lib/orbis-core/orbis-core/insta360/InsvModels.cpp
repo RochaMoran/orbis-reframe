@@ -31,20 +31,17 @@ const LensProfile kX5LensProfiles[] = {
 };
 
 // The X5's photos' lens correction (Interval series; docs/formats/
-// insta360-x5.md §3.6): the same strings as its videos, but the camera's
-// own stitch of each photo (record 2) turns lens 1 its own way (yaw +0.43,
-// pitch -0.60 deg on 13 photos, ±0.03; on video +0.05 / +0.35), and
-// nothing in the trailer says so. The per-clip seam fit pooled over the
-// odd and over the even photos of the Demo series (75, Premium guard),
-// which agree within 0.01 deg and 0.006 %, the mean of the two: on each
-// half the other's fit brings the lenses from 0.53-0.55 to 0.05-0.06 deg
-// apart at the seam, where the camera's own turn leaves 0.33-0.35, and
-// the new stitcher's seam is the sharpest of those tried
-// (own_sharp_band_beside 0.654 against 0.607 uncorrected; 0.718 against
-// 0.707 with seam flow).
+// insta360-x5.md §3.6): the same strings as its videos, but a photo states
+// no track order (field 80), so its blocks are read in order, and the
+// camera's own stitch of each photo (record 2) turns lens 1 its own way
+// (yaw +0.43, pitch -0.60 deg on 13 photos). The per-clip seam fit pooled
+// over the odd and over the even photos of the Demo series (77, Premium
+// guard), which agree within 0.02 deg and 0.002 %, the mean of the two: on
+// each half the other's fit brings the lenses from 0.31-0.33 to 0.05-0.10
+// deg apart at the seam (0.08 on all; the strings as read before with the
+// correction fitted to them, 0.19).
 // One series from one camera.
-const SeamCorrection kX5PhotoLensCorrection = {
-    {-0.06, -0.75, 0.01}, {-0.00085, -0.000065}, 0.99925};
+const SeamCorrection kX5PhotoLensCorrection = {{0.51, -0.465, 0.01}, {0.00040, 0.00073}, 0.999185};
 
 // The guard setting (field 68) as the X5 writes it: 0 bare, 5 with either
 // of its guards (docs/formats/insta360-x5.md §5.4), so a guard but not
@@ -119,7 +116,6 @@ const InsvModel kModels[] = {
         .fileLimitSec = 1799.0,
         .photoGravityAxes = "-z,-x,y",
         .lensProfiles = kX5LensProfiles,
-        .radialModelsExchanged = true,
         .photoLensCorrection = &kX5PhotoLensCorrection,
     },
     // IMU axes: the X5's "z,-x,-y", confirmed 2026-11-11 on an 8K 30
@@ -129,7 +125,9 @@ const InsvModel kModels[] = {
     // File names and proxy layout: the X5's (one .insv + .lrv per take; no
     // X6 proxy checked yet). Timelapse orientation:
     // no X6 timelapse seen yet. Capture time: the X5's, unmeasured. Photos:
-    // none seen yet.
+    // none seen yet. Calibration: its blocks placed as its field 80 says and
+    // its 56-token string read as Gyroflow does, as on the X5 and X4 Air;
+    // not measured on an X6 clip.
     {
         .name = "Insta360 X6",
         .maker = "Insta360",
@@ -157,15 +155,12 @@ const InsvModel kModels[] = {
     // lens 0 on the proxy's right; playback from the proxy lines up in every
     // mode). Guards: its files carry the X5's profile table; whether the
     // camera's guards are named as the X5's isn't known, so they are looked
-    // up in that table as the X5's are. Calibration: the blocks reversed and
-    // the distortion terms read as Gyroflow does, which takes the lenses
-    // from ~1.4 deg apart at the seam to 0.07-0.15 deg in every mode, with
-    // nothing fitted; each alone does less (InsvModel::
-    // calibrationBlocksReversed). One camera, so whether every X4 Air writes
-    // its blocks so isn't known. Lens correction: none. Radial models as
-    // written: read this way, the camera's thumbnail no longer suggests
-    // the X5's exchange. Timelapses, photos, the file length: none seen
-    // yet.
+    // up in that table as the X5's are. Calibration: its blocks reversed,
+    // as its field 80 says (PlaceInsvCalibrationBlocks), with the distortion
+    // terms read as Gyroflow does, takes the lenses from ~1.4 deg apart at
+    // the seam to 0.07-0.15 deg in every mode, with nothing fitted; each
+    // alone does less. Lens correction: none. Timelapses, photos, the file
+    // length: none seen yet.
     {
         .name = "Insta360 X4 Air",
         .maker = "Insta360",
@@ -184,8 +179,6 @@ const InsvModel kModels[] = {
         .proxyLens0Left = false,
         .midExposure = true,
         .captureLagMs = -0.5,
-        .calibrationBlocksReversed = true,
-        .distortionReading = InsvDistortionReading::GrowingTangential,
     },
     // Measured on 23 clips from one camera, every 360 video mode (8K, 5.7K+,
     // 5.7K, 4K up to 100 fps), hand-held (docs/formats/insta360-x4.md). IMU
@@ -197,9 +190,9 @@ const InsvModel kModels[] = {
     // which differs by mode (5632 at 8K and 5.7K+, 5760 at 5.7K and 4K), so
     // no model value. Calibration: the 40-token string only, in an
     // 8000x6000 frame per lens the video is a centred square of
-    // (VideoWindowOf), its blocks reversed as the X4 Air's: the lenses
+    // (VideoWindowOf), its blocks reversed as its field 80 says: the lenses
     // 0.13-0.17 deg apart at the seam, 0.5-0.67 in order, and the camera's
-    // thumbnail agrees; radial models as written, exchanged no better.
+    // thumbnail agrees.
     // Guards: no profile table in the files, so the row's own, measured
     // (kX4LensProfiles), the X5's overshooting them; the guard setting set
     // by hand says which guard (kX4GuardSettings). File names and proxy:
@@ -227,7 +220,6 @@ const InsvModel kModels[] = {
         .midExposure = true,
         .captureLagMs = -0.5,
         .lensProfiles = kX4LensProfiles,
-        .calibrationBlocksReversed = true,
     },
     // A lens per file at 5.7K, proxy LRV_…_11_….insv, telemetry in ms, no
     // lens-guard profiles (docs/formats/insta360-one-x2.md §1, §6, §8). IMU
@@ -311,8 +303,9 @@ const InsvModel kModels[] = {
     // seam on average, against 0.42 with the file's calibration alone, and
     // the sharpest seam of the corrections tried. One unit measured, its
     // calibration the same in every clip (docs/formats/antigravity-a1.md).
-    // Calibration blocks in order, as its field 80 states, and the
-    // tangential pair as written (InsvModel::calibrationBlocksReversed).
+    // Calibration blocks in order, as its field 80 says
+    // (PlaceInsvCalibrationBlocks): reversed, the lenses are 0.66 deg apart
+    // at the seam against 0.42, worse on all 17 clips.
     {
         .name = "Antigravity A1",
         .maker = "Antigravity",
@@ -350,7 +343,7 @@ const InsvModel kModels[] = {
 // - Not known: the focal reference (FindInsvFocalReference takes it from
 //   the calibration), the timelapse and photo orientation axes (not
 //   stabilized, not levelled), the file length limit (no guess that a part
-//   is missing), any lens correction, the exchanged radial models.
+//   is missing), any lens correction.
 const InsvModel kOtherInsta360 = {
     .name = "general Insta360",
     .maker = "Insta360",
@@ -373,42 +366,6 @@ const InsvModel kOtherInsta360 = {
 } // namespace
 
 std::span<const InsvModel> InsvModels() { return kModels; }
-
-void ApplyInsvModelCalibration(const InsvModel &model, CameraCalibration &calib)
-{
-    if (calib.lensesExt.size() != 2)
-        return;
-    if (model.calibrationBlocksReversed) {
-        std::swap(calib.lensesExt[0], calib.lensesExt[1]);
-        for (int i = 0; i < 2; ++i) {
-            LensCalibExt &e = calib.lensesExt[i];
-            // cx is in the side-by-side frame: the block's lens's half.
-            e.cx += (i == 0 ? -0.5 : 0.5) * e.w;
-            e.yaw = -e.yaw;
-            e.pitch = -e.pitch;
-        }
-    }
-    if (model.distortionReading == InsvDistortionReading::GrowingTangential) {
-        for (LensCalibExt &e : calib.lensesExt) {
-            // idx 16-23 as the ThinPrism reading put them: p s s s s unread.
-            const double i16 = e.p[0], i17 = e.p[1], i18 = e.s[0], i19 = e.s[1], i20 = e.s[2],
-                         i21 = e.s[3], i22 = e.unread[0], i23 = e.unread[1];
-            // LensProjection's p1 is the pair's term on 2xy in x, p2 the one
-            // on r^2 + 2x^2: idx 17 and 16 here.
-            e.p[0] = i17;
-            e.p[1] = i16;
-            e.pr[0] = i19;
-            e.pr[1] = i18;
-            e.s[0] = i20;
-            e.s[1] = i22;
-            e.s[2] = i21;
-            e.s[3] = i23;
-            e.unread[0] = e.unread[1] = 0;
-        }
-    }
-    if (model.radialModelsExchanged)
-        ExchangeRadialModels(calib.lensesExt[0], calib.lensesExt[1]);
-}
 
 const char *InsvModel::captureMode(int lensWidth) const
 {

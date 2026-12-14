@@ -535,9 +535,8 @@ void readCalibration(ClipMetadata &out, const orbiscore::InsvMakerNotes &notes,
                             std::string(ref.from) == "model" ? "model's row"
                                                              : "calibration's frame",
                             focalRefW);
-        // The model's corrections are to its MEI strings.
-        if (mei)
-            orbiscore::ApplyInsvModelCalibration(model, calib);
+        // Each block on the lens the file says it describes.
+        orbiscore::PlaceInsvCalibrationBlocks(notes.multi_track_order, calib);
         out.calibrated = true;
         for (int i = 0; i < 2; ++i) {
             out.lenses[i].model =

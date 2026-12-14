@@ -45,8 +45,8 @@ each is in its document in [`formats/`](formats/README.md).
 - **Insta360 X4**: built, experimental, from a contributor's clips in
   every 360 mode (one camera): its row in the Insta360 reader's table (the
   X5's IMU axes and capture timing, measured on a clip turned about every
-  axis; the focal reference from field 27; the calibration blocks reversed
-  as the X4 Air's), and the stitch reading a calibration frame that isn't
+  axis; the focal reference from field 27; the calibration blocks reversed,
+  as its field 80 says), and the stitch reading a calibration frame that isn't
   square (the X4's 8000×6000 per lens) as the centred square the video
   shows, which leaves every other camera's output as it was; the seam
   0.13-0.20°; it plays from its `.lrv` proxy in every mode; its HDR video
@@ -64,8 +64,8 @@ each is in its document in [`formats/`](formats/README.md).
   Insta360 reader's table (the X5's IMU axes and capture timing, measured
   on clips turned about every axis; 6K lenses named as the X6's; the
   focal reference from field 27; none of the X5's own corrections; the
-  calibration read its own way: the lens blocks reversed, the 13-term
-  distortion as Gyroflow reads it, the seam 0.07-0.15°); the clips open,
+  lens blocks reversed as its field 80 says, the 13-term distortion as
+  Gyroflow reads it, the seam 0.07-0.15°); the clips open,
   stitch, play from the proxy, stabilize and export. Left: whether every
   X4 Air writes its calibration so (a clip from a second camera); a split
   recording's second part is refused; how a lens swap shows in the file
@@ -434,9 +434,10 @@ each is in its document in [`formats/`](formats/README.md).
     flow should join near things (gloves, handlebars) more fully, against
     the sharpness it costs; the CPU stitch fallback's flow, which matches the
     GPU's less well on near things; lens 1's small turn against the
-    file's lens data, which Insta360 Studio and the camera's own thumbnail
-    both apply on the X5 (the X5's two radial lens models are read
-    exchanged since they measured better against Studio); chart
+    file's lens data, which the camera's own thumbnail applies on the X5
+    (0.2-0.3° since the reader puts each calibration block on the lens
+    field 80 names and reads the 13 terms as Gyroflow does, which brought
+    the X5 to within 0.05° of Studio at the seam); chart
     calibration of the A1 and ONE X2; and references for the cameras other
     than the X5, perhaps the stitched thumbnail each file carries.
 - **Common camera model** -- built: the camera-specific code sits behind

@@ -238,6 +238,14 @@ int main(int argc, char **argv)
                                                 : "premium guard")
                   << ")\n";
     }
+    if (calib->multi_track_order != 0)
+        std::cout << "Track order: " << calib->multi_track_order << " "
+                  << (calib->multi_track_order == 1
+                          ? "TRACK0_STREAM10 (calibration blocks reversed)"
+                      : calib->multi_track_order == 2
+                          ? "TRACK0_STREAM00 (calibration blocks in order)"
+                          : "(not known)")
+                  << "\n";
     for (const auto &lp : calib->lens_profiles) {
         std::cout << "Lens profile: " << lp.name << " fov=" << lp.fov_deg << " poly=";
         for (double c : lp.poly)

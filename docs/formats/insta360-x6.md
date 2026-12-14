@@ -137,6 +137,16 @@ ourselves.
   `Calibration.cpp` hold. It is not in the short maker-notes tags, so
   `insv_trailer_dump`'s `Parameters:` line is empty; the string is on its
   `Extended:` line.
+- ❓ **Which lens each calibration block describes.** telemetry-parser
+  lists the X6 among the bodies that state it in field 80
+  (`pano_record_multi_track_order`), and the reader follows that field on
+  every body (`orbiscore::PlaceInsvCalibrationBlocks`): `TRACK0_STREAM10`
+  puts the blocks on each other's lens, as on the X5, X4 and X4 Air;
+  `TRACK0_STREAM00` leaves them in order, as on the A1 (X5 §5.3,
+  [`insta360-x4.md`](insta360-x4.md)). The 13 terms read as Gyroflow
+  reads them, as on the X5 and X4 Air. Which value the X6 writes, and
+  whether its seam bears the reading out, is open until a clip of our
+  own: `insv_trailer_dump` prints it as `Track order:`.
 - ✅ Field 27 `window_crop_info`: src 7744², **dst 7680²** (X5: 5376² ->
   5312², X5 §5.1). The dst width is the window fx / fy are given in, so the
   stitch reads it from the file (`InsvMakerNotes::crop_dst_w` ->
@@ -178,7 +188,7 @@ it stays experimental until all five hold.
 | Check | Where it stands |
 |---|---|
 | Run by the maintainer | **open**: no X6 file of our own yet; everything above comes from contributors' clips |
-| Stitch measured | **open**: the seam needs measuring on a clip of our own, and checking against the camera's thumbnail |
+| Stitch measured | **open**: the seam needs measuring on a clip of our own, and checking against the camera's thumbnail, the calibration read by field 80 and Gyroflow's 13-term reading (*Trailer*) |
 | Motion axes | ✅ `z,-x,-y`, confirmed on a contributor's clip turned about every axis (*Trailer*) |
 | Modes | **open**: 8K 50 in real time, and the HLG LUT's highlight roll-off on real Dolby Vision footage (*Colour*); the modes without a clip are in *Modes and sample clips* |
 | Lens guards | **open**: the Standard and Premium guards exist, and no clip with either has come in |

@@ -333,8 +333,8 @@ json lensJson(const Lens &l, bool calibrated)
                             {"cx", c.cx},           {"cy", c.cy},       {"yaw", c.yaw},
                             {"pitch", c.pitch},     {"roll", c.roll},   {"t", {c.tx, c.ty, c.tz}},
                             {"k", c.k},             {"p", c.p},         {"s", c.s},
-                            {"pr", c.pr},           {"unread", c.unread},
-                            {"frame", {c.w, c.h}},  {"type", c.type},   {"focal_ref_w", c.focalRefW}};
+                            {"pr", c.pr},           {"frame", {c.w, c.h}},
+                            {"type", c.type},       {"focal_ref_w", c.focalRefW}};
         // clang-format on
         if (l.k5 != 0.0)
             j["calibration"]["k5"] = l.k5;

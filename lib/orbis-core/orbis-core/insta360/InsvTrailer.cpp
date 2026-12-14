@@ -742,6 +742,8 @@ std::optional<InsvMakerNotes> ReadInsvMakerNotes(const std::string &file_path)
                             result.lens_guard_setting = static_cast<int64_t>(v);
                         if (f == 104 && wt == 0)
                             result.guard_detected = static_cast<int64_t>(v);
+                        if (f == 80 && wt == 0)
+                            result.multi_track_order = static_cast<int64_t>(v);
                         if (f == 26 && wt == 2)
                             WalkProtobuf(b, [&](uint32_t g, int gwt, uint64_t gv,
                                                 const std::vector<uint8_t> &gb) {

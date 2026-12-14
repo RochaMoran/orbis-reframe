@@ -45,6 +45,13 @@ struct InsvMakerNotes {
     // writes it only when it detects the guard itself
     // (InsvModel::guardDetections). -1 when absent.
     int64_t guard_detected = -1;
+    // Field 80 (`pano_record_multi_track_order`): which lens each video
+    // track holds against the calibration string's blocks, by
+    // telemetry-parser's names 1 `TRACK0_STREAM10` (the blocks the other way
+    // round from the tracks: the X5, X4, X4 Air) and 2 `TRACK0_STREAM00` (in
+    // order: the A1); PlaceInsvCalibrationBlocks reads it. 0 when absent
+    // (photos, the ONE X2, the ONE R).
+    int64_t multi_track_order = 0;
     // Field 7 `creation_time`: when recording started, by the camera's clock
     // (local time, no zone), as the decimal number YYYYMMDDhhmmss
     // (20250904193105; docs/formats/insta360-x5.md §5.1). 0 when absent (the

@@ -191,7 +191,8 @@ Markers as in [`README.md`](README.md).
   a turn and a larger centre shift, so it explains none of the
   correction below; telemetry-parser reads the pair as written too
   (`p1 p2`, OpenCV's order). Studio's stitch agrees: it puts lens 0 where
-  block 0 does (above).
+  block 0 does (above). The reader takes the order from field 80
+  (`orbiscore::PlaceInsvCalibrationBlocks`), as on every Insta360 body.
 - ✅ **The app's new stitcher corrects the file's calibration by a fixed
   amount for the model** (`orbiscore::InsvModel::lensCorrection`, as offsets
   from the file's values in the per-clip seam fit's terms, measured
@@ -219,7 +220,7 @@ Markers as in [`README.md`](README.md).
   are this drone's own calibration error rather than the model's, another
   A1 needs other values; a clip from a second A1 would tell.
 - ✅ **The focal lengths stand as written** (2026-11-25), unlike the
-  X5's, whose strings carry each lens's in the other's place (X5 §5.3).
+  X5's read in order, whose blocks belong to the other lenses (X5 §5.3).
   `_021` at 0 s against Studio's export, per-lens image radius Studio /
   ours away from the seam (flow on far content, a rotation and a radius
   scale fitted per lens): −0.03 % / +0.04 % as the app reads it, +0.31 % /

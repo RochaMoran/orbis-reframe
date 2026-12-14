@@ -902,11 +902,11 @@ void testIntervalPhotos(const std::filesystem::path &dir)
     }
     CHECK(clip->fps == 30.0 && clip->durationMs == 200 && clip->lensWidth == 128 &&
           clip->lensHeight == 128 && !clip->untestedModel);
-    // The extended string's, with the X5's radial models exchanged
-    // (InsvModel::radialModelsExchanged): lens 0 gets lens 1's focal length.
+    // The extended string's blocks in order: a photo states no track order
+    // (field 80).
     CHECK(clip->calibrated && clip->lenses[0].calibration.focalRefW == 5376 &&
-          std::abs(clip->lenses[0].calibration.fx - 4277.66) < 1e-6 &&
-          std::abs(clip->lenses[1].calibration.fx - 4294.03) < 1e-6);
+          std::abs(clip->lenses[0].calibration.fx - 4294.03) < 1e-6 &&
+          std::abs(clip->lenses[1].calibration.fx - 4277.66) < 1e-6);
     // The model's lens correction for photos (InsvModel::photoLensCorrection),
     // where its videos have none.
     CHECK(clip->lensCorrection == *orbiscore::FindInsvModel("Insta360 X5").photoLensCorrection &&

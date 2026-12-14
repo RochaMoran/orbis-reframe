@@ -89,11 +89,13 @@ void testModels()
         CHECK(m.lensCorrectionFor(false) == m.lensCorrection);
     }
     // The X5's photos need one of their own (InsvModel::photoLensCorrection):
-    // lens 1 turned about 0.75 deg in pitch, where its videos need none.
+    // lens 1 turned about half a degree in yaw and pitch, where its videos
+    // need none.
     const orbiscore::InsvModel &x5 = orbiscore::FindInsvModel("Insta360 X5");
     CHECK(x5.photoLensCorrection && x5.lensCorrection == orbiscore::SeamCorrection{});
-    CHECK(x5.lensCorrectionFor(true).lens1RotDeg[1] < -0.5 &&
-          x5.lensCorrectionFor(true).lens1RotDeg[1] > -1.0);
+    const orbiscore::SeamCorrection &photo = x5.lensCorrectionFor(true);
+    CHECK(photo.lens1RotDeg[0] > 0.3 && photo.lens1RotDeg[0] < 0.7 && photo.lens1RotDeg[1] < -0.3 &&
+          photo.lens1RotDeg[1] > -0.7);
 }
 
 void testSetup()

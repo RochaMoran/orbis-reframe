@@ -64,15 +64,16 @@ cameras are in this document; where they differ, it says which.
   field 27's 7424 as the focal reference, the guards looked up in the
   file's table, and none of the X5's own corrections: its strings' radial
   models stand as written, no lens correction, and timelapses and photos
-  aren't levelled. Since 2026-11-29 it reads its calibration its own way:
-  the blocks reversed and the 13 terms as Gyroflow reads them (the seam,
-  below). It opens as experimental, not
+  aren't levelled. Since 2026-11-29 it reads its calibration
+  blocks reversed and the 13 terms as Gyroflow reads them (the seam,
+  below); since 2026-12-14 that is what its field 80 says and how every
+  56-token string reads (X5 §5.3). It opens as experimental, not
   untested.
 - ✅ The X4 has its own row (2026-12-08), from a contributor's 23 clips:
   the X5's IMU axes, capture timing, file names and mode names (8K, 5.7K
   for 5.7K and 5.7K+ alike, 4K), the focal reference from each file's
   field 27 (it differs by mode, so the row has none), the calibration
-  blocks reversed as the X4 Air's, its 40-token string read as written,
+  blocks reversed as its field 80 says, its 40-token string read as written,
   none of the X5's own corrections. It opens as experimental. Since
   2026-12-09 the row has its own guard profiles and reads the guard
   setting the X4's way (*Trailer*, the guards). Before it, on the general row,
@@ -164,9 +165,9 @@ same chip powers the X4; the X5 adds two imaging chips).
   against lens 0 by 0.91-0.94° with the blocks in order and 0.11-0.18°
   reversed (8K, 5.7K, 4K 30). The radial scales it suggests
   (camera / ours) with the radial models as written: lens 0 +0.52 / −0.01
-  / −0.01 %, lens 1 −0.17 / +0.21 / +0.16 %; exchanged as on the X5:
-  +0.72 / +0.23 / +0.22 % and −0.42 / +0.01 / −0.07 %, no better, so the
-  X4 keeps its radial models as written. The readout time (field 25)
+  / −0.01 %, lens 1 −0.17 / +0.21 / +0.16 %; exchanged as the X5 then
+  read its strings: +0.72 / +0.23 / +0.22 % and −0.42 / +0.01 / −0.07 %,
+  no better, so the X4 keeps its radial models as written. The readout time (field 25)
   tells the two windows apart: 30.76 ms at 8K and 5.7K+, 8.96 ms at 5.7K
   and 4K (presumably the whole sensor read, against a binned read).
 - ✅ **X4: the video window cuts the circle** (measured 2026-12-10, the
@@ -281,21 +282,20 @@ same chip powers the X4; the X5 adds two imaging chips).
   bodies whose lens-to-track order is stated by
   `pano_record_multi_track_order` (field 80: `TRACK0_STREAM10` reversed,
   `TRACK0_STREAM00` in order), and notes that an X4 writes no `stream_type`
-  at all. Our reader takes track 0 as lens 0 on every Insta360 body and
-  reads neither field; the X5 and X6 stitch correctly that way. ✅ The
-  X4 Air states the X5's layout in all three of our clips: field 79
-  (`pano_record_type`) 2, field 80 1 (`TRACK0_STREAM10`), field 131
-  (`stream_type`) 4, as the 16 X5 clips we checked write them. So the
-  order that holds on the X5 is the one stated here: the video tracks are
-  in the same order. ⚠️ Its *calibration* blocks aren't: on the X4 Air
-  block 0 belongs to track 1 (*The X4 Air files we have*), on the X5
-  block 0 to track 0, under the same field 80. Field 80 doesn't say which;
-  it is a fact of the model (`InsvModel::calibrationBlocksReversed`). ✅
-  The X4 writes field 79 2 and field 80 1 and, as telemetry-parser says,
-  no field 131, on all 23 clips; its calibration blocks are reversed as
-  the X4 Air's are (the seam and the thumbnail, above). ✅ The Antigravity
-  A1 writes field 80 2 (`TRACK0_STREAM00`), and its blocks are in order
-  ([`antigravity-a1.md`](antigravity-a1.md)), as field 80 says.
+  at all. ✅ The X4 Air states the X5's layout in all three of our clips:
+  field 79 (`pano_record_type`) 2, field 80 1 (`TRACK0_STREAM10`), field
+  131 (`stream_type`) 4, as the 16 X5 clips we checked write them; the X4
+  writes field 79 2 and field 80 1 and, as telemetry-parser says, no field
+  131, on all 23 clips; the Antigravity A1 writes field 80 2
+  (`TRACK0_STREAM00`). Field 80 says which lens each *calibration block*
+  describes, and the reader follows it
+  (`orbiscore::PlaceInsvCalibrationBlocks`, 2026-12-14): reversed on the
+  X4 Air, the X4 and the X5, in order on the A1 -- the order each
+  measures best in (the seam and the thumbnail, above; X5 §5.3,
+  [`antigravity-a1.md`](antigravity-a1.md)). The video tracks themselves
+  are in the same order on all of them: track 0 is lens 0. Until then the
+  order was a fact of each model's row, since the X5 seemed to read in
+  order (below).
 
 ## IMU axes
 
@@ -376,9 +376,9 @@ needed.
   (`stitch_source_smoke --proxy`: PSNR highest unshifted); at 50 fps each
   frame shows the proxy's frame at or before its time.
 - ✅ **The calibration string's blocks are the lenses the other way
-  round, and its 13-term block reads as Gyroflow reads it** (2026-11-29,
-  `InsvModel::calibrationBlocksReversed`, `InsvDistortionReading::
-  GrowingTangential`). Block 0 is track 1's lens and block 1 track 0's;
+  round, and its 13-term block reads as Gyroflow reads it** (2026-11-29;
+  since 2026-12-14 from field 80, `orbiscore::PlaceInsvCalibrationBlocks`,
+  and for every 56-token string). Block 0 is track 1's lens and block 1 track 0's;
   each block's yaw and pitch are then given in its lens's frame turned a
   half turn about the optical axis, so they change sign, and roll doesn't
   (telemetry-parser's per-block lens convention, which this reproduces
@@ -414,9 +414,10 @@ needed.
   without turning the angles (a 1.4° tilt left). Lens 0's centre moved by
   about (−13, +83) calibration-frame pixels fitted the seam (0.10-0.13°)
   but not the thumbnail.
-- ✅ Not the X5's: on an X5 (chart clip `_008`, the same 79 / 80 / 131)
-  reversed blocks take the seam from 0.214° to 0.44-0.51°, and Gyroflow's
-  reading without them to 0.71°; the X5 keeps its reading (X5 §5.3).
+- The X5 reads the same way after all (X5 §5.3, 2026-12-14). A first
+  check (chart clip `_008`'s first 20 s, where little lines up across the
+  seam) had reversed blocks at 0.44-0.51° against 0.214° in order, and
+  the X5 kept its own reading until a fuller measurement.
 - ❓ Whether every X4 Air writes its blocks so: one camera measured. The
   lenses are replaceable, so a clip from a second X4 Air, or one after a
   lens swap, would tell.

@@ -17,18 +17,6 @@
 
 namespace orbiscore {
 
-// How a model's 56-token calibration string (docs/formats/insta360-x5.md
-// §5.3) lays out its distortion terms, idx 16-23.
-enum class InsvDistortionReading {
-    // The X5's: p1 p2, then thin prism s1..s4 at r^2 / r^4 / r^2 / r^4;
-    // idx 22-23 unread. Its chart fits best this way.
-    ThinPrism,
-    // Gyroflow's (telemetry-parser's `insta360_v6`): the tangential pair
-    // in the other order and growing with r^2 (idx 18-19), then thin prism
-    // at r^2 (idx 20-21) and at r^4 (idx 22-23).
-    GrowingTangential,
-};
-
 // Each field's default is its "not known" value (null, 0, false, empty), so
 // a row names only what is known of its model. The IMU axes, the mount, the
 // telemetry tick, the capture time and the file names are stated in every
@@ -196,40 +184,6 @@ struct InsvModel {
     // bare lens.
     std::span<const LensProfile> lensProfiles = {};
 
-    // The calibration strings carry each lens's radial model -- focal
-    // length (fx, fy) and radial distortion (k1-k4) -- in the other lens's
-    // place: true on the X5. Every string makes lens 0's picture 0.57 % the
-    // larger, while a chart, Insta360 Studio's All-off export and the
-    // camera's own stitched preview all make lens 1 the larger by about as
-    // much; the chart's fitted focal lengths are the file's, exchanged,
-    // within 0.05 %. Exchanged, the template stitch is 0.11 deg from
-    // Studio's All-off in the seam band (median, two clips) against 0.45,
-    // and the chart's reprojection falls on both lenses; fx alone does less
-    // (docs/formats/insta360-x5.md §5.3). False on the A1, whose string
-    // matches Studio as it stands (an exchange puts it 0.3 % off), and where
-    // unmeasured. The same on photos: the lenses are the same, and the X5's
-    // photos' seam is the sharper exchanged too, though the camera's own
-    // stitch of a photo uses the strings as written (§3.6).
-    bool radialModelsExchanged = false;
-
-    // The calibration string's two blocks are the lenses the other way
-    // round: block 0 is track 1's lens, block 1 track 0's. Each block's yaw
-    // and pitch are then given in its lens's frame turned a half turn about
-    // the optical axis, and change sign; its roll doesn't. True on the X4
-    // Air: its lenses meet ~1.4 deg apart at the seam in every mode with the
-    // blocks in order, 0.07-0.15 deg (with GrowingTangential) reversed,
-    // nothing fitted, and the camera's own stitched thumbnail agrees
-    // (docs/formats/insta360-x4.md). True on the X4 too: 0.13-0.17 deg
-    // reversed, 0.5-0.67 in order. Their trailers say nothing the X5's
-    // doesn't (field 80, `TRACK0_STREAM10`, on all three), and on the X5
-    // reversed blocks double the seam error: a model's fact, not the file's.
-    // False on the A1, which writes `TRACK0_STREAM00`: 0.42 deg in order
-    // against 0.66 reversed, worse on all 17 clips.
-    bool calibrationBlocksReversed = false;
-
-    // How the model's calibration string lays out its distortion terms.
-    InsvDistortionReading distortionReading = InsvDistortionReading::ThinPrism;
-
     // The angle across the image circle of the "Parameters" string
     // (metadata field 5, ParseParametersString), in degrees, for a model
     // whose files carry no MEI string: the lenses are then calibrated from
@@ -253,21 +207,14 @@ struct InsvModel {
     }
 };
 
-// The model's corrections to its files' lens calibration, in place: its
-// blocks put on their lenses (InsvModel::calibrationBlocksReversed), its
-// distortion terms read its way (InsvModel::distortionReading), the radial
-// models exchanged (InsvModel::radialModelsExchanged). A no-op for a model
-// that needs none, or a calibration without two lenses.
-void ApplyInsvModelCalibration(const InsvModel &model, CameraCalibration &calib);
-
 // Every row measured on a model of its own.
 std::span<const InsvModel> InsvModels();
 
 // The row for `model` (the trailer's model field). A model without its own
 // row gets a general one, not another model's: only what the measured rows
 // agree on, and "not known" (null, empty, 0, false) for everything one
-// model alone measured, such as the X5's exchanged radial models or its
-// photos' gravity axes. `*known` (if given) is set false then, so the
+// model alone measured, such as the X5's photos' lens correction or
+// gravity axes. `*known` (if given) is set false then, so the
 // caller can say the camera is untested.
 const InsvModel &FindInsvModel(std::string_view model, bool *known = nullptr);
 

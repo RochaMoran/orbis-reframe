@@ -6,6 +6,7 @@
 #include <cmath>
 #include <numbers>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace orbiscore {
@@ -64,6 +65,38 @@ bool sane(const LensCalibExt (&lens)[2])
 
 } // namespace
 
+void ReverseInsvCalibrationBlocks(LensCalibExt &a, LensCalibExt &b)
+{
+    std::swap(a, b);
+    // cx is in the side-by-side frame: each block's lens's half.
+    a.cx -= 0.5 * a.w;
+    b.cx += 0.5 * b.w;
+    for (LensCalibExt *e : {&a, &b}) {
+        e->yaw = -e->yaw;
+        e->pitch = -e->pitch;
+    }
+}
+
+void PlaceInsvCalibrationBlocks(int64_t multiTrackOrder, CameraCalibration &calib)
+{
+    if (multiTrackOrder == kInsvTrack0Stream10 && calib.lensesExt.size() == 2)
+        ReverseInsvCalibrationBlocks(calib.lensesExt[0], calib.lensesExt[1]);
+}
+
+void ThinPrismReading(LensCalibExt &e)
+{
+    // Back to idx 16-23 as ParseExtendedCalibrationString places them.
+    const double i16 = e.p[1], i17 = e.p[0], i18 = e.pr[1], i19 = e.pr[0], i20 = e.s[0],
+                 i21 = e.s[2];
+    e.p[0] = i16;
+    e.p[1] = i17;
+    e.s[0] = i18;
+    e.s[1] = i19;
+    e.s[2] = i20;
+    e.s[3] = i21;
+    e.pr[0] = e.pr[1] = 0;
+}
+
 LensPose Insta360LensPose(int lens)
 {
     // Ry(0) / Ry(180 deg) as the stitch's rotY makes them, so the stitch is
@@ -112,15 +145,18 @@ bool ParseExtendedCalibrationString(const std::string &s, CameraCalibration &out
         L.k[2] = b[13];
         L.k[3] = b[14];
         // b[15] reserved
-        L.p[0] = b[16];
-        L.p[1] = b[17];
-        L.s[0] = b[18];
-        L.s[1] = b[19];
-        L.s[2] = b[20];
-        L.s[3] = b[21];
-        // b[22], b[23]: no term in this reading (InsvModel::distortionReading)
-        L.unread[0] = b[22];
-        L.unread[1] = b[23];
+        // Idx 16-23 as Gyroflow reads them (telemetry-parser's insta360_v6):
+        // the tangential pair in the other order from OpenCV's (LensProjection's
+        // p1 is the term on 2xy in x: idx 17), its growth with r^2 (idx 19,
+        // 18), then thin prism at r^2 (idx 20, 21) and at r^4 (idx 22, 23).
+        L.p[0] = b[17];
+        L.p[1] = b[16];
+        L.pr[0] = b[19];
+        L.pr[1] = b[18];
+        L.s[0] = b[20];
+        L.s[1] = b[22];
+        L.s[2] = b[21];
+        L.s[3] = b[23];
         L.w = b[24];
         L.h = b[25];
         L.type = static_cast<int>(b[26]);

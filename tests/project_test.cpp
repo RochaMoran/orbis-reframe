@@ -1999,16 +1999,71 @@ void testLensCalibrationStore()
     orbiscore::LensCalibExt other = cal.fileLenses[1];
     other.fx += 1; // a file with another calibration: not for it
     CHECK(!lenscal::ForClip("IAHEA25088AYDQ", 0, cal.fileLenses[0], other));
-    // Measured before the reader exchanged the X5's radial models: the file
-    // as read now has them the other way round, and it still matches.
-    cal.fileLenses[0].k[0] = 0.23; // each lens's own, as read then
-    cal.fileLenses[1].k[0] = 0.25;
+    // Measured against the X5's strings as the reader read them before --
+    // the blocks in order, idx 16-21 as p1 p2 s1..s4, the radial models
+    // exchanged or not -- it still matches the file as read now: the
+    // blocks reversed (field 80) and the terms read as Gyroflow does.
+    for (int i = 0; i < 2; ++i) {
+        orbiscore::LensCalibExt &e = cal.fileLenses[i];
+        e.k[0] = 0.23 + 0.02 * i, e.yaw = 0.241 - 0.33 * i, e.pitch = 0.068 - 0.2 * i;
+        e.roll = 89.993 - 1.4 * i, e.tz = -0.0318 * i;
+        e.p[0] = -0.0014 - i * 0.001, e.p[1] = 0.0004, e.s[0] = -0.004 + i * 0.001;
+        e.s[1] = -0.0033, e.s[2] = 0.002, e.s[3] = 0.0004 + i * 0.002;
+    }
+    const auto readNow = [](orbiscore::LensCalibExt raw0, orbiscore::LensCalibExt raw1) {
+        for (orbiscore::LensCalibExt *e : {&raw0, &raw1}) {
+            // Idx 16-21 as the old reading had them, Gyroflow's way.
+            const orbiscore::LensCalibExt t = *e;
+            e->p[0] = t.p[1], e->p[1] = t.p[0], e->pr[0] = t.s[1], e->pr[1] = t.s[0];
+            e->s[0] = t.s[2], e->s[2] = t.s[3], e->s[1] = e->s[3] = 0;
+        }
+        orbiscore::ReverseInsvCalibrationBlocks(raw0, raw1);
+        return std::array<orbiscore::LensCalibExt, 2>{raw0, raw1};
+    };
+    using Match = stitch::LensCalibration::FileMatch;
+    // As read before the exchange.
     CHECK(lenscal::Save(cal, &err));
-    orbiscore::LensCalibExt now0 = cal.fileLenses[0], now1 = cal.fileLenses[1];
-    orbiscore::ExchangeRadialModels(now0, now1); // the file as read now
-    CHECK(lenscal::ForClip("IAHEA25088AYDQ", 0, now0, now1) == cal);
-    now1.fx += 1;
-    CHECK(!lenscal::ForClip("IAHEA25088AYDQ", 0, now0, now1));
+    auto now = readNow(cal.fileLenses[0], cal.fileLenses[1]);
+    CHECK(lenscal::ForClip("IAHEA25088AYDQ", 0, now[0], now[1]) == cal);
+    CHECK(cal.matchFile(now[0], now[1]) == Match::Earlier);
+    // As read with the radial models exchanged.
+    {
+        orbiscore::LensCalibExt raw0 = cal.fileLenses[0], raw1 = cal.fileLenses[1];
+        orbiscore::ExchangeRadialModels(cal.fileLenses[0], cal.fileLenses[1]);
+        CHECK(lenscal::Save(cal, &err));
+        now = readNow(raw0, raw1);
+        CHECK(lenscal::ForClip("IAHEA25088AYDQ", 0, now[0], now[1]) == cal);
+        CHECK(cal.matchFile(now[0], now[1]) == Match::Earlier);
+        now[1].fx += 1;
+        CHECK(!lenscal::ForClip("IAHEA25088AYDQ", 0, now[0], now[1]));
+        now[1].fx -= 1;
+        // Applied lens for lens, without the growing tangential terms it
+        // was fitted without.
+        orbiscore::LensCalibExt a = now[0], b = now[1];
+        CHECK(a.pr[0] != 0 && b.pr[1] != 0);
+        stitch::ApplyLensCalibration(cal, a, b);
+        CHECK(a.fx == cal.lenses[0].fx && b.fx == cal.lenses[1].fx && a.pr[0] == 0 && b.pr[1] == 0);
+        now = readNow(raw0, raw1);
+    }
+    // Measured as read now: lens for lens, the file's growing terms kept;
+    // on the same camera's photo (blocks in order, no field 80) each lens
+    // is the other one.
+    cal.fileLenses = now;
+    CHECK(lenscal::Save(cal, &err));
+    CHECK(cal.matchFile(now[0], now[1]) == Match::Current);
+    {
+        orbiscore::LensCalibExt a = now[0], b = now[1];
+        stitch::ApplyLensCalibration(cal, a, b);
+        CHECK(a.fx == cal.lenses[0].fx && a.pr[0] == now[0].pr[0] && b.pr[1] == now[1].pr[1]);
+        orbiscore::LensCalibExt p0 = now[0], p1 = now[1];
+        orbiscore::ReverseInsvCalibrationBlocks(p0, p1); // the photo's reading
+        CHECK(cal.matchFile(p0, p1) == Match::Reversed);
+        CHECK(lenscal::ForClip("IAHEA25088AYDQ", 0, p0, p1) == cal);
+        stitch::ApplyLensCalibration(cal, p0, p1);
+        CHECK(p0.fx == cal.lenses[1].fx && p1.fx == cal.lenses[0].fx &&
+              p0.yaw == -cal.lenses[1].yaw && p0.roll == cal.lenses[1].roll &&
+              std::abs(p0.cx - (cal.lenses[1].cx - 0.5 * cal.lenses[1].w)) < 1e-9);
+    }
     QDir(lenscal::StoreDir()).removeRecursively();
     QStandardPaths::setTestModeEnabled(false);
 }

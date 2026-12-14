@@ -10,6 +10,8 @@
 #include "PlaybackController.h"
 
 #include "PrivacyBlur.h"
+#include "ReframeExportController.h"
+#include "StabilizerCache.h"
 #include "TitleRender.h"
 #include "GaugeRender.h"
 #include "GaugeSource.h"
@@ -1198,6 +1200,99 @@ void testTelemetryCacheTracks()
 // exactly as one built from that. A wait asked to stop ends within its 50 ms
 // poll while the file is still being read, and the cache going stops the
 // reader itself.
+// The stabilizers are built off the GUI thread and handed over by built();
+// until then a clip has none -- playback and the paused frame keep the
+// matrix they have -- and what's built is the export's stabilizer.
+void testStabilizerCache()
+{
+    // A camera swaying for 20 s, 1 kHz.
+    auto sway = std::make_shared<orbiscore::ImuTrack>();
+    for (int i = 0; i < 20000; ++i) {
+        orbiscore::ImuSample s;
+        s.timestamp = static_cast<uint64_t>(i) * 1000;
+        s.accel[1] = 1.0;
+        s.gyro[0] = 0.3 * std::sin(i * 0.004);
+        s.gyro[2] = 0.2 * std::cos(i * 0.007);
+        sway->samples.push_back(s);
+    }
+    bool reading = true;
+    int asked = 0;
+    StabilizerCache cache;
+    cache.setTracks([&](const QString &path, bool &pending) {
+        ++asked;
+        pending = reading;
+        return reading || path != "/c/a.insv" ? nullptr
+                                              : std::shared_ptr<const orbiscore::ImuTrack>(sway);
+    });
+    Timeline tl;
+    const int a = tl.appendClip("/c/a.insv", 20000, 30.0);
+    const int b = tl.appendClip("/c/plain.insv", 20000, 30.0);
+    const orbiscore::StabConfig lean =
+        orbiscore::StabConfig::preset(orbiscore::StabMode::LeanFollow);
+    tl.setClipStabilization(a, lean);
+    tl.setClipStabilization(b, lean);
+    const ClipItem &ca = *tl.clipById(a);
+    const ClipItem &cb = *tl.clipById(b);
+    int built = 0;
+    bool announcedA = false;
+    QObject::connect(&cache, &StabilizerCache::built, [&] {
+        ++built;
+        announcedA = announcedA || cache.announces(ca, std::nan(""));
+    });
+    const auto landings = [&](int n) {
+        for (int i = 0; i < 400 && built < n; ++i) {
+            QCoreApplication::processEvents();
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        QCoreApplication::processEvents();
+        return built;
+    };
+    const PlaybackController::StabProvider provider = cache.provider();
+    float m[9] = {7, 7, 7, 7, 7, 7, 7, 7, 7};
+    float r[3][3] = {{7, 7, 7}, {7, 7, 7}, {7, 7, 7}};
+
+    // Its track still read: still to come, nothing built.
+    CHECK(cache.ensure(ca, std::nan("")) && asked == 1);
+    cache.publish(tl);
+    CHECK(!provider(a, 1000000, m) && m[0] == 7.0f);
+    CHECK(!cache.correctionFor(ca, std::nan(""), 1000000, r) && r[0][0] == 7.0f);
+
+    // The track in: built on the pool, nothing until built() on this thread.
+    reading = false;
+    CHECK(cache.ensure(ca, std::nan("")) && cache.ensure(cb, std::nan("")));
+    CHECK(cache.ensure(ca, std::nan("")) && asked == 3); // under way: not started again
+    cache.publish(tl);
+    CHECK(!provider(a, 1000000, m) && !cache.correctionFor(ca, std::nan(""), 1000000, r));
+    CHECK(landings(2) == 2 && announcedA);
+    CHECK(!cache.ensure(ca, std::nan("")) && !cache.ensure(cb, std::nan("")) && asked == 3);
+    const std::map<int, stitch::CaptureTiming> timings = cache.publish(tl);
+    CHECK(timings.count(a) == 1 && timings.count(b) == 0); // b's file has no track
+
+    // The export's stabilizer, matrix for matrix.
+    const auto direct = ReframeExportController::buildStabilizer(*sway, lean, 0.0);
+    CHECK(direct);
+    int same = 0, looked = 0;
+    for (qint64 us = 0; direct && us < 20000000; us += 100000, ++looked) {
+        float d[3][3], c[3][3];
+        direct->correctionMatrix(us * 1e-6, d);
+        const bool got = provider(a, us, m) && cache.correctionFor(ca, std::nan(""), us, c);
+        same += got && std::memcmp(d, m, sizeof d) == 0 && std::memcmp(d, c, sizeof d) == 0;
+    }
+    CHECK(looked == 200 && same == looked);
+    // No track: identity.
+    CHECK(provider(b, 1000000, m) && m[0] == 1.0f && m[1] == 0.0f && m[4] == 1.0f);
+
+    // Forgotten while it's built: what comes back of the old file isn't kept.
+    tl.setClipStabilization(a, orbiscore::StabConfig::preset(orbiscore::StabMode::HorizonLock));
+    CHECK(cache.ensure(*tl.clipById(a), std::nan("")));
+    cache.forget({"/c/a.insv"});
+    CHECK(cache.ensure(*tl.clipById(a), std::nan(""))); // started afresh
+    CHECK(landings(3) == 3);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100)); // the forgotten one, if late
+    QCoreApplication::processEvents();
+    CHECK(built == 3 && !cache.ensure(*tl.clipById(a), std::nan("")));
+}
+
 void testTracksOnRealClips(const std::filesystem::path &root)
 {
     const std::filesystem::path dir = root / "gopro-max";
@@ -2605,6 +2700,7 @@ int main(int argc, char **argv)
     testMotionClock();
     testTelemetryCache();
     testTelemetryCacheTracks();
+    testStabilizerCache();
     if (argc > 1)
         testTracksOnRealClips(argv[1]);
     testGaugeReadings();

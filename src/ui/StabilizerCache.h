@@ -1,7 +1,9 @@
 #pragma once
 
+#include <QObject>
 #include <QString>
 #include <QStringList>
+#include <QThreadPool>
 
 #include <functional>
 
@@ -25,6 +27,10 @@ class Timeline;
 // preview. Built stabilizers are kept per source file + setting + sync
 // fine-tune, so clips cut from one file with the same setting share one;
 // MainWindow builds the clip under the playhead and the next one ahead.
+// A build runs on a thread of the cache's own -- a long take's track is
+// hundreds of thousands of samples, a few hundred ms to smooth, which would
+// stop the window -- and is handed over on the GUI thread (built()); until
+// then the clip has none, and playback keeps the current matrix.
 // Presented frames get their matrix through provider() (per frame, by the
 // frame's clip, at its own source time, on the playback thread), the stitch
 // its capture-time correction from publish()'s timings; the cache itself
@@ -35,15 +41,18 @@ class Timeline;
 // seconds to read. Until a clip's track is in, the clip isn't built
 // (playback keeps the current matrix) and the caller ensures again when it
 // is.
-class StabilizerCache {
+class StabilizerCache : public QObject {
+    Q_OBJECT
+
 public:
     StabilizerCache();
+    ~StabilizerCache() override; // waits for a build under way
 
     // A file's IMU track, or null with `reading` set while it's being read
     // (null alone: it has none).
     using TrackFn = std::function<std::shared_ptr<const orbiscore::ImuTrack>(const QString &path,
                                                                              bool &reading)>;
-    // Without it, ensure() reads the file itself, on the calling thread.
+    // Until it's set, nothing is built.
     void setTracks(TrackFn tracks);
     // Build these files' stabilizers again when next ensured: replaced in
     // place, or relinked.
@@ -61,11 +70,13 @@ public:
     // hasn't seen built yet keeps the viewport's current matrix.
     PlaybackController::StabProvider provider() const;
 
-    // Build clip `c`'s stabilizer (its source's IMU track under its own
-    // stabilization setting and the source's sync fine-tune `syncMs`, NaN =
-    // none), unless one is there already or the clip's stabilization is Off
-    // or its file missing. Returns true if it built one; the caller then
-    // publishes. False too while its track is being read (setTracks).
+    // Start building clip `c`'s stabilizer (its source's IMU track under its
+    // own stabilization setting and the source's sync fine-tune `syncMs`, NaN
+    // = none), unless one is there or under way already, or the clip's
+    // stabilization is Off or its file missing. While its track is read
+    // (setTracks), nothing: the caller ensures again when it's in. Returns
+    // whether the stabilizer is still to come -- under way, or its track
+    // being read; built() says when it's in, and the caller then publishes.
     bool ensure(const ClipItem &c, double syncMs);
     // Hand every timeline clip's built stabilizer to provider(); returns
     // their capture-time corrections for PlaybackController::setCaptureTimings.
@@ -75,21 +86,39 @@ public:
     std::map<int, stitch::CaptureTiming> publish(const Timeline &timeline,
                                                  const ClipItem *extra = nullptr);
     // Clip `c`'s correction at `sourceUs` (its exact source time, us) into
-    // `m`; identity when its stabilization is Off or its stabilizer isn't built.
-    void correctionFor(const ClipItem &c, double syncMs, qint64 sourceUs, float m[3][3]) const;
+    // `m`; identity when its stabilization is Off or its file has no IMU
+    // track. False, `m` untouched, while its stabilizer isn't built.
+    bool correctionFor(const ClipItem &c, double syncMs, qint64 sourceUs, float m[3][3]) const;
+
+    // In a built() handler: whether the stabilizer built is clip `c`'s.
+    bool announces(const ClipItem &c, double syncMs) const;
+
+signals:
+    // A stabilizer is built: publish() hands it to playback.
+    void built();
 
 private:
     struct Built {
         QString path;
         orbiscore::StabConfig config;
         double syncMs = 0.0;
+        quint64 id = 0;     // which build, so one forgotten meanwhile isn't kept
+        bool ready = false; // built; until then on the pool
         std::shared_ptr<const orbiscore::GyroStabilizer> stab; // null: no IMU track
     };
     static constexpr size_t kSize = 4;
     std::vector<Built> m_built; // least recently used first
     TrackFn m_tracks;
-    // The entry for clip `c`, or null (stabilization Off, or not built).
+    quint64 m_nextId = 0;
+    quint64 m_announcing = 0; // the build built() is about
+    // As many threads as entries: the clip on screen's build never waits
+    // behind another's.
+    QThreadPool m_pool;
+    // The entry for clip `c`, built or under way, or null (stabilization Off,
+    // or not asked for).
     const Built *find(const ClipItem &c, double syncMs) const;
+    // Build `id` is done, on the GUI thread.
+    void landed(quint64 id, std::shared_ptr<const orbiscore::GyroStabilizer> stab);
 
     // What provider() reads on the playback thread: per clip id, its
     // stabilizer, or null for identity (Off, or no IMU track).

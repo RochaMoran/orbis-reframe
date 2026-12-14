@@ -558,7 +558,8 @@ void MainWindow::setupPlayback()
     // GoPro take in chapters on a card takes seconds), once for the
     // stabilizers and the gauges alike: the stabilizers are built as soon as
     // its IMU track is in (the motion for the gauges is worked out after),
-    // and a bar shows while the clip on screen's is read.
+    // and a bar shows while the clip on screen's is read. The build is in
+    // the background too (StabilizerCache), handed over by built().
     m_stabilizers.setTracks([this](const QString &path, bool &reading) {
         auto imu = m_telemetry->track(path);
         reading = !imu && m_telemetry->trackPending(path);
@@ -576,15 +577,30 @@ void MainWindow::setupPlayback()
             const ClipItem &c = m_timeline->clipAt(i);
             stabilized = c.sourcePath == path && StabilizerCache::captureTimingOn(c);
         }
-        if (!stabilized)
+        if (stabilized)
+            ensureStabilizers();
+    });
+    connect(&m_stabilizers, &StabilizerCache::built, this, [this] {
+        publishStabilizer();
+        const ClipItem *shown = previewing() ? (m_sourceClip ? &*m_sourceClip : nullptr)
+                                             : m_timeline->clipById(m_clipId);
+        if (!shown)
             return;
-        ensureStabilizers();
-        // The capture-time correction is baked into stitched frames: a
-        // paused frame stitched before the track was in is stitched again.
-        // (Playing, the next frames carry it.)
-        const ClipItem *c = m_timeline->clipById(m_clipId);
-        if (!m_playing && !previewing() && c && c->sourcePath == path &&
-            StabilizerCache::captureTimingOn(*c))
+        const double syncMs = previewing() ? m_project->fileMeasured(m_sourcePath).syncAdjustMs
+                                           : m_timeline->sourceSyncAdjust(shown->sourcePath);
+        if (!m_stabilizers.announces(*shown, syncMs))
+            return; // another clip's
+        updateSyncStatus();
+        // Playing, the next frames bring the matrix and the capture-time
+        // correction. Paused, the frame on screen takes the matrix, and is
+        // stitched again: the capture-time correction is baked into
+        // stitched frames.
+        if (m_playing)
+            return;
+        applyStabilization(m_lastPositionMs);
+        if (previewing())
+            seekSource(m_sourcePositionMs, false);
+        else
             QMetaObject::invokeMethod(m_controller, &PlaybackController::seekInPlace,
                                       Qt::QueuedConnection);
     });
@@ -1478,11 +1494,12 @@ void MainWindow::connectController()
         if (m_measuredWhilePlaying) { // results held back while playing
             m_measuredWhilePlaying = false;
             pushSeamCorrection();
-            ensureStabilizers();
+            const bool coming = ensureStabilizers(); // re-stitches when it's in
             applyStabilization(m_lastPositionMs);
             updateSyncStatus();
-            QMetaObject::invokeMethod(m_controller, &PlaybackController::seekInPlace,
-                                      Qt::QueuedConnection); // re-stitch
+            if (!coming)
+                QMetaObject::invokeMethod(m_controller, &PlaybackController::seekInPlace,
+                                          Qt::QueuedConnection); // re-stitch
         }
     });
     connect(m_timeline, &Timeline::clipInserted, m_measurements, &ClipMeasurements::schedule);

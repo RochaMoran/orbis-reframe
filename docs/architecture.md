@@ -276,10 +276,12 @@ The app reads each file's track once, off the GUI thread, in
 `ui/TelemetryCache` (`camera::ReadClipTelemetry`), with the motion the
 overlays read worked out from it after the track is handed over: a long
 GoPro take in chapters on a memory card takes seconds, and working out the
-motion about as long again. `StabilizerCache` builds when the track is in;
-the export, a screenshot, a crossfade's layer and the subject tracker wait
-for it on their own threads (`ClipJob::buildStab`), and so do the sync
-measurement and the plate scan (`TelemetryCache::trackWait`). A track is
+motion about as long again. `StabilizerCache` builds when the track is in,
+on threads of its own (a long take's stabilizer takes a few hundred ms), and
+the viewport keeps its matrix until it's handed over; the export, a
+screenshot, a crossfade's layer and the subject tracker wait for it on their
+own threads (`ClipJob::buildStab`), and so do the sync measurement and the
+plate scan (`TelemetryCache::trackWait`). A track is
 kept only once one of them has asked for it.
 
 Every path takes the de-rotation (and the stitch's capture-time correction,

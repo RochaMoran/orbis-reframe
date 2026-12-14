@@ -261,10 +261,12 @@ private:
     // `base`), for `split`: {pane, pose} (Timeline::PanePose).
     std::vector<std::pair<int, ReframePose>> fillPoses(const pane::Split &split,
                                                        const ReframePose &base) const;
-    // The clip under the playhead and the one after it: build their
-    // stabilizers (so a cut finds the next one ready), publish, and refresh
-    // the paused picture if the current one was new.
-    void ensureStabilizers();
+    // The clip under the playhead and the one after it, and a file
+    // previewed: start building their stabilizers (so a cut finds the next
+    // one ready) and publish those built. Returns whether the clip on
+    // screen's is still to come: when it's in (StabilizerCache::built), the
+    // paused frame takes it and is stitched again.
+    bool ensureStabilizers();
     // The current clip's sync / seam status lines from m_measurements: the
     // file previewed's while there is one (measuredClip).
     void updateSyncStatus();
@@ -280,9 +282,9 @@ private:
     void pushSeamCorrection();
     // Push the current clip's (m_clipId) correction for the frame on screen
     // (the playhead's `sourceMs` until that clip has shown one) into the
-    // viewport. Identity when its stabilization is Off or its stabilizer isn't
-    // built.
-    void applyStabilization(qint64 sourceMs);
+    // viewport. Identity when its stabilization is Off; false, the viewport's
+    // matrix kept, while its stabilizer isn't built.
+    bool applyStabilization(qint64 sourceMs);
     // Copy the viewport's current pose into the Reframe panel's numeric fields
     // (whatever's on screen -- sampled path, free-look, or a drag result).
     void syncReframePanel();

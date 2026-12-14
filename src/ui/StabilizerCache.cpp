@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-#include <ClipMetadata.h> // camera::ReadClipImu
+#include <QMetaObject>
 
 #include "ReframeExportController.h" // captureTimingFor
 #include "../core/ClipItem.h"
@@ -18,6 +18,14 @@ double orZero(double syncMs) { return std::isnan(syncMs) ? 0.0 : syncMs; }
 StabilizerCache::StabilizerCache()
     : m_shared(std::make_shared<Shared>())
 {
+    m_pool.setMaxThreadCount(static_cast<int>(kSize));
+}
+
+StabilizerCache::~StabilizerCache()
+{
+    // A build hands its result to this object: none may be left running.
+    m_pool.clear();
+    m_pool.waitForDone();
 }
 
 void StabilizerCache::setTracks(TrackFn tracks) { m_tracks = std::move(tracks); }
@@ -61,32 +69,54 @@ const StabilizerCache::Built *StabilizerCache::find(const ClipItem &c, double sy
 
 bool StabilizerCache::ensure(const ClipItem &c, double syncMs)
 {
-    if (c.stabilization.mode == orbiscore::StabMode::Off || c.mediaMissing)
+    if (c.stabilization.mode == orbiscore::StabMode::Off || c.mediaMissing || !m_tracks)
         return false;
     if (const Built *b = find(c, syncMs)) { // most recently used goes last
+        const bool ready = b->ready;
         std::rotate(m_built.begin() + (b - m_built.data()),
                     m_built.begin() + (b - m_built.data()) + 1, m_built.end());
-        return false;
+        return !ready;
     }
-    std::shared_ptr<const orbiscore::ImuTrack> imu;
-    if (m_tracks) {
-        bool reading = false;
-        imu = m_tracks(c.sourcePath, reading);
-        if (reading)
-            return false; // built when it's in
-    } else if (auto read = camera::ReadClipImu(c.sourcePath.toStdString())) {
-        imu = std::make_shared<const orbiscore::ImuTrack>(std::move(*read));
-    }
+    bool reading = false;
+    std::shared_ptr<const orbiscore::ImuTrack> imu = m_tracks(c.sourcePath, reading);
+    if (reading)
+        return true; // built when it's in
     Built built;
     built.path = c.sourcePath;
     built.config = c.stabilization;
     built.syncMs = orZero(syncMs);
-    if (imu)
-        built.stab = ReframeExportController::buildStabilizer(*imu, c.stabilization, built.syncMs);
+    built.id = ++m_nextId;
     if (m_built.size() >= kSize)
         m_built.erase(m_built.begin());
-    m_built.push_back(std::move(built));
+    m_built.push_back(built);
+    // A file without a track is handed over the same way, so built() always
+    // follows a true here.
+    m_pool.start([this, id = built.id, imu = std::move(imu), config = built.config,
+                  sync = built.syncMs] {
+        auto stab = imu ? ReframeExportController::buildStabilizer(*imu, config, sync) : nullptr;
+        QMetaObject::invokeMethod(
+            this, [this, id, stab = std::move(stab)] { landed(id, stab); }, Qt::QueuedConnection);
+    });
     return true;
+}
+
+void StabilizerCache::landed(quint64 id, std::shared_ptr<const orbiscore::GyroStabilizer> stab)
+{
+    const auto it =
+        std::find_if(m_built.begin(), m_built.end(), [&](const Built &b) { return b.id == id; });
+    if (it == m_built.end())
+        return; // forgotten, or pushed out by newer ones, meanwhile
+    it->stab = std::move(stab);
+    it->ready = true;
+    m_announcing = id;
+    emit built();
+    m_announcing = 0;
+}
+
+bool StabilizerCache::announces(const ClipItem &c, double syncMs) const
+{
+    const Built *b = find(c, syncMs);
+    return b && b->id == m_announcing;
 }
 
 std::map<int, stitch::CaptureTiming> StabilizerCache::publish(const Timeline &timeline,
@@ -101,7 +131,7 @@ std::map<int, stitch::CaptureTiming> StabilizerCache::publish(const Timeline &ti
             continue;
         }
         const Built *b = find(c, timeline.sourceSyncAdjust(c.sourcePath));
-        if (!b)
+        if (!b || !b->ready)
             continue; // not built yet
         clips.emplace(c.id, b->stab);
         // The capture-time correction follows the camera's own rotation, the
@@ -115,11 +145,15 @@ std::map<int, stitch::CaptureTiming> StabilizerCache::publish(const Timeline &ti
     return timings;
 }
 
-void StabilizerCache::correctionFor(const ClipItem &c, double syncMs, qint64 sourceUs,
+bool StabilizerCache::correctionFor(const ClipItem &c, double syncMs, qint64 sourceUs,
                                     float m[3][3]) const
 {
+    const Built *b = find(c, syncMs);
+    if (c.stabilization.mode != orbiscore::StabMode::Off && !c.mediaMissing && (!b || !b->ready))
+        return false;
     const float ident[3][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
     std::copy(&ident[0][0], &ident[0][0] + 9, &m[0][0]);
-    if (const Built *b = find(c, syncMs); b && b->stab)
+    if (b && b->stab)
         b->stab->correctionMatrix(sourceUs * 1e-6, m);
+    return true;
 }

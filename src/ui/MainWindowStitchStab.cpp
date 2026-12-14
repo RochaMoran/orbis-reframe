@@ -103,11 +103,11 @@ void MainWindow::connectStitchAndStabilization()
             return;
         m_sourceClip->measured = m_project->fileMeasured(path);
         pushSeamCorrection();
-        ensureStabilizers();
+        const bool coming = ensureStabilizers(); // re-stitches when it's in
         applyStabilization(m_sourcePositionMs);
         updateSeamStatus();
         updateSyncStatus();
-        if (!m_playing) // the frame on screen, stitched again
+        if (!m_playing && !coming) // the frame on screen, stitched again
             seekSource(m_sourcePositionMs, false);
     });
     connect(m_stitchingPanel, &StitchingPanel::applyToAllRequested, this, [this] {
@@ -254,14 +254,16 @@ void MainWindow::connectStitchAndStabilization()
                 const bool rsOn = c && StabilizerCache::captureTimingOn(*c);
                 const bool rsToggled = m_captureTimingOn.value(id, false) != rsOn;
                 m_captureTimingOn[id] = rsOn;
-                ensureStabilizers();
+                // A stabilizer still to come re-stitches the frame when it's in.
+                const bool coming = ensureStabilizers();
                 if (id == m_clipId) {
                     applyStabilization(m_lastPositionMs);
                     updateSyncStatus();
                 }
                 if (rsToggled) {
-                    QMetaObject::invokeMethod(m_controller, &PlaybackController::seekInPlace,
-                                              Qt::QueuedConnection);
+                    if (!coming)
+                        QMetaObject::invokeMethod(m_controller, &PlaybackController::seekInPlace,
+                                                  Qt::QueuedConnection);
                     // The privacy blur was found in one of the two stitches.
                     syncPrivacyPanel();
                     qint64 from = 0, to = 0;
@@ -291,11 +293,12 @@ void MainWindow::connectMeasurements()
         const ClipItem *cur = m_timeline->clipById(m_clipId);
         if (!c || !cur || c->sourcePath != cur->sourcePath)
             return;
-        ensureStabilizers();
+        const bool coming = ensureStabilizers(); // re-stitches when it's in
         applyStabilization(m_lastPositionMs);
         updateSyncStatus();
-        QMetaObject::invokeMethod(m_controller, &PlaybackController::seekInPlace,
-                                  Qt::QueuedConnection);
+        if (!coming)
+            QMetaObject::invokeMethod(m_controller, &PlaybackController::seekInPlace,
+                                      Qt::QueuedConnection);
     });
     // A measured seam fine-tune or lens colour: hand it to the stitch and
     // re-stitch the frame on screen if it's this clip's source.
@@ -314,30 +317,27 @@ void MainWindow::connectMeasurements()
     });
 }
 
-void MainWindow::ensureStabilizers()
+bool MainWindow::ensureStabilizers()
 {
     // The current clip's first: used last, so the next one's can't evict it.
     const int idx = m_timeline->indexOfId(m_clipId);
     auto ensure = [this](const ClipItem &c) {
         return m_stabilizers.ensure(c, m_project->fileMeasured(c.sourcePath).syncAdjustMs);
     };
-    bool currentBuilt = false;
+    bool coming = false;
     if (idx >= 0)
-        currentBuilt = ensure(m_timeline->clipAt(idx));
+        coming = ensure(m_timeline->clipAt(idx));
     if (idx >= 0 && idx + 1 < m_timeline->count())
         ensure(m_timeline->clipAt(idx + 1)); // ready for the cut
     // A Media tab file previewed is what's on screen: last, so it's kept.
-    // (Built before its first frame: showSource calls this first.)
-    if (previewing() && m_sourceClip)
-        ensure(*m_sourceClip);
+    // (Started before its first frame: showSource calls this first.)
+    if (previewing())
+        coming = m_sourceClip && ensure(*m_sourceClip);
     // The clip on screen's motion data before any other file's.
     m_telemetry->readFirst(shownFilePath());
     updateReadProgress();
     publishStabilizer();
-    if (currentBuilt) {
-        applyStabilization(m_lastPositionMs); // the frame on screen, if paused
-        updateSyncStatus();
-    }
+    return coming;
 }
 
 void MainWindow::seamCorrectionFor(const QString &clipPath, orbiscore::SeamCorrection &seam,
@@ -388,26 +388,30 @@ void MainWindow::publishStabilizer()
         *m_timeline, previewing() && m_sourceClip ? &*m_sourceClip : nullptr));
 }
 
-void MainWindow::applyStabilization(qint64 sourceMs)
+bool MainWindow::applyStabilization(qint64 sourceMs)
 {
     // A Media tab file previewed: a 360 one with its stabilization
     // (showSource), at the frame on screen; anything else as recorded.
     if (previewing() && !m_sourceClip)
-        return;
+        return false;
     float m[3][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
     if (previewing()) {
         qint64 sourceUs = m_sourcePositionMs * 1000;
         m_controller->shownSourceUs(m_sourceClip->id, sourceUs);
-        m_stabilizers.correctionFor(
-            *m_sourceClip, m_project->fileMeasured(m_sourcePath).syncAdjustMs, sourceUs, m);
+        if (!m_stabilizers.correctionFor(
+                *m_sourceClip, m_project->fileMeasured(m_sourcePath).syncAdjustMs, sourceUs, m))
+            return false; // the current matrix until it's built
     } else if (const ClipItem *c = m_timeline->clipById(m_clipId)) {
         // At the frame on screen's own time, as playback took it; the
         // playhead's time only before that clip has shown a frame.
         qint64 sourceUs = sourceMs * 1000;
         m_controller->shownSourceUs(c->id, sourceUs);
-        m_stabilizers.correctionFor(*c, m_timeline->sourceSyncAdjust(c->sourcePath), sourceUs, m);
+        if (!m_stabilizers.correctionFor(*c, m_timeline->sourceSyncAdjust(c->sourcePath), sourceUs,
+                                         m))
+            return false;
     }
     m_viewport->SetStabilization(&m[0][0]);
+    return true;
 }
 
 void MainWindow::syncStabilizationPanel()

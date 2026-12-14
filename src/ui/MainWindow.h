@@ -773,8 +773,8 @@ private:
     Autosave *m_autosave = nullptr; // the recovery file of unsaved changes
     Timeline *m_timeline = nullptr;
     int m_clipId = 0;
-    int m_selectedTrackClipId = -1;           // an audio clip selected on the timeline
-    int m_selectedClipId = 0;                 // a video clip selected on the timeline
+    int m_selectedTrackClipId = -1; // an audio clip selected on the timeline
+    int m_selectedClipId = 0;       // a video clip selected on the timeline
     // Selecting a clip away from the playhead seeks into it; until that seek
     // is applied, ticks from the old position mustn't read as leaving it.
     bool m_selectSeekPending = false;

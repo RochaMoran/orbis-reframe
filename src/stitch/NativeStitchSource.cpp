@@ -702,14 +702,14 @@ bool NativeStitchSource::openDecode()
                          gerr.c_str());
             decodeFailed = true;
         } else {
-            std::fprintf(stderr,
-                         "[NativeStitchSource] Vulkan video decode unavailable (%s); "
-                         "CPU decode\n",
-                         derr.c_str());
             decodeCodec = vdec->unsupportedCodec();
             decodeFailed = !vdec->unsupported() || !decodeCodec.empty();
             if (choice == core::DecoderChoice::Any && vdec->unsupported())
                 tryVaapi = true;
+            // Names the decoder tried next, so the log never claims a CPU
+            // decode for a clip VA-API then takes.
+            std::fprintf(stderr, "[NativeStitchSource] Vulkan video decode unavailable (%s); %s\n",
+                         derr.c_str(), tryVaapi ? "trying VA-API" : "CPU decode");
         }
     }
 
@@ -727,6 +727,9 @@ bool NativeStitchSource::openDecode()
                 std::fprintf(stderr,
                              "[NativeStitchSource] VA-API decode unavailable (%s); CPU decode\n",
                              verr.c_str());
+        } else {
+            std::fprintf(stderr, "[NativeStitchSource] no VA-API decode (%s); CPU decode\n",
+                         core::vaapiDecodeSupport().why.c_str());
         }
     }
     if (!vaapi_decode_ && !demux->open(lens_sources_, err)) {

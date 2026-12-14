@@ -15,6 +15,7 @@
 #include "AudioPlayer.h"
 #include "ClipFactsCache.h"
 #include "ClipMeasurements.h"
+#include "EditToolbar.h"
 #include "InsetFeed.h"
 #include "MediaPoolPanel.h"
 #include "PlaybackController.h"
@@ -206,6 +207,15 @@ void MainWindow::seekSource(qint64 sourceMs, bool pause)
                               Q_ARG(qint64, sourceMs));
     m_sourcePositionMs = sourceMs;
     m_playerBar->setPosition(sourceMs);
+}
+
+bool MainWindow::refuseKeysInPreview()
+{
+    if (!previewing())
+        return false;
+    m_editToolbar->showNotice(
+        tr("A file previewed takes no keyframes: go back to the timeline (Esc) first."));
+    return true;
 }
 
 bool MainWindow::stepSource(SourceStep step, int direction)

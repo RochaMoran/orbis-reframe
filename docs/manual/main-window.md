@@ -154,10 +154,16 @@ While a file plays this way:
 
 To go back to the timeline, click **Back to timeline** on the line over the
 player bar, press `Esc`, or click the timeline. Anything you do to the
-timeline -- putting the file on it with a double-click or a drag, a trim, a
-keyframe (`K`), undo of a change to the timeline -- also goes back to it
-first or right after, so you always see what you changed. Changing the
-file's stitching keeps it previewed, and so does undoing a mark you set in
+timeline -- putting the file on it with a double-click or a drag, a trim,
+undo of a change to the timeline -- also goes back to it first or right
+after, so you always see what you changed. Keyframes are the exception: a
+file previewed takes none, so the view you looked at in the file isn't
+thrown away. `K`, `Shift+K`, `Ctrl+Shift+K`, the keyframe buttons and the
+**Reframe** section's **Easing** and **Paste keyframe** do nothing but say
+so on the [edit toolbar](#the-edit-toolbar), and with reframe authoring
+armed a drag or a value typed into the **Reframe** section only moves the
+view. Go back to the timeline first to set keyframes. Changing the file's
+stitching keeps it previewed, and so does undoing a mark you set in
 the file, a change to its stabilization or colour, or a stitching change of
 a file not on the timeline. The view, and the playhead, are where they were
 before the preview. Of a preview, the file's marks, its stitch settings, its

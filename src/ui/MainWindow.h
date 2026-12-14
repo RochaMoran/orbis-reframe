@@ -358,6 +358,11 @@ private:
     void reshowSource();
     void leaveSource();
     bool previewing() const { return !m_sourcePath.isEmpty(); }
+    // True, with a notice saying why, while a file is previewed: it takes no
+    // keyframes. K and the key buttons would act on the timeline's clip at
+    // its playhead, with the view from before the preview, throwing away the
+    // look just set in the file.
+    bool refuseKeysInPreview();
     // A 360 file previewed: the Colour and Stabilization panels edit its
     // own settings (MediaItem::settings), not a timeline clip's.
     bool editingSourceSettings() const { return previewing() && m_sourceClip.has_value(); }

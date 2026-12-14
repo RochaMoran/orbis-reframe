@@ -39,6 +39,7 @@
 #include "UntestedCameraNotice.h"
 #include "WaveformCache.h"
 #include "panels/MediaInfoPanel.h"
+#include "panels/ReframePanel.h"
 #include "support/TestMedia.h"
 #include "support/TestZip.h"
 
@@ -3575,6 +3576,13 @@ void testMediaPreview(const Ctx &c)
     CHECK(seekTo(c, 1500));
     settle(c);
     const int clips = c.timeline->count();
+    // A key at the timeline's playhead, for K / Shift+K in the preview below.
+    QAction *undoKey = action(c, "undoAction");
+    const int keysBefore = c.timeline->clipAt(0).reframe.count();
+    c.timeline->upsertClipReframeKey(c.timeline->clipAt(0).id,
+                                     c.timeline->clipAt(0).sourceAtLocalMs(1500),
+                                     {0.5f, 0.0f, 0.0f, 1.2});
+    settle(c);
     const auto shows = [&](qint64 ms, qint64 durationMs, double fps) {
         return time->text() == PlayerBar::formatTime(ms, fps) + QStringLiteral(" / ") +
                                    PlayerBar::formatTime(durationMs, fps);
@@ -3619,6 +3627,36 @@ void testMediaPreview(const Ctx &c)
     emit c.w->viewport()->lookCommitted();
     key(c, Qt::Key_A);
     CHECK(c.timeline->clipAt(0).reframe.count() == keys && row->isVisibleTo(c.w));
+    // Nor do the keyframe keys and buttons: they'd act on the timeline's
+    // clip, with the view from before the preview. They say so, and the
+    // preview stays. A view typed into the Reframe panel is only looking too.
+    auto *notice = find<QLabel>(c.w, "editNotice");
+    auto *deleteKey = find<QToolButton>(c.w, "reframeDeleteKeyButton");
+    auto *deleteAll = find<QToolButton>(c.w, "reframeDeleteAllButton");
+    auto *reframePanel = c.w->findChild<ReframePanel *>();
+    const auto refused = [&](const std::function<void()> &act) {
+        if (notice)
+            notice->clear();
+        act();
+        CHECK(row->isVisibleTo(c.w));
+        CHECK(c.timeline->clipAt(0).reframe.count() == keys && keys > 0);
+        CHECK(notice && notice->text().contains(QLatin1String("takes no keyframes")));
+    };
+    refused([&] { key(c, Qt::Key_K); });
+    refused([&] { key(c, Qt::Key_K, Qt::ShiftModifier); });
+    refused([&] { key(c, Qt::Key_K, Qt::ControlModifier | Qt::ShiftModifier); });
+    if (deleteKey && deleteAll) {
+        refused([&] { deleteKey->click(); });
+        refused([&] { deleteAll->click(); });
+    }
+    CHECK(reframePanel);
+    if (reframePanel) {
+        key(c, Qt::Key_A);
+        emit reframePanel->poseEdited({0.25f, 0.1f, 0.0f, 1.0});
+        key(c, Qt::Key_A);
+        CHECK(c.timeline->clipAt(0).reframe.count() == keys && row->isVisibleTo(c.w));
+        refused([&] { emit reframePanel->pasteKeyframeRequested(); });
+    }
     // Esc: the timeline again, where it was.
     key(c, Qt::Key_Escape);
     CHECK(!row->isVisibleTo(c.w));
@@ -3628,6 +3666,10 @@ void testMediaPreview(const Ctx &c)
                                        QStringLiteral(" / "));
     }));
     CHECK(c.timelineWidget->playhead() == 1500);
+    if (undoKey) {
+        undoKey->trigger(); // the key set for the test
+        CHECK(c.timeline->clipAt(0).reframe.count() == keysBefore);
+    }
 
     // A flat video: its picture is a full-frame layer. A click on the
     // timeline goes back to it.

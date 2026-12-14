@@ -79,7 +79,9 @@ the selected file in the viewport without putting it on the timeline
 (again: pause). While a file previews, the
 playback keys above move in that file (`↑` / `↓` and `Home` / `End` to its
 start and end, `Ctrl+↑` / `Ctrl+↓` to its highlight marks), `M` / `Shift+M`
-add and delete the file's marks, and `Esc` goes back to the timeline; see
+add and delete the file's marks, `K` and `Shift+K` set and delete no
+keyframes (a file previewed takes none), and `Esc` goes back to the
+timeline; see
 [Previewing a file](main-window.md#previewing-a-file). The Media tab keeps
 `Delete` and `Space` while it has the focus, from a click in it until you
 click the timeline or the viewport, or put files on the timeline (then

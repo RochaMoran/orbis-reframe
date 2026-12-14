@@ -1062,13 +1062,13 @@ void MainWindow::connectReframe()
     });
     connect(m_reframePanel, &ReframePanel::poseEdited, this, [this](const ReframePose &p) {
         m_viewport->SetPose(p);
-        if (m_reframeArmed && m_clipId)
+        if (m_reframeArmed && m_clipId && !previewing()) // a preview's look sets no key, as a drag
             m_timeline->upsertClipReframeKey(m_clipId, m_lastPositionMs, p, playingPane());
     });
     // Easing needs no arming: it changes keys already there, not the path's
     // points.
     connect(m_reframePanel, &ReframePanel::easeEdited, this, [this](keytrack::Ease e) {
-        if (m_clipId)
+        if (!refuseKeysInPreview() && m_clipId)
             m_timeline->setClipReframeEase(m_clipId, m_lastPositionMs, e, playingPane());
     });
     // Copy / paste keyframes: the panel acts at the playhead, a diamond's
@@ -1117,8 +1117,10 @@ void MainWindow::connectReframe()
     };
     connect(m_reframePanel, &ReframePanel::copyKeyframeRequested, this,
             [this, copyKey] { copyKey(m_clipId, m_lastPositionMs); });
-    connect(m_reframePanel, &ReframePanel::pasteKeyframeRequested, this,
-            [this, pasteKey] { pasteKey(m_clipId, m_lastPositionMs); });
+    connect(m_reframePanel, &ReframePanel::pasteKeyframeRequested, this, [this, pasteKey] {
+        if (!refuseKeysInPreview())
+            pasteKey(m_clipId, m_lastPositionMs);
+    });
     connect(m_timelineWidget, &TimelineWidget::reframeKeyCopyRequested, this, copyKey);
     connect(m_timelineWidget, &TimelineWidget::keysCopyRequested, this, copyKeys);
     connect(m_timelineWidget, &TimelineWidget::keysPasteRequested, this, pasteKey);
@@ -1173,7 +1175,7 @@ void MainWindow::connectReframe()
     connect(m_editToolbar, &EditToolbar::zoomInRequested, m_timelineWidget,
             &TimelineWidget::zoomIn);
     connect(m_editToolbar, &EditToolbar::deleteKeyRequested, this, [this] {
-        if (m_clipId)
+        if (!refuseKeysInPreview() && m_clipId)
             m_timeline->removeClipReframeKeyNear(m_clipId, m_lastPositionMs, playingPane());
     });
     connect(m_timelineWidget, &TimelineWidget::keysDeleteRequested, this,
@@ -1193,7 +1195,7 @@ void MainWindow::connectReframe()
                                                               c->timelineDurationMs())));
             });
     connect(m_editToolbar, &EditToolbar::clearReframeRequested, this, [this] {
-        if (m_clipId)
+        if (!refuseKeysInPreview() && m_clipId)
             m_timeline->clearClipReframe(m_clipId, playingPane());
     });
     connect(m_timeline, &Timeline::clipReframeChanged, this, [this](int id) {
@@ -3092,7 +3094,8 @@ void MainWindow::setupKeyboardShortcuts()
            tr("Set a keyframe at the playhead: the selected overlay's look, else the "
               "current view"),
            {QKeySequence(Qt::Key_K)}, [this] {
-               leaveSource(); // the timeline's view and playhead
+               if (refuseKeysInPreview())
+                   return;
                if (selectedOverlayClip())
                    setOverlayKeyAtPlayhead();
                else if (m_clipId)
@@ -3103,7 +3106,8 @@ void MainWindow::setupKeyboardShortcuts()
            tr("Delete the keyframe at the playhead: the selected overlay's, else the "
               "reframe one"),
            {QKeySequence(Qt::SHIFT | Qt::Key_K)}, [this] {
-               leaveSource(); // the timeline's view and playhead
+               if (refuseKeysInPreview())
+                   return;
                if (selectedOverlayClip())
                    deleteOverlayKeyAtPlayhead();
                else if (m_clipId)
@@ -3112,7 +3116,8 @@ void MainWindow::setupKeyboardShortcuts()
     addKey(reframe,
            tr("Delete all keyframes: the selected overlay's, else the video clip's reframe ones"),
            {QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_K)}, [this] {
-               leaveSource(); // the timeline's view and playhead
+               if (refuseKeysInPreview())
+                   return;
                if (selectedOverlayClip())
                    clearOverlayKeys();
                else if (m_clipId)
@@ -3324,7 +3329,7 @@ void MainWindow::deleteAtPlayhead()
         m_timeline->removeClip(m_selectedClipId);
         return;
     }
-    if (m_clipId)
+    if (!refuseKeysInPreview() && m_clipId)
         m_timeline->removeClipReframeKeyNear(m_clipId, m_lastPositionMs, playingPane());
 }
 

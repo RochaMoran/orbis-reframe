@@ -261,10 +261,11 @@ public:
     // times `tSec` (seconds, monotonic, video-source-relative). For image-based
     // stabilization and IMU/optical fusion, which produce the
     // track by other means. `tSec` and `qBodyToWorld` must be the same length
-    // (>= 2); mode == Off or a length mismatch leaves it not-ready (identity).
+    // (>= 2); mode == Off or a length mismatch leaves it not-ready (identity),
+    // and so does `stop` saying stop, asked as in build().
     void buildFromOrientation(const std::vector<double> &tSec,
                               const std::vector<std::array<double, 4>> &qBodyToWorld,
-                              const StabConfig &cfg);
+                              const StabConfig &cfg, const std::function<bool()> &stop = {});
 
     bool ready() const { return m_ready; }
     StabMode mode() const { return m_cfg.mode; }

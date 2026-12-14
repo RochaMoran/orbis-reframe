@@ -4365,6 +4365,26 @@ void testStabilizerStop()
         g.build(track, level);
         CHECK(g.ready() && sameAs(g));
     }
+
+    // Built again from the same samples, the track comes from the cache:
+    // that's stopped the same way, and the next build is as never stopped.
+    {
+        orbiscore::GyroStabilizer g;
+        g.build(track, level);
+        int n = 0;
+        g.build(track, level, 0.0, [&] { return ++n >= 2; });
+        CHECK(n == 2 && !g.ready());
+        g.build(track, level);
+        CHECK(g.ready() && sameAs(g));
+    }
+    // Samples out of order are put in order first: the same build.
+    {
+        orbiscore::ImuTrack shuffled = track;
+        std::swap(shuffled.samples[100], shuffled.samples[5000]);
+        orbiscore::GyroStabilizer g;
+        g.build(shuffled, level);
+        CHECK(g.ready() && sameAs(g));
+    }
 }
 
 // A GPS track timed by the camera's clock stamp, running behind the video by

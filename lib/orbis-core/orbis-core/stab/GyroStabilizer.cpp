@@ -772,6 +772,9 @@ bool GyroStabilizer::buildTrack(const std::vector<orbiscore::ImuSample> &imu,
                                 const std::function<bool()> &stopFn)
 {
     StopAsk stop(stopFn);
+    // For buildFromOrientation: through `stop`, so a stop said there stays
+    // said here, and isn't asked for again.
+    const std::function<bool()> stopAsked = [&stop] { return stop.now(); };
     // Stopped: not-ready, as with no track. The track cache keeps what it
     // had, which is still right for its own key.
     const auto abandon = [&] {
@@ -806,7 +809,9 @@ bool GyroStabilizer::buildTrack(const std::vector<orbiscore::ImuSample> &imu,
         tc.tLast == hi->timestamp && tc.axes == cfg.gyroAxes && tc.scale == cfg.gyroScale &&
         tc.lowPassHz == cfg.accelLowPassHz && tc.gain == cfg.horizonGain && tc.upN == upN &&
         tc.upFirst == upFirst && tc.upLast == upLast) {
-        buildFromOrientation(tc.t, tc.q, cfg); // resets the two below
+        buildFromOrientation(tc.t, tc.q, cfg, stopAsked); // resets the two below
+        if (stop.now())
+            return abandon();
         m_levelFwd = tc.levelFwd;
         m_mountLevel = tc.mountLevel;
         lockHeading();
@@ -816,9 +821,20 @@ bool GyroStabilizer::buildTrack(const std::vector<orbiscore::ImuSample> &imu,
         return abandon();
 
     std::vector<orbiscore::ImuSample> s = imu;
-    std::sort(s.begin(), s.end(), [](const orbiscore::ImuSample &a, const orbiscore::ImuSample &b) {
-        return a.timestamp < b.timestamp;
-    });
+    // A track's samples come in order: the sort, tens of ms on a long take
+    // with no stop asked, runs only when they don't. Only strictly rising
+    // times skip it -- with two at one time, the sort may swap them.
+    bool rising = true;
+    for (size_t i = 1; i < s.size() && rising; ++i) {
+        if (stop.at(i))
+            return abandon();
+        rising = s[i - 1].timestamp < s[i].timestamp;
+    }
+    if (!rising)
+        std::sort(s.begin(), s.end(),
+                  [](const orbiscore::ImuSample &a, const orbiscore::ImuSample &b) {
+                      return a.timestamp < b.timestamp;
+                  });
     if (stop.now())
         return abandon();
 
@@ -991,11 +1007,19 @@ bool GyroStabilizer::buildTrack(const std::vector<orbiscore::ImuSample> &imu,
     std::vector<char> quiet;
     size_t nQuiet = 0;
     if (fuse) {
+        // Filling these takes milliseconds each on a long take: the stop is
+        // asked between them.
         rate.assign(n, {0.0, 0.0, 0.0});
+        if (stop.now())
+            return abandon();
         up.assign(n, {0.0, 1.0, 0.0});
+        if (stop.now())
+            return abandon();
         dts.assign(n, 0.0);
         std::vector<char> ok(n, 0);
         std::vector<double> yawRate(n, 0.0);
+        if (stop.now())
+            return abandon();
         const double fc = accelFc > 0.0 ? accelFc : 1.5;
         double lp[3] = {0, 0, 0};
         for (size_t i = 0; i < n; ++i) {
@@ -1044,6 +1068,8 @@ bool GyroStabilizer::buildTrack(const std::vector<orbiscore::ImuSample> &imu,
         }
         quiet.assign(n, 0);
         for (size_t i = 0; i < n; ++i) {
+            if (stop.at(i))
+                return abandon();
             quiet[i] = ok[i] && std::fabs(yawRate[i]) < kTurnYawRate;
             nQuiet += quiet[i] ? 1 : 0;
         }
@@ -1220,7 +1246,9 @@ bool GyroStabilizer::buildTrack(const std::vector<orbiscore::ImuSample> &imu,
           cfg.gyroAxes, cfg.gyroScale, cfg.accelLowPassHz, cfg.horizonGain,   upN,
           upFirst,      upLast,        std::move(tSec),    std::move(qTrack), m_levelFwd,
           m_mountLevel};
-    buildFromOrientation(tc.t, tc.q, cfg); // resets both
+    buildFromOrientation(tc.t, tc.q, cfg, stopAsked); // resets both
+    if (stop.now())
+        return abandon();
     m_levelFwd = tc.levelFwd;
     m_mountLevel = tc.mountLevel;
     lockHeading();
@@ -1253,8 +1281,10 @@ void GyroStabilizer::setMountLevel(const double sumUp[3], long n)
 
 void GyroStabilizer::buildFromOrientation(const std::vector<double> &tSec,
                                           const std::vector<std::array<double, 4>> &qBodyToWorld,
-                                          const StabConfig &cfg)
+                                          const StabConfig &cfg,
+                                          const std::function<bool()> &stopFn)
 {
+    StopAsk stop(stopFn);
     m_ready = false;
     m_cfg = cfg;
     // Nominal video time; build(ImuTrack, ...) sets these after.
@@ -1277,8 +1307,15 @@ void GyroStabilizer::buildFromOrientation(const std::vector<double> &tSec,
 
     m_t = tSec;
     m_qRaw.reserve(qBodyToWorld.size());
-    for (const auto &a : qBodyToWorld)
-        m_qRaw.push_back(fromQ(qnorm(toQ(a)))); // defensive: an integrated track can drift off unit
+    for (size_t i = 0; i < qBodyToWorld.size(); ++i) {
+        if (stop.at(i)) {
+            m_t.clear();
+            m_qRaw.clear();
+            return;
+        }
+        // defensive: an integrated track can drift off unit
+        m_qRaw.push_back(fromQ(qnorm(toQ(qBodyToWorld[i]))));
+    }
     m_ready = true;
     lockHeading();
 }

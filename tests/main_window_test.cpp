@@ -1499,6 +1499,9 @@ void testPlayback(const Ctx &c)
     play->click();
     CHECK(waitFor([&] { return time->text() != start; })); // the playhead moves
     play->click();                                         // pause
+    // The play and pause reach the window before the next test: one landing
+    // there could put "No sound output found" over the notice it checks.
+    settle(c);
     int width = 0, height = 0;
     std::vector<uint8_t> rgba;
     std::shared_ptr<const render::LensFrame> lens;

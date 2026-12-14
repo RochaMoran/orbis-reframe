@@ -31,13 +31,10 @@ A release is:
 | `orbis-reframe-<version>-source.tar.xz` | `git archive` of the release tag (GPL-3.0: the source goes with every binary) |
 | `orbis-reframe-<version>-x86_64.AppImage` | One file for every distribution with glibc 2.39 or newer (tested from 2.41), the libraries bundled |
 | `orbis-reframe-<version>-x86_64.AppImage.zsync` | What AppImageUpdate and its kind download a new version with (the AppImage's update information points at the latest release's) |
-| `orbis-reframe-<version>-appimage-sources.txt` | Where the source of each copyleft library in the AppImage is: Debian's on snapshot.debian.org, by exact version, and the two files below |
-| `ffmpeg-<version>.tar.xz` (+ `.asc`) | The FFmpeg release the AppImage's and the Windows zip's FFmpeg are built from, with FFmpeg's signature |
+| `orbis-reframe-<version>-appimage-sources.tar` | The sources the release hosts for the AppImage, in one folder: `appimage-sources.txt`, where the source of each copyleft library in it is (Debian's on snapshot.debian.org, by exact version, the rest here); `ffmpeg-<version>.tar.xz` + `.asc`, the FFmpeg release its FFmpeg is built from, with FFmpeg's signature; `type2-runtime-<commit>-source.tar.xz`, the source of its runtime and of the libfuse that links |
 | `orbis-reframe-<version>-windows-x86_64.zip` | The Windows build: a folder with the program, its DLLs and data, to unpack anywhere |
-| `orbis-reframe-<version>-windows-sources.txt` | Where the source of each copyleft DLL in the zip is: MSYS2's source packages and FFmpeg's on the release, Debian's MinGW-w64 runtime on snapshot.debian.org |
-| `mingw-w64-<package>-<version>.src.tar.zst` | MSYS2's source package (PKGBUILD, patches, upstream tarballs) of each copyleft package the zip bundles, as its licence review (`packaging/windows/licenses.tsv`) lists them; signature-checked when fetched |
-| `type2-runtime-<commit>-source.tar.xz` | The source of the AppImage's runtime and of the libfuse it links |
-| `*.sha256` | One per file above, except the `.asc` (a signature is its own check) and the `.zsync` (only update tools read it, and they check the AppImage against the hash in it) |
+| `orbis-reframe-<version>-windows-sources.tar` | The same for the zip: `windows-sources.txt` (Debian's MinGW-w64 runtime on snapshot.debian.org, the rest here), FFmpeg's tarball as above, and `mingw-w64-<package>-<version>.src.tar.zst`, MSYS2's source package (PKGBUILD, patches, upstream tarballs) of each copyleft package the zip bundles, as its licence review (`packaging/windows/licenses.tsv`) lists them, signature-checked when fetched |
+| `SHA256SUMS` | The SHA-256 of every file above but the `.zsync` (only update tools read it, and they check the AppImage against the hash in it) |
 | Release notes | The version's section of `CHANGELOG.md` |
 
 ## 1. One-time setup
@@ -162,7 +159,7 @@ still be undone. Either of:
   `package.sh` builds from scratch in `build-package/<target>/` (Release,
   all features, no source-tree fallback, `-ffile-prefix-map`), runs
   `ctest`, makes the packages with CPack, adds the source archive and
-  `.sha256` files in `dist/<target>/` (replaced each run), and checks the
+  `SHA256SUMS` in `dist/<target>/` (replaced each run), and checks the
   unpacked tarball: the launcher, `--version`, that every library is found
   and ncnn comes from the package, that no source-tree or `$HOME` path is
   left, the models, the shipped LUT, the license files, the desktop entry and the file types (`.orp`,
@@ -189,12 +186,12 @@ runtime cached between runs, then checked in bare `debian:trixie` and
 The Windows zip is built in a `debian:testing` container with the CI's
 cached Windows libraries (fetched and built anew, ~20 minutes more, when
 the cache has none for them), its tests and the packed zip's checks under
-Wine, next to it the sources it hosts (fetched from MSYS2 and checked
-against its signatures). Then it makes a draft release `vY` with the 24
-files, the Windows zip's (the zip, its sources list and the source packages
-the list names: their number follows the licence review), their build provenance (`gh attestation
-verify <file> --repo Schabo/orbis-reframe`) and the version's section of
-`CHANGELOG.md` as notes. About 20 minutes.
+Wine, next to it the archive of the sources it hosts (fetched from MSYS2
+and checked against its signatures). Then it makes a draft release `vY`
+with the 13 files, one `SHA256SUMS` made of the targets' own (each checked
+first), their build provenance (`gh attestation verify <file> --repo
+Schabo/orbis-reframe`) and the version's section of `CHANGELOG.md` as
+notes. About 20 minutes.
 
 If a job fails for a passing reason (a mirror or download hiccup), re-run
 the failed jobs: `gh run rerun <run id> --failed`. If the draft was already
@@ -351,7 +348,7 @@ old release's notes pointing to it.
 
 ## 8. Publish
 
-Check the draft on GitHub (Releases ▸ vY): all 24 files, the notes.
+Check the draft on GitHub (Releases ▸ vY): all 13 files, the notes.
 Add anything the notes are missing (known issues, changed dependencies),
 then publish it there or with `gh release edit vY --draft=false`.
 Publishing locks its files and tag for good.
@@ -410,8 +407,8 @@ features or fixes.
   snapshot.debian.org loses them while the release is offered:
 
   ```sh
-  scripts/archive_appimage_sources.sh dist/appimage/orbis-reframe-Y-appimage-sources.txt <archive folder>
-  scripts/archive_appimage_sources.sh dist/windows/orbis-reframe-Y-windows-sources.txt <archive folder>
+  scripts/archive_appimage_sources.sh dist/appimage/orbis-reframe-Y-appimage-sources.tar <archive folder>
+  scripts/archive_appimage_sources.sh dist/windows/orbis-reframe-Y-windows-sources.tar <archive folder>
   ```
 
   (the second: the Windows zip's MinGW-w64 runtime and the GCC it's built
@@ -421,7 +418,7 @@ features or fixes.
   `<archive folder>/<package>/<version>/`, checked against snapshot's
   hashes; versions an earlier release already stored are kept, so a release
   usually adds little. FFmpeg's, the runtime's and MSYS2's source packages
-  are on the release itself. If snapshot.debian.org ever goes away, host the sources the
+  are on the release itself, in those two archives. If snapshot.debian.org ever goes away, host the sources the
   published AppImages link from this copy, on a release of their own, and
   point the old releases' notes to it: published releases can't take new
   files, nor lose their AppImage.

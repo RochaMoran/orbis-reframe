@@ -190,9 +190,10 @@ Vulkan and OpenCV libraries. For other distributions there's the AppImage
 In the commands below, `<target>` is `debian-13`, `debian-testing` or `ubuntu-26.04`, and
 `<version>` the version you downloaded.
 
-Each file has a `.sha256` file next to it. To check that the download is
-complete, run `sha256sum -c <file>.sha256` in the folder with both files.
-It should print `OK`.
+The release's `SHA256SUMS` file lists a checksum for each file. To check
+that the download is complete, download `SHA256SUMS` into the folder with
+your file and run `sha256sum -c --ignore-missing SHA256SUMS` there. It
+should print your file's name and `OK`.
 
 For releases after 0.1.0, GitHub also signs each release, so you can check
 that a file really comes from it. With the

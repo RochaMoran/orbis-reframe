@@ -213,7 +213,7 @@ jobs:
           path: dist
       - name: Checksums
         working-directory: dist
-        run: sha256sum -c ./*.sha256
+        run: sha256sum -c SHA256SUMS
       - name: The system's part
         run: |
           apt-get update -qq
@@ -262,7 +262,7 @@ jobs:
           path: dist
       - name: Checksums
         working-directory: dist
-        run: sha256sum -c ./*.sha256
+        run: sha256sum -c SHA256SUMS
       - name: Install the .deb
         run: |
           apt-get update -qq
@@ -293,30 +293,42 @@ jobs:
         with:
           pattern: dist-*
           path: dist
-      # Every target's folder holds the same source archive: take one.
+      # Every target's folder holds the same source archive: take one. Each
+      # folder's SHA256SUMS is checked, and the lines of the files taken go
+      # into the release's one SHA256SUMS.
       - name: Collect the files
         run: |
           mkdir release
-          cp dist/dist-debian-testing/* release/
-          cp dist/dist-debian-13/*.deb13_* dist/dist-debian-13/*-debian-13-* release/
-          cp dist/dist-ubuntu-26.04/*.ubuntu26.04_* dist/dist-ubuntu-26.04/*-ubuntu-26.04-* release/
-          # The AppImage, its .zsync, sources list and the sources it hosts.
-          cp dist/dist-appimage/* release/
-          [ "$(ls release | wc -l)" -eq 24 ] || { echo "expected 24 files before the Windows zip's" >&2; exit 1; }
-          # The Windows zip, its sources list and the sources it hosts (the
-          # FFmpeg tarball is the same file as the AppImage's): as many as
-          # its licence review has copyleft packages, so checked by name.
-          cp dist/dist-windows/* release/
-          list=$(ls release/orbis-reframe-*-windows-sources.txt)
-          for f in $(ls release/orbis-reframe-*-windows-x86_64.zip) $(grep -oE '[^ ]+\.src\.tar\.zst|ffmpeg-[0-9.]+\.tar\.xz' "$list"); do
-              f=$(basename "$f")
-              test -f "release/$f" && test -f "release/$f.sha256" || { echo "missing $f (or its .sha256)" >&2; exit 1; }
-          done
+          take() {
+              d=dist/dist-$1
+              shift
+              (cd "$d" && sha256sum -c --quiet SHA256SUMS) || { echo "$d: SHA256SUMS doesn't match" >&2; exit 1; }
+              for f in "$@"; do
+                  f=$(basename "$f")
+                  cp "$d/$f" release/
+                  awk -v f="$f" '$2 == f || $2 == "*" f' "$d/SHA256SUMS" >> release/SHA256SUMS
+              done
+          }
+          take debian-testing dist/dist-debian-testing/*.deb dist/dist-debian-testing/*.tar.xz
+          take debian-13 dist/dist-debian-13/*.deb13_* dist/dist-debian-13/*-debian-13-*
+          take ubuntu-26.04 dist/dist-ubuntu-26.04/*.ubuntu26.04_* dist/dist-ubuntu-26.04/*-ubuntu-26.04-*
+          # The AppImage, its .zsync and its sources archive.
+          take appimage dist/dist-appimage/*.AppImage dist/dist-appimage/*.zsync dist/dist-appimage/*-appimage-sources.tar
+          # The Windows zip and its sources archive.
+          take windows dist/dist-windows/*.zip dist/dist-windows/*-windows-sources.tar
+          # 3 targets' .deb and tarball, the source, the AppImage, its .zsync,
+          # the zip, two sources archives, SHA256SUMS: 13. Every file but the
+          # .zsync (only update tools read it, and they check the AppImage
+          # against the hash in it) has its checksum.
+          [ "$(ls release | wc -l)" -eq 13 ] || { ls -l release; echo "expected 13 files" >&2; exit 1; }
+          [ "$(wc -l < release/SHA256SUMS)" -eq 11 ] || { cat release/SHA256SUMS; echo "expected 11 checksums" >&2; exit 1; }
+          (cd release && sha256sum -c SHA256SUMS)
           ls -l release
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             release/*.tar.xz
+            release/*.tar
             release/*.deb
             release/*.AppImage
             release/*.zip

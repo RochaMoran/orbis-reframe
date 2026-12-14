@@ -47,10 +47,10 @@ Inside the AppImage, in `usr/share/doc/orbis-reframe/`:
 - `licenses/<component>/` holds each component's license texts (for
   Debian's packages, the package's `copyright` file);
 - `licenses/appimage-sources.txt` says where the source of each copyleft
-  component is. Each release has the same list as
-  `orbis-reframe-<version>-appimage-sources.txt`: Debian's packages are
+  component is. Each release has the same list in
+  `orbis-reframe-<version>-appimage-sources.tar`: Debian's packages are
   linked by their exact version on snapshot.debian.org, and the source of
-  our FFmpeg build and of the runtime is on the release.
+  our FFmpeg build and of the runtime is in that archive, on the release.
 
 Every component's license was reviewed in `packaging/appimage/licenses.tsv`,
 which says why each one can be shipped inside a GPL-3.0-or-later program;
@@ -124,12 +124,12 @@ zip, in `share/doc/orbis-reframe/`:
   `licenses/ffmpeg/` FFmpeg's with its configure line, `licenses/mingw-w64/`
   the runtime's (Debian's `copyright` files);
 - `licenses/windows-sources.txt` says where the source of each copyleft
-  component is. Each release has the same list as
-  `orbis-reframe-<version>-windows-sources.txt`: MSYS2's source packages
+  component is. Each release has the same list in
+  `orbis-reframe-<version>-windows-sources.tar`: MSYS2's source packages
   (`mingw-w64-<package>-<version>.src.tar.zst`, checked against MSYS2's
-  signatures) and our FFmpeg's are on the release, Debian's MinGW-w64
-  runtime and the GCC it's built from are linked by their exact version on
-  snapshot.debian.org.
+  signatures) and our FFmpeg's are in that archive, on the release;
+  Debian's MinGW-w64 runtime and the GCC it's built from are linked by
+  their exact version on snapshot.debian.org.
 
 Every component's license was reviewed in `packaging/windows/licenses.tsv`,
 which says why each one can be shipped inside a GPL-3.0-or-later program;

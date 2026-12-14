@@ -1,7 +1,38 @@
-# The release packages' checks on an installed tree, sourced by
-# scripts/package.sh (the unpacked tarball) and scripts/package_appimage.sh
-# (the unpacked AppImage's usr/). Both hold the install layout of
-# docs/dev-environment.md under the folder given.
+# What the release packages' scripts share, sourced by scripts/package.sh,
+# scripts/package_appimage.sh and scripts/package_windows.sh: the checks on
+# an installed tree (the unpacked tarball, the unpacked AppImage's usr/; both
+# hold the install layout of docs/dev-environment.md under the folder given)
+# and the archive of the sources a release hosts.
+
+# make_sources_tar NAME LIST FILE...: DIST_DIR/NAME.tar, one folder NAME/
+# holding the sources list LIST and the source archives FILE it names: one
+# file on the release for each package's hosted sources, instead of a file
+# each. Plain tar, as what goes in is compressed already. Needs BUILD_DIR.
+make_sources_tar() {
+    local name=$1 list=$2 stage="$BUILD_DIR/sources-tar"
+    shift 2
+    rm -rf "$stage"
+    mkdir -p "$stage/$name"
+    cp "$list" "$@" "$stage/$name/"
+    tar -cf "$DIST_DIR/$name.tar" --sort=name --owner=0 --group=0 --numeric-owner -C "$stage" "$name"
+    rm -rf "$stage"
+}
+
+# check_sources_tar TAR LIST FILE...: TAR holds LIST, unchanged, and every
+# FILE (base names). Prints a FAIL line for each problem; returns 1 if there
+# was one.
+check_sources_tar() {
+    local tar=$1 list=$2 name bad=0 f
+    shift 2
+    name=$(basename "$tar" .tar)
+    tar -xOf "$tar" "$name/$(basename "$list")" 2> /dev/null | cmp -s - "$list" \
+        || { echo "FAIL: $(basename "$tar") doesn't hold the sources list $(basename "$list")" >&2; bad=1; }
+    for f in "$@"; do
+        tar -tf "$tar" "$name/$f" > /dev/null 2>&1 \
+            || { echo "FAIL: $f (named in the sources list) isn't in $(basename "$tar")" >&2; bad=1; }
+    done
+    return "$bad"
+}
 
 # check_install_tree DIR: no build-machine paths, the models, the LUT, the
 # licence texts, the desktop entry and the file types. Prints a FAIL line

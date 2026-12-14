@@ -3,7 +3,7 @@
 # target (scripts/targets.sh), in podman containers of that Debian release
 # that use this machine's NVIDIA GPU (docs/RELEASE.md, "Test the packages").
 #
-#   1. sha256 files match.
+#   1. The files match SHA256SUMS.
 #   2. Clean install, per package, in a bare image of the target (e.g.
 #      debian:testing): the .deb with apt, the tarball with the target's apt
 #      line from docs/manual/getting-started.md (option B). Every library
@@ -22,7 +22,7 @@
 #
 # --target appimage tests dist/appimage/ instead, in five distributions
 # (APPIMAGE_DISTROS below):
-#   1. sha256 files match.
+#   1. The files match SHA256SUMS.
 #   2. Bare images of Fedora, Arch and Tumbleweed with only the libraries
 #      the AppImage takes from the system (tests/release/appimage_bare.sh;
 #      the release workflow does this for Debian 13 and Ubuntu 26.04):
@@ -162,7 +162,7 @@ if [[ ${#appimages[@]} -gt 0 ]]; then
     echo "== orbis-reframe $version, the AppImage -> ${OUT#"$REPO_ROOT"/}"
 
     echo "== checksums"
-    (cd "$DIST_DIR" && sha256sum -c --quiet ./*.sha256) && check checksums 1 "" || check checksums 0 ""
+    (cd "$DIST_DIR" && sha256sum -c --quiet SHA256SUMS) && check checksums 1 "" || check checksums 0 ""
 
     echo "== bare images"
     for d in "${distros[@]}"; do
@@ -322,7 +322,7 @@ mkdir -p "$OUT" "$APT_CACHE"
 echo "== orbis-reframe $version, $target in ${BASE##*/} -> ${OUT#"$REPO_ROOT"/}"
 
 echo "== checksums"
-(cd "$DIST_DIR" && sha256sum -c --quiet ./*.sha256) && check checksums 1 "" || check checksums 0 ""
+(cd "$DIST_DIR" && sha256sum -c --quiet SHA256SUMS) && check checksums 1 "" || check checksums 0 ""
 
 # The guide's apt line for the tarball (option B) on this target -- the
 # first after a line naming it ("On Debian 13 ..."), as plain package names.

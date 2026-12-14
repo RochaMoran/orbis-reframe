@@ -3,11 +3,13 @@
 # Release build cross-compiled with every feature (docs/dev-environment.md,
 # "The Windows build"), its tests under Wine, then one folder zipped ->
 #   dist/windows/orbis-reframe-<version>-windows-x86_64.zip
-#   dist/windows/orbis-reframe-<version>-windows-sources.txt
-#   dist/windows/ the copyleft DLLs' sources the release hosts: MSYS2's
-#     source packages (mingw-w64-<package>-<version>.src.tar.zst) and
-#     ffmpeg-<version>.tar.xz (+ .asc)
-# each with a .sha256 file (but the .asc), the zip holding
+#   dist/windows/orbis-reframe-<version>-windows-sources.tar
+#     the copyleft DLLs' sources the release hosts: windows-sources.txt (the
+#     list), MSYS2's source packages
+#     (mingw-w64-<package>-<version>.src.tar.zst) and ffmpeg-<version>.tar.xz
+#     (+ .asc)
+#   dist/windows/SHA256SUMS   (the zip and the sources archive)
+# the zip holding
 #     orbis-reframe-<version>-windows-x86_64/
 #       orbis-reframe.exe, the DLLs it loads, qt.conf, plugins/
 #       share/orbis-reframe/           models, LUTs
@@ -36,6 +38,8 @@ cd "$REPO_ROOT"
 BUILD_DIR="$REPO_ROOT/build-package/windows"
 DIST_DIR="$REPO_ROOT/dist/windows"
 TP="$REPO_ROOT/third_party"
+# shellcheck source=package_checks.sh
+. "$REPO_ROOT/scripts/package_checks.sh"
 
 project_version=$(sed -nE 's/^project\(orbis-reframe VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
 version_header=$(mktemp)
@@ -237,9 +241,10 @@ done
 
 # --- the source of every copyleft component (the review's `hosted` and
 # `snapshot` rows): MSYS2's source packages, signature-checked, and our
-# FFmpeg's tarball go next to the zip, for the release to host; Debian's
-# runtime is linked by exact version on snapshot.debian.org (checked here).
-# The list goes into the zip and next to it.
+# FFmpeg's tarball go into the sources archive next to the zip, for the
+# release to host; Debian's runtime is linked by exact version on
+# snapshot.debian.org (checked here). The list goes into the zip and into
+# that archive.
 # shellcheck source=snapshot_debian.sh
 . "$REPO_ROOT/scripts/snapshot_debian.sh"
 snapshot_url() { echo "https://snapshot.debian.org/package/$1/${2//:/%3A}/"; }
@@ -284,7 +289,8 @@ sources_txt="$BUILD_DIR/windows-sources.txt"
     echo "release at https://github.com/Schabo/orbis-reframe/releases."
     echo
     echo "The DLLs it bundles under a copyleft licence (GPL, LGPL), with the"
-    echo "source of the exact versions bundled. On the same release:"
+    echo "source of the exact versions bundled. In"
+    echo "orbis-reframe-$version-windows-sources.tar, on the same release:"
     echo
     for h in "${hosted[@]}"; do
         read -r pkg ver file <<< "$h"
@@ -325,17 +331,17 @@ for d in "${debian[@]}"; do
 done
 
 (cd "$BUILD_DIR/stage" && zip -q -r -9 "$DIST_DIR/$name.zip" "$name")
-# The sources this release hosts and their list, beside the zip; a checksum
-# for each file but FFmpeg's signature (it is the tarball's check).
+# The sources this release hosts, with their list, in one archive beside the
+# zip.
+hosted_files=()
 for h in "${hosted[@]}"; do
     read -r _ _ file <<< "$h"
-    cp "$file" "$DIST_DIR/"
-    [[ "$file" != "$ffmpeg_tarball" ]] || cp "$file.asc" "$DIST_DIR/"
+    hosted_files+=("$file")
+    [[ "$file" != "$ffmpeg_tarball" ]] || hosted_files+=("$file.asc")
 done
-cp "$sources_txt" "$DIST_DIR/orbis-reframe-$version-windows-sources.txt"
-(cd "$DIST_DIR" && for f in *; do
-    [[ "$f" == *.asc ]] || sha256sum "$f" > "$f.sha256"
-done)
+sources_tar="$DIST_DIR/orbis-reframe-$version-windows-sources.tar"
+make_sources_tar "$(basename "$sources_tar" .tar)" "$sources_txt" "${hosted_files[@]}"
+(cd "$DIST_DIR" && sha256sum -- "$name.zip" "$(basename "$sources_tar")" > SHA256SUMS)
 
 # --- cheap checks, on the unpacked zip
 echo "== checks"
@@ -364,6 +370,9 @@ for f in share/orbis-reframe/models/deepfilternet3/enc.onnx \
          plugins/platforms/qwindows.dll onnxruntime.dll avcodec-63.dll libncnn.dll; do
     [[ -e "$dir/$f" ]] || { echo "FAIL: $f missing" >&2; fail=1; }
 done
+cmp -s "$dir/share/doc/orbis-reframe/licenses/windows-sources.txt" "$sources_txt" \
+    || { echo "FAIL: the sources list isn't in the zip" >&2; fail=1; }
+check_sources_tar "$sources_tar" "$sources_txt" "${hosted_files[@]##*/}" || fail=1
 if [[ "$fail" -ne 0 ]]; then
     echo "== package checks failed" >&2
     exit 1

@@ -6,10 +6,11 @@
 # GL / EGL, fontconfig, freetype, X11 / xcb, libwayland-client and the
 # sound server's client library come from the system it runs on. ->
 #   dist/appimage/orbis-reframe-<version>-x86_64.AppImage   (+ .zsync)
-#   dist/appimage/orbis-reframe-<version>-appimage-sources.txt
-#   dist/appimage/ffmpeg-<version>.tar.xz (+ .asc), type2-runtime-<commit>-source.tar.xz
-# each with a .sha256 file (but the .zsync and the .asc), followed by the
-# cheap checks.
+#   dist/appimage/orbis-reframe-<version>-appimage-sources.tar
+#     the sources the release hosts: appimage-sources.txt (the list),
+#     ffmpeg-<version>.tar.xz (+ .asc), type2-runtime-<commit>-source.tar.xz
+#   dist/appimage/SHA256SUMS   (the AppImage and the sources archive)
+# followed by the cheap checks.
 #
 # Run by `scripts/package.sh --target appimage`, which builds the runtime
 # (scripts/build_appimage_runtime.sh) on the host and then runs this in a
@@ -29,7 +30,7 @@
 #     licence review, packaging/appimage/licenses.tsv; their licence texts in
 #     usr/share/doc/orbis-reframe/licenses/<package>/; the list of where the
 #     copyleft parts' sources are (Debian's on snapshot.debian.org, links
-#     checked; ours on the release), in the AppImage and next to it;
+#     checked; ours in the sources archive), in the AppImage and that archive;
 #   - appimagetool packs it behind our runtime, with the update information
 #     AppImageUpdate and its kind read (a .zsync per release on GitHub).
 # The tools are pinned in packaging/appimage/tools.sha256.
@@ -283,8 +284,8 @@ while IFS=$'\t' read -r _ bin src _; do
 done < "$manifest"
 
 # Where the source of each copyleft component is: Debian's by exact version on
-# snapshot.debian.org (checked here), ours on the release. In the AppImage and
-# on the release.
+# snapshot.debian.org (checked here), ours in the release's sources archive.
+# In the AppImage and in that archive.
 sources_txt="$BUILD_DIR/appimage-sources.txt"
 snapshot_url() { echo "https://snapshot.debian.org/package/$1/${2//:/%3A}/"; }
 {
@@ -303,7 +304,8 @@ snapshot_url() { echo "https://snapshot.debian.org/package/$1/${2//:/%3A}/"; }
         printf '  %-14s %-26s %s\n' "$src" "${USED[$src]}" "$(snapshot_url "$src" "${USED[$src]}")"
     done
     echo
-    echo "Not in Debian, so on the same release as the AppImage:"
+    echo "Not in Debian, so in orbis-reframe-$version-appimage-sources.tar, on the"
+    echo "same release as the AppImage:"
     echo
     printf '  %-14s %-26s %s\n' ffmpeg "$ffmpeg_version" "$(basename "$ffmpeg_tarball") (+ .asc, FFmpeg's signature)"
     printf '  %-14s %-26s %s\n' "" "" "unchanged, configured with (licenses/ffmpeg/configure.txt):"
@@ -348,15 +350,13 @@ appimage="$DIST_DIR/orbis-reframe-$version-x86_64.AppImage"
     --runtime-file "$RUNTIME" -u "$UPDATE_INFO" \
     "$APPDIR" "$(basename "$appimage")" > "$BUILD_DIR/appimagetool.log" 2>&1) \
     || { tail -30 "$BUILD_DIR/appimagetool.log"; die "appimagetool failed ($BUILD_DIR/appimagetool.log)"; }
-# The sources this release hosts, and the list of all of them.
-cp "$ffmpeg_tarball" "$ffmpeg_tarball.asc" "$runtime_dir/type2-runtime-$runtime_version-source.tar.xz" "$DIST_DIR/"
-cp "$sources_txt" "$DIST_DIR/orbis-reframe-$version-appimage-sources.txt"
-# No checksum for the signature (it is the tarball's check) or the .zsync
-# (only update tools read it, and they check the AppImage against the hash
-# in it).
-(cd "$DIST_DIR" && for f in *; do
-    [[ "$f" == *.asc || "$f" == *.zsync ]] || sha256sum "$f" > "$f.sha256"
-done)
+# The sources this release hosts, with the list of all of them.
+hosted=("$ffmpeg_tarball" "$ffmpeg_tarball.asc" "$runtime_dir/type2-runtime-$runtime_version-source.tar.xz")
+sources_tar="$DIST_DIR/orbis-reframe-$version-appimage-sources.tar"
+make_sources_tar "$(basename "$sources_tar" .tar)" "$sources_txt" "${hosted[@]}"
+# No checksum for the .zsync: only update tools read it, and they check the
+# AppImage against the hash in it.
+(cd "$DIST_DIR" && sha256sum -- "$(basename "$appimage")" "$(basename "$sources_tar")" > SHA256SUMS)
 
 # --- cheap checks, on the unpacked AppImage
 echo "== checks"
@@ -423,8 +423,8 @@ for p in $(grep -v -e '^#' -e '^$' "$REPO_ROOT/packaging/appimage/qt-plugins.txt
 done
 
 # The manifest names every bundled library, each package it names has its
-# licence texts, and the sources list is in the AppImage and next to it with
-# the sources it says the release hosts.
+# licence texts, and the sources list is in the AppImage and in the sources
+# archive, with the sources it says the release hosts.
 doc="$root/usr/share/doc/orbis-reframe"
 if [[ -f "$doc/bundled.txt" ]]; then
     while IFS= read -r rel; do
@@ -437,11 +437,9 @@ if [[ -f "$doc/bundled.txt" ]]; then
 else
     echo "FAIL: no usr/share/doc/orbis-reframe/bundled.txt" >&2; fail=1
 fi
-cmp -s "$doc/licenses/appimage-sources.txt" "$DIST_DIR/orbis-reframe-$version-appimage-sources.txt" \
-    || { echo "FAIL: the sources list isn't in the AppImage and next to it" >&2; fail=1; }
-for f in "$(basename "$ffmpeg_tarball")" "$(basename "$ffmpeg_tarball").asc" "type2-runtime-$runtime_version-source.tar.xz"; do
-    [[ -f "$DIST_DIR/$f" ]] || { echo "FAIL: $f (named in the sources list) isn't in $DIST_DIR" >&2; fail=1; }
-done
+cmp -s "$doc/licenses/appimage-sources.txt" "$sources_txt" \
+    || { echo "FAIL: the sources list isn't in the AppImage" >&2; fail=1; }
+check_sources_tar "$sources_tar" "$sources_txt" "${hosted[@]##*/}" || fail=1
 "$REPO_ROOT/scripts/third_party_tables.sh" --check || fail=1
 
 check_install_tree "$root/usr" || fail=1

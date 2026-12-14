@@ -29,7 +29,7 @@
 # usr/share/doc/orbis-reframe/licenses/<package>/ (for Debian's packages,
 # their copyright file), which carries the notices and the acknowledgements
 # the permissive licences ask for. The `snapshot` and `hosted` rows make up
-# the release's orbis-reframe-<version>-appimage-sources.txt.
+# the list in the release's orbis-reframe-<version>-appimage-sources.tar.
 #
 # Where a package offers a choice of licences, the one named first in `why`
 # is the one we distribute under. LGPL-2.1-or-later and GPL-2.0-or-later

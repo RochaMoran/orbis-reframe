@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
 # Keep a copy of the Debian sources an AppImage release links to, in case
 # snapshot.debian.org loses them while the release is still offered
-# (docs/RELEASE.md). Reads a release's orbis-reframe-<version>-appimage-sources.txt
-# (or -windows-sources.txt: the Windows zip's MinGW-w64 runtime) and downloads each linked source package version from snapshot.debian.org
-# into DIR/<package>/<version>/ (the .dsc and its tarballs), checked against
-# the SHA-1 snapshot.debian.org files them under. A version already there is
+# (docs/RELEASE.md). Reads the sources list in a release's
+# orbis-reframe-<version>-appimage-sources.tar (or -windows-sources.tar: the
+# Windows zip's MinGW-w64 runtime), or such a list itself, and downloads each
+# linked source package version from snapshot.debian.org into
+# DIR/<package>/<version>/ (the .dsc and its tarballs), checked against the
+# SHA-1 snapshot.debian.org files them under. A version already there is
 # checked and kept, so each one is stored once however many releases link it.
 #
-#   scripts/archive_appimage_sources.sh SOURCES_TXT DIR
+#   scripts/archive_appimage_sources.sh SOURCES_TAR|SOURCES_TXT DIR
 #
 # Needs curl and jq. The sources this project hosts itself (FFmpeg, the
-# AppImage runtime, MSYS2's source packages) are on the release and not
+# AppImage runtime, MSYS2's source packages) are in that archive and not
 # fetched.
 set -euo pipefail
 
@@ -19,15 +21,23 @@ die() { echo "$*" >&2; exit 1; }
 . "$(dirname "${BASH_SOURCE[0]}")/snapshot_debian.sh"
 
 case "${1:-}" in
-    -h|--help) sed -n '2,15s/^# \{0,1\}//p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,17s/^# \{0,1\}//p' "$0"; exit 0 ;;
 esac
-[[ $# -eq 2 ]] || die "Usage: $(basename "$0") SOURCES_TXT DIR"
+[[ $# -eq 2 ]] || die "Usage: $(basename "$0") SOURCES_TAR|SOURCES_TXT DIR"
 list=$1
 dir=$2
 [[ -f "$list" ]] || die "no $list"
 command -v jq > /dev/null || die "jq isn't installed"
 listing=$(mktemp)
-trap 'rm -f "$listing"' EXIT
+extracted=$(mktemp)
+trap 'rm -f "$listing" "$extracted"' EXIT
+# The archive holds one folder, named as the archive, with the list
+# (appimage-sources.txt or windows-sources.txt) in it.
+if [[ "$list" == *.tar ]]; then
+    name=$(basename "$list" .tar)
+    tar -xOf "$list" --wildcards "$name/*-sources.txt" > "$extracted" || die "no sources list in $list"
+    list=$extracted
+fi
 unreachable="snapshot.debian.org is unreachable or overloaded; run this again later (what's already downloaded is kept)"
 
 mapfile -t urls < <(grep -o 'https://snapshot\.debian\.org/package/[^ ]*/' "$list")

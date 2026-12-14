@@ -150,8 +150,8 @@ release test's GUI run (the dev test passes without them):
   the ONNX Runtime built against, `libonnxruntime1.23` / `1.21`; `Suggests`: Mesa's
   Vulkan and VA-API drivers for AMD / Intel, and Debian's NVIDIA driver packages
   except on Ubuntu, whose names carry the driver version);
-- `orbis-reframe-<version>-source.tar.xz` (`git archive` of HEAD) and a
-  `.sha256` for each file;
+- `orbis-reframe-<version>-source.tar.xz` (`git archive` of HEAD) and
+  `SHA256SUMS` with the checksum of each file;
 - checks on the unpacked tarball: launcher, `--version`, `ldd`, bundled
   ncnn, no source-tree / `$HOME` strings, models, `desktop-file-validate`.
 
@@ -223,11 +223,11 @@ bit-identical to the others: the subject tracker set 18 keys instead of
 glibc 2.41's correctly rounded single-precision maths functions (`tanhf`,
 `erff`, `expm1f`, ...), which OpenCV's DNN and ONNX Runtime call from the
 system's libm; on older glibc they round differently. Not proven.
-Next to it go the release's files for the sources:
-`orbis-reframe-<version>-appimage-sources.txt` and the source archives it
-names (`ffmpeg-<version>.tar.xz` + `.asc`,
-`type2-runtime-<commit>-source.tar.xz`), each file with a `.sha256` except
-the `.asc` and the `.zsync`. It builds the runtime (below) on the host, then runs
+Next to it go `orbis-reframe-<version>-appimage-sources.tar`, the sources
+the release hosts in one folder (the list `appimage-sources.txt` and the
+source archives it names, `ffmpeg-<version>.tar.xz` + `.asc` and
+`type2-runtime-<commit>-source.tar.xz`), and `SHA256SUMS` for the AppImage
+and that archive (not for the `.zsync`). It builds the runtime (below) on the host, then runs
 `scripts/package_appimage.sh` in a `debian:trixie` container (`.deb`s cached
 in `tmp/package-apt-cache/appimage/`), which, on any Debian 13 system with
 the packages `package.sh` installs, can also run directly:
@@ -303,9 +303,10 @@ linuxdeploy and appimagetool are pinned by SHA-256 to tagged releases in
 `scripts/third_party_tables.sh --update` (`--check` is what the builds
 run).
 
-`scripts/archive_appimage_sources.sh SOURCES_TXT DIR` keeps a copy of the
-Debian sources a release links: it reads that release's
-`orbis-reframe-<version>-appimage-sources.txt` and downloads each linked
+`scripts/archive_appimage_sources.sh SOURCES_TAR DIR` keeps a copy of the
+Debian sources a release links: it reads the list in that release's
+`orbis-reframe-<version>-appimage-sources.tar` (or `-windows-sources.tar`)
+and downloads each linked
 version from snapshot.debian.org into `DIR/<package>/<version>/`, checked
 against snapshot's SHA-1s; versions already there are kept, so after an
 "unreachable" stop (snapshot.debian.org overloaded) running it again carries

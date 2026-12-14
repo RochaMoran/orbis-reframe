@@ -5,6 +5,7 @@
 #include <QStringList>
 #include <QThreadPool>
 
+#include <atomic>
 #include <functional>
 
 #include <map>
@@ -30,7 +31,9 @@ class Timeline;
 // A build runs on a thread of the cache's own -- a long take's track is
 // hundreds of thousands of samples, a few hundred ms to smooth, which would
 // stop the window -- and is handed over on the GUI thread (built()); until
-// then the clip has none, and playback keeps the current matrix.
+// then the clip has none, and playback keeps the current matrix. A build no
+// longer wanted (its file forgotten, its entry pushed out, the cache going)
+// is stopped.
 // Presented frames get their matrix through provider() (per frame, by the
 // frame's clip, at its own source time, on the playback thread), the stitch
 // its capture-time correction from publish()'s timings; the cache itself
@@ -46,7 +49,7 @@ class StabilizerCache : public QObject {
 
 public:
     StabilizerCache();
-    ~StabilizerCache() override; // waits for a build under way
+    ~StabilizerCache() override; // stops the builds under way, and waits for them
 
     // A file's IMU track, or null with `reading` set while it's being read
     // (null alone: it has none).
@@ -104,6 +107,7 @@ private:
         double syncMs = 0.0;
         quint64 id = 0;     // which build, so one forgotten meanwhile isn't kept
         bool ready = false; // built; until then on the pool
+        std::shared_ptr<std::atomic<bool>> stop;               // set: the build under way ends
         std::shared_ptr<const orbiscore::GyroStabilizer> stab; // null: no IMU track
     };
     static constexpr size_t kSize = 4;
@@ -117,6 +121,8 @@ private:
     // The entry for clip `c`, built or under way, or null (stabilization Off,
     // or not asked for).
     const Built *find(const ClipItem &c, double syncMs) const;
+    // `b` let go: its build, if under way, is stopped.
+    static void drop(const Built &b);
     // Build `id` is done, on the GUI thread.
     void landed(quint64 id, std::shared_ptr<const orbiscore::GyroStabilizer> stab);
 

@@ -28,6 +28,7 @@
 #include <orbis-core/media/Mp4BoxTree.h>
 #include <orbis-core/Protobuf.h>
 #include <orbis-core/stab/AxisMapFit.h>
+#include <orbis-core/stab/GyroStabilizer.h>
 #include <orbis-core/stab/Motion.h>
 #include <orbis-core/stitch/SeamAlignment.h>
 #include <orbis-core/stitch/SeamColourBlend.h>
@@ -4316,6 +4317,53 @@ void testMotion()
           same(whole.lateralG, m.lateralG) && whole.travelFit == m.travelFit);
 }
 
+// A stabilizer's build stopped part-way (a clip's settings changed again, the
+// app closing): asked through every pass, not-ready at the first stop, and
+// what it caches untouched -- the next build is the same as one never
+// stopped. Never stopped, the same as without a stop.
+void testStabilizerStop()
+{
+    std::printf("  stabilizer: a build stopped part-way\n");
+    const orbiscore::ImuTrack track = ride::record(ride::Ride{0.35}, 90.0);
+    const orbiscore::StabConfig level =
+        orbiscore::StabConfig::preset(orbiscore::StabMode::HorizonLock);
+    orbiscore::GyroStabilizer plain;
+    plain.build(track, level);
+    CHECK(plain.ready());
+    const auto sameAs = [&](const orbiscore::GyroStabilizer &g) {
+        int same = 0, looked = 0;
+        for (double t = 0.0; t < 90.0; t += 0.45, ++looked) {
+            float a[3][3], b[3][3];
+            plain.correctionMatrix(t, a);
+            g.correctionMatrix(t, b);
+            same += std::memcmp(a, b, sizeof a) == 0;
+        }
+        return looked == 200 && same == looked;
+    };
+
+    int asks = 0;
+    orbiscore::GyroStabilizer asked;
+    asked.build(track, level, 0.0, [&] {
+        ++asks;
+        return false;
+    });
+    // The samples' passes, a few thousand samples apart, and the bias fit's
+    // evaluations: some hundreds on 90 s of 1 kHz.
+    std::printf("    %zu samples, %d asks\n", track.samples.size(), asks);
+    CHECK(asks > static_cast<int>(track.samples.size() / 4096) * 4 && sameAs(asked));
+
+    for (const int at : {1, asks / 3, asks - 1}) {
+        int n = 0;
+        orbiscore::GyroStabilizer g;
+        g.build(track, level, 0.0, [&] { return ++n >= at; });
+        float m[3][3];
+        g.correctionMatrix(10.0, m);
+        CHECK(n == at && !g.ready() && m[0][0] == 1.0f && m[0][1] == 0.0f && m[1][1] == 1.0f);
+        g.build(track, level);
+        CHECK(g.ready() && sameAs(g));
+    }
+}
+
 // A GPS track timed by the camera's clock stamp, running behind the video by
 // 2.1 s at the start and 1.5 s ten minutes later, lined up against the
 // acceleration the IMU felt.
@@ -5145,6 +5193,7 @@ int main()
     testTimelapseOrientation();
     testGpsAlignedBySpeed();
     testMotion();
+    testStabilizerStop();
     testGpsAlignedByAcceleration();
     testGoproGpmf();
     testGoproModes();

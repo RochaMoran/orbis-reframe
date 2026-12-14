@@ -1291,6 +1291,46 @@ void testStabilizerCache()
     std::this_thread::sleep_for(std::chrono::milliseconds(100)); // the forgotten one, if late
     QCoreApplication::processEvents();
     CHECK(built == 3 && !cache.ensure(*tl.clipById(a), std::nan("")));
+
+    // A long take's build stopped: the cache going doesn't wait for it to
+    // finish. 15 min at 1 kHz.
+    auto take = std::make_shared<orbiscore::ImuTrack>();
+    for (int i = 0; i < 900000; ++i) {
+        orbiscore::ImuSample s;
+        s.timestamp = static_cast<uint64_t>(i) * 1000;
+        s.accel[1] = 1.0;
+        s.gyro[0] = 0.3 * std::sin(i * 0.004);
+        s.gyro[2] = 0.2 * std::cos(i * 0.007);
+        take->samples.push_back(s);
+    }
+    const orbiscore::StabConfig level =
+        orbiscore::StabConfig::preset(orbiscore::StabMode::HorizonLock);
+    const auto t0 = std::chrono::steady_clock::now();
+    CHECK(ReframeExportController::buildStabilizer(*take, level, 0.0));
+    const auto t1 = std::chrono::steady_clock::now();
+    long long goneMs = 0;
+    {
+        auto going = std::make_unique<StabilizerCache>();
+        going->setTracks([&](const QString &, bool &pending) {
+            pending = false;
+            return std::shared_ptr<const orbiscore::ImuTrack>(take);
+        });
+        Timeline lt;
+        const int id = lt.appendClip("/c/take.insv", 900000, 30.0);
+        lt.setClipStabilization(id, level);
+        CHECK(going->ensure(*lt.clipById(id), std::nan("")));
+        std::this_thread::sleep_for(std::chrono::milliseconds(20)); // under way
+        const auto t2 = std::chrono::steady_clock::now();
+        going.reset();
+        goneMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                     std::chrono::steady_clock::now() - t2)
+                     .count();
+    }
+    const long long buildMs =
+        std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count();
+    std::printf("stabilizer cache: a 15 min build takes %lld ms; the cache went in %lld ms\n",
+                buildMs, goneMs);
+    CHECK(goneMs * 4 < buildMs);
 }
 
 void testTracksOnRealClips(const std::filesystem::path &root)
@@ -1376,8 +1416,8 @@ void testTracksOnRealClips(const std::filesystem::path &root)
                        }) != nullptr;
         back = std::chrono::steady_clock::now();
     }).join();
-    // Still reading the track: the cache going stops it. (Past it, the
-    // motion is worked out before the stop is heard.)
+    // Still reading the track: the cache going stops it. (Past it, it stops
+    // working out the motion.)
     const bool stillReading = cache->trackPending(longest);
     const auto t1 = std::chrono::steady_clock::now();
     cache.reset();

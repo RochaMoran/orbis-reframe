@@ -12,6 +12,24 @@ namespace orbiscore {
 
 namespace {
 
+// A build's stop (GyroStabilizer::build), asked every kEvery rounds of a
+// loop over the samples; once it has said stop, it stays stopped.
+class StopAsk {
+public:
+    explicit StopAsk(const std::function<bool()> &fn)
+        : m_fn(fn)
+    {
+    }
+    bool now() { return m_stopped || (m_fn && (m_stopped = m_fn())); }
+    bool at(size_t i) { return m_stopped || (i % kEvery == 0 && now()); }
+    bool stopped() const { return m_stopped; }
+
+private:
+    static constexpr size_t kEvery = 4096;
+    const std::function<bool()> &m_fn;
+    bool m_stopped = false;
+};
+
 // --- quaternion algebra (w,x,y,z; unit = body->world) -----------------------
 
 struct Q {
@@ -164,7 +182,8 @@ struct BiasFit {
 };
 
 BiasFit fitGyroBias(const std::vector<std::array<double, 3>> &rate, const std::vector<double> &dt,
-                    const std::vector<std::array<double, 3>> &up, const std::vector<size_t> &sel)
+                    const std::vector<std::array<double, 3>> &up, const std::vector<size_t> &sel,
+                    StopAsk &stop)
 {
     BiasFit fit;
     const size_t m = sel.size();
@@ -177,6 +196,8 @@ BiasFit fitGyroBias(const std::vector<std::array<double, 3>> &rate, const std::v
     const size_t nb = (rate.size() + kBlock - 1) / kBlock;
     std::vector<std::array<double, 4>> blk(nb, {0.0, 0.0, 0.0, 0.0}); // dx dy dz T
     for (size_t i = 1; i < rate.size(); ++i) {
+        if (stop.at(i))
+            return fit;
         if (dt[i] <= 0.0 || dt[i] >= 0.2)
             continue;
         auto &bl = blk[i / kBlock];
@@ -224,9 +245,12 @@ BiasFit fitGyroBias(const std::vector<std::array<double, 3>> &rate, const std::v
     double cost = eval(b, r, g);
     double lambda = 1e-3;
     constexpr double kH = 1e-4; // rad/s, numeric-Jacobian step
+    // Each evaluation runs over the whole clip: the stop is asked before each.
     for (int it = 0; it < 12; ++it) {
         std::vector<double> J[3];
         for (int p = 0; p < 3; ++p) {
+            if (stop.now())
+                return fit;
             double bp[3] = {b[0], b[1], b[2]}, gp[3];
             bp[p] += kH;
             eval(bp, rp, gp);
@@ -245,6 +269,8 @@ BiasFit fitGyroBias(const std::vector<std::array<double, 3>> &rate, const std::v
         const double ridge = 1e-4 * (A[0][0] + A[1][1] + A[2][2]) / 3.0 + 1e-12;
         bool improved = false;
         for (int tries = 0; tries < 6 && !improved; ++tries) {
+            if (stop.now())
+                return fit;
             double M[3][3];
             for (int p = 0; p < 3; ++p)
                 for (int s = 0; s < 3; ++s)
@@ -344,7 +370,7 @@ void boxBlur3(std::vector<std::array<double, 4>> &v, size_t w)
 // with no quiet samples hold the clip-wide mean.
 void levelTrack(const std::vector<double> &tSec, std::vector<std::array<double, 4>> &qTrack,
                 const std::vector<std::array<double, 3>> &up, const std::vector<char> &quiet,
-                double sigmaSec, double outlierDeg)
+                double sigmaSec, double outlierDeg, StopAsk &stop)
 {
     constexpr double kBinSec = 0.1;
     const size_t n = qTrack.size();
@@ -354,6 +380,8 @@ void levelTrack(const std::vector<double> &tSec, std::vector<std::array<double, 
     auto bin = [&](size_t i) { return std::min(nb - 1, static_cast<size_t>(tSec[i] / kBinSec)); };
     std::vector<std::array<double, 3>> w(n, {0.0, 1.0, 0.0});
     for (size_t i = 0; i < n; ++i) {
+        if (stop.at(i))
+            return;
         if (!quiet[i])
             continue;
         double R[3][3];
@@ -369,6 +397,8 @@ void levelTrack(const std::vector<double> &tSec, std::vector<std::array<double, 
         std::vector<std::array<double, 4>> acc(nb, {0.0, 0.0, 0.0, 0.0});
         double tot[3] = {0, 0, 0};
         for (size_t i = 0; i < n; ++i) {
+            if (stop.at(i))
+                return;
             if (!quiet[i])
                 continue;
             const size_t b = bin(i);
@@ -395,6 +425,8 @@ void levelTrack(const std::vector<double> &tSec, std::vector<std::array<double, 
         }
     }
     for (size_t i = 0; i < n; ++i) {
+        if (stop.at(i))
+            return;
         // Linear between bin centres.
         const double x = std::clamp(tSec[i] / kBinSec - 0.5, 0.0, static_cast<double>(nb - 1));
         const size_t b0 = static_cast<size_t>(x), b1 = std::min(nb - 1, b0 + 1);
@@ -424,7 +456,7 @@ void levelTrack(const std::vector<double> &tSec, std::vector<std::array<double, 
 // about +Y by the sum. The clip's mean heading stays where the gyro put it.
 void headTrack(const std::vector<double> &tSec, std::vector<std::array<double, 4>> &qTrack,
                const std::vector<std::array<double, 3>> &north, const std::vector<char> &ok,
-               double sigmaSec)
+               double sigmaSec, StopAsk &stop)
 {
     constexpr double kBinSec = 0.1;
     const size_t n = qTrack.size();
@@ -435,6 +467,8 @@ void headTrack(const std::vector<double> &tSec, std::vector<std::array<double, 4
     std::vector<std::array<double, 3>> dir(nb, {0.0, 0.0, 0.0});
     double tot[2] = {0, 0};
     for (size_t i = 0; i < n; ++i) {
+        if (stop.at(i))
+            return;
         if (!ok[i])
             continue;
         double R[3][3];
@@ -487,6 +521,8 @@ void headTrack(const std::vector<double> &tSec, std::vector<std::array<double, 4
     for (size_t b = 0; b < nb; ++b)
         rest[b] = acc[b][3] > 1e-9 ? acc[b][0] / acc[b][3] : 0.0;
     for (size_t i = 0; i < n; ++i) {
+        if (stop.at(i))
+            return;
         // Linear between bin centres.
         const double x = std::clamp(tSec[i] / kBinSec - 0.5, 0.0, static_cast<double>(nb - 1));
         const size_t b0 = static_cast<size_t>(x), b1 = std::min(nb - 1, b0 + 1);
@@ -592,7 +628,8 @@ StabConfig StabConfig::preset(StabMode m)
     return c;
 }
 
-void GyroStabilizer::build(const ImuTrack &track, const StabConfig &cfg, double syncAdjustSec)
+void GyroStabilizer::build(const ImuTrack &track, const StabConfig &cfg, double syncAdjustSec,
+                           const std::function<bool()> &stop)
 {
     StabConfig c = cfg;
     if (c.gyroAxes.empty())
@@ -602,9 +639,9 @@ void GyroStabilizer::build(const ImuTrack &track, const StabConfig &cfg, double 
     if (cfg.timeOffsetSec == 0.0f && track.hasOffset && (!track.samples.empty() || orientationOnly))
         c.timeOffsetSec = static_cast<float>(track.offsetSec + syncAdjustSec);
     if (orientationOnly)
-        buildOrientationOnly(track.orientation, c);
-    else
-        buildTrack(track.samples, track.orientation, c);
+        buildOrientationOnly(track.orientation, c); // the frames alone: quick
+    else if (!buildTrack(track.samples, track.orientation, c, stop))
+        return; // stopped
     m_clockRate = track.clockRate;
     m_captureScale = track.captureScale > 0.0 ? track.captureScale : 1.0;
     m_readoutSec = track.readoutSec;
@@ -730,9 +767,20 @@ void GyroStabilizer::build(const std::vector<orbiscore::ImuSample> &imu, const S
     buildTrack(imu, {}, cfg);
 }
 
-void GyroStabilizer::buildTrack(const std::vector<orbiscore::ImuSample> &imu,
-                                const std::vector<OrientationSample> &ref, const StabConfig &cfg)
+bool GyroStabilizer::buildTrack(const std::vector<orbiscore::ImuSample> &imu,
+                                const std::vector<OrientationSample> &ref, const StabConfig &cfg,
+                                const std::function<bool()> &stopFn)
 {
+    StopAsk stop(stopFn);
+    // Stopped: not-ready, as with no track. The track cache keeps what it
+    // had, which is still right for its own key.
+    const auto abandon = [&] {
+        m_ready = false;
+        m_cfg = cfg;
+        m_t.clear();
+        m_qRaw.clear();
+        return false;
+    };
     m_clockRate = 0.0;    // build(ImuTrack, ...) sets it after this returns
     m_captureScale = 1.0; // as m_clockRate
     m_readoutSec = 0.0;
@@ -741,11 +789,8 @@ void GyroStabilizer::buildTrack(const std::vector<orbiscore::ImuSample> &imu,
     m_frameOffset = 0.0;
     m_orientationOnly = false;
     if (cfg.mode == StabMode::Off || imu.size() < 2) {
-        m_ready = false;
-        m_cfg = cfg;
-        m_t.clear();
-        m_qRaw.clear();
-        return;
+        abandon();
+        return true;
     }
 
     const bool fuse = cfg.horizonLockAmount > 0.0f;
@@ -765,13 +810,17 @@ void GyroStabilizer::buildTrack(const std::vector<orbiscore::ImuSample> &imu,
         m_levelFwd = tc.levelFwd;
         m_mountLevel = tc.mountLevel;
         lockHeading();
-        return;
+        return true;
     }
+    if (stop.now())
+        return abandon();
 
     std::vector<orbiscore::ImuSample> s = imu;
     std::sort(s.begin(), s.end(), [](const orbiscore::ImuSample &a, const orbiscore::ImuSample &b) {
         return a.timestamp < b.timestamp;
     });
+    if (stop.now())
+        return abandon();
 
     const AxisMap am = ParseAxisMap(cfg.gyroAxes);
     const double t0 = static_cast<double>(s.front().timestamp);
@@ -794,6 +843,8 @@ void GyroStabilizer::buildTrack(const std::vector<orbiscore::ImuSample> &imu,
         northOk.assign(s.size(), 0);
         size_t j = 0;
         for (size_t i = 0; i < s.size(); ++i) {
+            if (stop.at(i))
+                return abandon();
             const uint64_t ts = s[i].timestamp;
             if (ts < upFirst || ts > upLast)
                 continue;
@@ -948,6 +999,8 @@ void GyroStabilizer::buildTrack(const std::vector<orbiscore::ImuSample> &imu,
         const double fc = accelFc > 0.0 ? accelFc : 1.5;
         double lp[3] = {0, 0, 0};
         for (size_t i = 0; i < n; ++i) {
+            if (stop.at(i))
+                return abandon();
             double a[3];
             for (int k = 0; k < 3; ++k)
                 a[k] = am.sign[k] * s[i].accel[am.idx[k]];
@@ -975,12 +1028,16 @@ void GyroStabilizer::buildTrack(const std::vector<orbiscore::ImuSample> &imu,
         // Zero-phase: one pole forwards, then backwards over the result.
         double y = 0.0;
         for (size_t i = 1; i < n; ++i) {
+            if (stop.at(i))
+                return abandon();
             if (dts[i] > 0.0 && dts[i] < 0.2)
                 y += (1.0 - std::exp(-kTwoPi * kTurnHeadingHz * dts[i])) * (yawRate[i] - y);
             yawRate[i] = y;
         }
         y = 0.0;
         for (size_t i = n; i-- > 1;) {
+            if (stop.at(i))
+                return abandon();
             if (dts[i] > 0.0 && dts[i] < 0.2)
                 y += (1.0 - std::exp(-kTwoPi * kTurnHeadingHz * dts[i])) * (yawRate[i] - y);
             yawRate[i] = y;
@@ -1009,7 +1066,9 @@ void GyroStabilizer::buildTrack(const std::vector<orbiscore::ImuSample> &imu,
         for (size_t i = 0; i < n; ++i)
             if (quiet[i] && (c++ % stride) == 0)
                 sel.push_back(i);
-        const BiasFit fit = fitGyroBias(rate, dts, up, sel);
+        const BiasFit fit = fitGyroBias(rate, dts, up, sel, stop);
+        if (stop.stopped())
+            return abandon();
         if (fit.ok) {
             fitted = true;
             for (int k = 0; k < 3; ++k) {
@@ -1084,6 +1143,8 @@ void GyroStabilizer::buildTrack(const std::vector<orbiscore::ImuSample> &imu,
     double yawLp = 0.0; // low-passed world yaw rate, for the turn freeze
 
     for (size_t i = 1; i < s.size(); ++i) {
+        if (stop.at(i))
+            return abandon();
         const double t = (static_cast<double>(s[i].timestamp) - t0) * tScale;
         const double dt =
             (static_cast<double>(s[i].timestamp) - static_cast<double>(s[i - 1].timestamp)) *
@@ -1144,10 +1205,12 @@ void GyroStabilizer::buildTrack(const std::vector<orbiscore::ImuSample> &imu,
     // Against a true up the anchor can be much firmer: 2 s takes the gyro's
     // drift out within seconds, and nothing it is fed is an outlier to drop.
     if (fitted)
-        levelTrack(tSec, qTrack, up, quiet, haveRef ? 2.0 : 20.0, haveRef ? 180.0 : 5.0);
+        levelTrack(tSec, qTrack, up, quiet, haveRef ? 2.0 : 20.0, haveRef ? 180.0 : 5.0, stop);
     // The heading likewise, once level, where the reference has a north.
-    if (fuse && haveRef)
-        headTrack(tSec, qTrack, refNorth, northOk, 2.0);
+    if (fuse && haveRef && !stop.stopped())
+        headTrack(tSec, qTrack, refNorth, northOk, 2.0, stop);
+    if (stop.stopped())
+        return abandon();
 
     m_levelFwd = {0.0, 0.0, -1.0};
     m_mountLevel = {1.0, 0.0, 0.0, 0.0};
@@ -1161,6 +1224,7 @@ void GyroStabilizer::buildTrack(const std::vector<orbiscore::ImuSample> &imu,
     m_levelFwd = tc.levelFwd;
     m_mountLevel = tc.mountLevel;
     lockHeading();
+    return true;
 }
 
 void GyroStabilizer::setMountLevel(const double sumUp[3], long n)

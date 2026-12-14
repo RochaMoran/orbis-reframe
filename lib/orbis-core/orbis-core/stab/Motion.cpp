@@ -81,7 +81,7 @@ MotionTrack BuildMotion(const ImuTrack &track, const std::function<bool()> &stop
     if (stopped())
         return out;
     GyroStabilizer level;
-    level.build(track, StabConfig::preset(StabMode::HorizonLock));
+    level.build(track, StabConfig::preset(StabMode::HorizonLock), 0.0, stop);
     if (!level.ready() || stopped())
         return out;
 

@@ -69,10 +69,11 @@ public:
     static stitch::CaptureTiming
     captureTimingFor(std::shared_ptr<const orbiscore::GyroStabilizer> stab);
     // A stabilizer from a clip's IMU track `imu` under `config`, with the
-    // source's sync fine-tune `syncMs`. Null when it can't be built.
+    // source's sync fine-tune `syncMs`. Null when it can't be built, or when
+    // `stop` (asked as it goes, GyroStabilizer::build) said stop.
     static std::shared_ptr<const orbiscore::GyroStabilizer>
     buildStabilizer(const orbiscore::ImuTrack &imu, const orbiscore::StabConfig &config,
-                    double syncMs);
+                    double syncMs, const std::function<bool()> &stop = {});
 
     // How far waiting for a track has come, 0..1; returning false stops the
     // wait (camera::ReadProgress).
@@ -114,7 +115,8 @@ public:
         orbiscore::StabConfig stabConfig;
         double stabSyncMs = 0.0;
         // Build `stab` from `stabTrack`, if it's still to be built; `progress`
-        // follows the wait for the track. False when it stopped the wait.
+        // follows the wait for the track, and is asked at 1 while the
+        // stabilizer is built. False when it stopped the wait or the build.
         bool buildStab(const WaitProgress &progress = {});
         // The Colour panel grade (its LUT and four adjustments), static for
         // the whole clip (no colour keyframing). Default => neutral.

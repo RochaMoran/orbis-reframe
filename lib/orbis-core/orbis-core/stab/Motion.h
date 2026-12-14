@@ -50,8 +50,8 @@ struct MotionTrack {
 // values all NaN. Levels the camera as Horizon lock does
 // (GyroStabilizer, its default settings -- not the clip's own, so the values
 // don't change with the Stabilization panel). ~0.5 s for a 4 min X5 clip.
-// `stop` (optional), asked now and then (not during the levelling's own
-// build), ends it early when it returns true: the result is then empty.
+// `stop` (optional), asked now and then (the levelling's build too), ends it
+// early when it returns true: the result is then empty.
 MotionTrack BuildMotion(const ImuTrack &track, const std::function<bool()> &stop = {});
 
 } // namespace orbiscore

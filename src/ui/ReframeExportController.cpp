@@ -44,10 +44,11 @@ ReframeExportController::captureTimingFor(std::shared_ptr<const orbiscore::GyroS
 
 std::shared_ptr<const orbiscore::GyroStabilizer>
 ReframeExportController::buildStabilizer(const orbiscore::ImuTrack &imu,
-                                         const orbiscore::StabConfig &config, double syncMs)
+                                         const orbiscore::StabConfig &config, double syncMs,
+                                         const std::function<bool()> &stop)
 {
     auto stab = std::make_shared<orbiscore::GyroStabilizer>();
-    stab->build(imu, config, syncMs / 1000.0);
+    stab->build(imu, config, syncMs / 1000.0, stop);
     return stab->ready() ? stab : nullptr;
 }
 
@@ -63,9 +64,11 @@ bool ReframeExportController::ClipJob::buildStab(const WaitProgress &progress)
     const auto imu = stabTrack(follow);
     if (stopped)
         return false;
-    stabTrack = nullptr;
     if (imu)
-        stab = buildStabilizer(*imu, stabConfig, stabSyncMs);
+        stab = buildStabilizer(*imu, stabConfig, stabSyncMs, [&] { return !follow(1.0); });
+    if (stopped)
+        return false; // stabTrack kept: built again when asked again
+    stabTrack = nullptr;
     return true;
 }
 

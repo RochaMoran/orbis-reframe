@@ -3,6 +3,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -217,7 +218,11 @@ public:
     // the track's map. `syncAdjustSec` is added to the track's offset (not to
     // an override): the clip's measured fine-tune (orbiscore::SyncEstimator /
     // stitch::MeasureClipSync), since the file only pins the sync to a few ms.
-    void build(const ImuTrack &track, const StabConfig &cfg, double syncAdjustSec = 0.0);
+    // `stop`, if given, is asked every few thousand samples of each pass
+    // (a long take's build is a few hundred ms); once it says true the build
+    // ends there and leaves the stabilizer not-ready.
+    void build(const ImuTrack &track, const StabConfig &cfg, double syncAdjustSec = 0.0,
+               const std::function<bool()> &stop = {});
 
     // How far the camera turned between video times tSec and tSec + dtSec, as
     // a rotation vector (axis * angle, rad) in the body (= stitched sphere)
@@ -276,9 +281,11 @@ public:
 
 private:
     // Both build()s: `ref` is the track's ImuTrack::orientation (empty:
-    // level against the accelerometer, the heading the gyro's alone).
-    void buildTrack(const std::vector<orbiscore::ImuSample> &imu,
-                    const std::vector<OrientationSample> &ref, const StabConfig &cfg);
+    // level against the accelerometer, the heading the gyro's alone). False
+    // when `stop` ended it, the stabilizer then not-ready.
+    bool buildTrack(const std::vector<orbiscore::ImuSample> &imu,
+                    const std::vector<OrientationSample> &ref, const StabConfig &cfg,
+                    const std::function<bool()> &stop = {});
     // build(ImuTrack, ...) on a track with an orientation and no samples:
     // the orientation itself (its up and north) is the raw track.
     void buildOrientationOnly(const std::vector<OrientationSample> &ref, const StabConfig &cfg);

@@ -42,7 +42,7 @@
 // reading the file again. A track nobody asked for, or an older file's, is
 // dropped, its GPS and motion kept, and read again when asked for. A file
 // replaced in place is forgotten (forget()). A read still running when the
-// cache goes is stopped, before the motion is worked out at the latest.
+// cache goes is stopped, and so is the motion worked out after it.
 class TelemetryCache : public QObject {
     Q_OBJECT
 

@@ -24,17 +24,26 @@ StabilizerCache::StabilizerCache()
 StabilizerCache::~StabilizerCache()
 {
     // A build hands its result to this object: none may be left running.
+    for (const Built &b : m_built)
+        drop(b);
     m_pool.clear();
     m_pool.waitForDone();
+}
+
+void StabilizerCache::drop(const Built &b)
+{
+    if (b.stop)
+        b.stop->store(true, std::memory_order_relaxed);
 }
 
 void StabilizerCache::setTracks(TrackFn tracks) { m_tracks = std::move(tracks); }
 
 void StabilizerCache::forget(const QStringList &paths)
 {
-    m_built.erase(std::remove_if(m_built.begin(), m_built.end(),
-                                 [&](const Built &b) { return paths.contains(b.path); }),
-                  m_built.end());
+    const auto gone = std::stable_partition(
+        m_built.begin(), m_built.end(), [&](const Built &b) { return !paths.contains(b.path); });
+    std::for_each(gone, m_built.end(), drop);
+    m_built.erase(gone, m_built.end());
 }
 
 PlaybackController::StabProvider StabilizerCache::provider() const
@@ -86,14 +95,23 @@ bool StabilizerCache::ensure(const ClipItem &c, double syncMs)
     built.config = c.stabilization;
     built.syncMs = orZero(syncMs);
     built.id = ++m_nextId;
-    if (m_built.size() >= kSize)
+    built.stop = std::make_shared<std::atomic<bool>>(false);
+    if (m_built.size() >= kSize) {
+        drop(m_built.front());
         m_built.erase(m_built.begin());
+    }
     m_built.push_back(built);
     // A file without a track is handed over the same way, so built() always
-    // follows a true here.
+    // follows a true here. A stopped one hands over nothing that's kept: its
+    // entry is gone.
     m_pool.start([this, id = built.id, imu = std::move(imu), config = built.config,
-                  sync = built.syncMs] {
-        auto stab = imu ? ReframeExportController::buildStabilizer(*imu, config, sync) : nullptr;
+                  sync = built.syncMs, stop = built.stop] {
+        auto stab =
+            imu ? ReframeExportController::buildStabilizer(
+                      *imu, config, sync, [&stop] { return stop->load(std::memory_order_relaxed); })
+                : nullptr;
+        if (stop->load(std::memory_order_relaxed))
+            return; // no longer wanted
         QMetaObject::invokeMethod(
             this, [this, id, stab = std::move(stab)] { landed(id, stab); }, Qt::QueuedConnection);
     });

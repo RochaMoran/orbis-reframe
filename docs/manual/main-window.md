@@ -198,8 +198,9 @@ audio tracks, the overlays. A click on the **Video** track's header folds
 its sound tracks away and brings them back; an overlay track has a
 triangle for its audio track.
 
-Clicking a clip selects it. It doesn't move the playhead: only the ruler
-and the player bar's progress bar do that. [The timeline](timeline.md) explains how to arrange, trim, split and
+Clicking a clip selects it. If the playhead isn't in that clip, it goes to
+the clip's first frame, so the clip you change is the one you see.
+[The timeline](timeline.md) explains how to arrange, trim, split and
 speed up clips.
 
 ## The player bar

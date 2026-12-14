@@ -35,10 +35,10 @@ reach past that end are cut off.
 
 ## Moving around
 
-Only the ruler (and the player bar's progress bar under the viewport) moves
-the playhead. Click on it to jump to a frame, or drag along it to scrub
-through the video. Clicking a clip selects it but leaves
-the playhead where it is.
+The ruler (and the player bar's progress bar under the viewport) moves the
+playhead. Click on it to jump to a frame, or drag along it to scrub through
+the video. Clicking a clip selects it, and moves the playhead to the clip's
+first frame if it was outside the clip.
 
 | Key | Moves the playhead |
 |---|---|
@@ -119,9 +119,10 @@ it, insert another clip before or after it, copy or paste its colour grade
   the same way. Dropped anywhere else, they become pictures in picture
   ([below](#audio-and-overlay-tracks)).
 
-The clip added is selected (the last one, when you add several), so the
-sidebar shows its settings and `Delete` takes it out again; `Esc` clears
-the selection.
+The clip added is selected (the last one, when you add several) and the
+playhead goes to its first frame, so the viewport shows it, the sidebar
+shows its settings and `Delete` takes it out again; `Esc` clears the
+selection.
 
 You can add the same `.insv` file more than once, for example to use two
 different parts of a long recording.
@@ -148,10 +149,14 @@ stabilization, the number-plate blur, and stitching.
 ### Selecting a clip
 
 Click a clip to select it. The settings sidebar's sections (stabilization,
-colour, audio and so on) now change this clip, even when the playhead is
-somewhere else. Press `Esc` to clear the selection. The sections then follow
-the clip under the playhead again. The clip they're changing always has an
-orange outline.
+colour, audio and so on) now change this clip. A selected clip always holds
+the playhead: if the playhead was somewhere else, it goes to the clip's
+first frame, so the clip you change is the one in the viewport, and `K`
+keys the same clip the sections change. Moving the playhead out of the
+clip -- with the ruler, the arrow keys, or by playing on past its end --
+clears the selection, and so does `Esc`. The sections then follow the clip
+under the playhead. The clip they're changing always has an orange
+outline.
 
 ### Reordering
 
@@ -172,9 +177,8 @@ trim the clip longer again (`Ctrl+Z` does bring them back).
 - The **Restore** button in the edit toolbar (`R`) gives the clip its full
   length back.
 
-`[`, `]` and **Restore** work on the selected clip, or on the clip under the
-playhead if none is selected. With a selected clip, the playhead has to be
-inside that clip.
+`[`, `]` and **Restore** work on the clip under the playhead, which is the
+selected clip when there is one.
 
 ### Splitting
 
@@ -194,8 +198,9 @@ the cut goes to both.
 Right-click a clip and choose **Duplicate**. A copy goes right after it,
 with everything the clip has: trims, speed, reframe keyframes,
 highlight marks, stabilization, stitching, colour, privacy blur, and its sound on the audio
-tracks. The clips after it move up to make room. The copy is selected, so
-the settings sidebar changes the copy, not the original. Use it to show the
+tracks. The clips after it move up to make room. The copy is selected and
+the playhead goes to it, so the settings sidebar changes the copy, not the
+original. Use it to show the
 same moment twice, say once from the front and once from behind, with
 different reframe keyframes.
 

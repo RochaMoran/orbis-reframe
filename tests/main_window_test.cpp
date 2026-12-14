@@ -1344,6 +1344,12 @@ void testTimelineFileRemoval(const Ctx &c)
         settle(c);
     }
 
+    // With no clip left, K has nothing to key and says so.
+    if (auto *notice = find<QLabel>(c.w, "editNotice"); notice && c.timeline->count() == 0) {
+        key(c, Qt::Key_K);
+        CHECK(notice->text().contains(QLatin1String("put one on the timeline first")));
+    }
+
     // The same for a permanent delete.
     writeFile(c.clipA);
     writeFile(c.clipB);
@@ -1686,6 +1692,69 @@ void testKeyLaneDelete(const Ctx &c)
 // Copy keyframe / Paste keyframe in the Reframe section: the key at the
 // playhead goes to the clipboard, and the copy lands at a later playhead with
 // its view and easing.
+// A selected video clip always holds the playhead, so the panels and K act
+// on the clip in view: selecting one away from the playhead moves it to the
+// clip's first frame, one under it leaves it be, and the playhead leaving
+// the clip -- a seek, or playing on -- ends the selection.
+void testSelectionHoldsPlayhead(const Ctx &c)
+{
+    if (c.timeline->count() < 2)
+        return;
+    auto *play = find<QToolButton>(c.w, "playerPlayButton");
+    QAction *undo = action(c, "undoAction");
+    if (!play || !undo)
+        return;
+    const int a = c.timeline->clipAt(0).id;
+    const int b = c.timeline->clipAt(1).id;
+    const qint64 startB = c.timeline->clipToTimeline(1, 0);
+    const auto selected = [&] { return c.timelineWidget->selectedMainClipIds(); };
+    CHECK(seekTo(c, 500));
+    settle(c);
+
+    // Under the playhead: it stays.
+    emit c.timelineWidget->clipSelected(a);
+    settle(c);
+    CHECK(c.timelineWidget->playhead() == 500 && selected() == QVector<int>{a});
+    // Away from it: to its first frame, and K keys it.
+    emit c.timelineWidget->clipSelected(b);
+    CHECK(waitFor([&] { return c.timelineWidget->playhead() == startB; }));
+    settle(c);
+    CHECK(selected() == QVector<int>{b});
+    const int keysA = c.timeline->clipById(a)->reframe.count();
+    const int keysB = c.timeline->clipById(b)->reframe.count();
+    key(c, Qt::Key_K);
+    CHECK(c.timeline->clipById(a)->reframe.count() == keysA);
+    CHECK(c.timeline->clipById(b)->reframe.count() == keysB + 1);
+    settle(c);
+    undo->trigger();
+    settle(c);
+    CHECK(c.timeline->clipById(c.timeline->clipAt(1).id)->reframe.count() == keysB);
+
+    // Moving inside it keeps it; leaving it ends it, and the next clip isn't
+    // selected in its place.
+    emit c.timelineWidget->clipSelected(c.timeline->clipAt(1).id);
+    settle(c);
+    CHECK(seekTo(c, startB + 300));
+    settle(c);
+    CHECK(selected() == QVector<int>{c.timeline->clipAt(1).id});
+    CHECK(seekTo(c, 500));
+    settle(c);
+    CHECK(selected().isEmpty());
+
+    // While playing: the selection holds once the playhead is in it, though
+    // ticks from before the seek still come in; playing on stays in it.
+    play->click();
+    CHECK(waitFor([&] { return c.timelineWidget->playhead() > 600; }));
+    emit c.timelineWidget->clipSelected(c.timeline->clipAt(1).id);
+    CHECK(waitFor([&] { return c.timelineWidget->playhead() > startB + 300; }));
+    CHECK(selected() == QVector<int>{c.timeline->clipAt(1).id});
+    play->click();
+    settle(c);
+    CHECK(seekTo(c, 500));
+    settle(c);
+    CHECK(selected().isEmpty());
+}
+
 void testReframeKeyCopyPaste(const Ctx &c)
 {
     if (c.timeline->count() < 1)
@@ -5596,6 +5665,7 @@ int main(int argc, char **argv)
             testKeyOnTrimOut(c);
             testNumberFieldLetters(c);
             testKeyLaneDelete(c);
+            testSelectionHoldsPlayhead(c);
             testReframeKeyCopyPaste(c);
             testReframeKeyPasteOnOtherClip(c);
             testReframeKeyPasteReplacesNearKey(c);

@@ -27,8 +27,8 @@ Open the media sidebar's **Effects** tab
   choose **Add to the clip at the playhead**) to put it on the selected
   clip, or else the clip under the playhead.
 
-The clip is then selected and the settings sidebar shows its **Effects**
-section, in the **Video** tab
+The clip is then selected (the playhead goes into it) and the settings
+sidebar shows its **Effects** section, in the **Video** tab
 (<img src="images/icons/tab-video.png" width="24" alt="">), under
 **Colour**. A clip has each effect once: putting one on a clip that has it
 already leaves it as it is. A clip has one colour look too, but a new one

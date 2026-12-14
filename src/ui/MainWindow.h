@@ -775,6 +775,9 @@ private:
     int m_clipId = 0;
     int m_selectedTrackClipId = -1;           // an audio clip selected on the timeline
     int m_selectedClipId = 0;                 // a video clip selected on the timeline
+    // Selecting a clip away from the playhead seeks into it; until that seek
+    // is applied, ticks from the old position mustn't read as leaving it.
+    bool m_selectSeekPending = false;
     int m_selectedTransition = 0;             // a transition selected: the clip before its cut
     std::unique_ptr<TrackFiles> m_trackFiles; // audio files and overlay videos onto tracks
     WaveformCache *m_waveforms = nullptr;

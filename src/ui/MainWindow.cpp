@@ -1464,6 +1464,14 @@ void MainWindow::connectController()
     // before taking a seek still carry the old position -- had the audio
     // seeked at the request, the next of those would read as a jump back.
     connect(m_controller, &PlaybackController::seeked, m_audioPlayer, &AudioPlayer::seek);
+    // The seek into a clip just selected is applied: from here on, a
+    // position outside it is the playhead leaving it. (An older seek still
+    // in flight lands elsewhere and doesn't count.)
+    connect(m_controller, &PlaybackController::seeked, this, [this](qint64 timelineMs) {
+        if (m_selectSeekPending && m_timeline->timelineToClip(timelineMs).clipIndex ==
+                                       m_timeline->indexOfId(m_selectedClipId))
+            m_selectSeekPending = false;
+    });
     connect(m_controller, &PlaybackController::sourceShownChanged, this,
             [this](bool shown) { m_positionsAreSource = shown; });
     connect(m_controller, &PlaybackController::positionChanged, this,
@@ -1906,6 +1914,14 @@ void MainWindow::bindActiveClipAt(qint64 timelineMs)
     const ClipItem &c = m_timeline->clipAt(pt.clipIndex);
     const bool clipChanged = c.id != m_clipId;
     m_clipId = c.id;
+    // A selected video clip always holds the playhead, so the panels and the
+    // keys act on the one clip in view: the playhead leaving it -- playing,
+    // scrubbing, stepping -- ends the selection. The panels then follow the
+    // playhead, as with nothing selected. The next clip isn't selected in its
+    // place: Delete would then take a clip out where it deletes the
+    // keyframe at the playhead.
+    if (m_selectedClipId > 0 && c.id != m_selectedClipId && !m_selectSeekPending)
+        selectVideoClip(0);
     if (clipChanged) {
         pushSeamCorrection();
         m_measurements->setPriorityPath(c.sourcePath); // its seam analysed first
@@ -1952,6 +1968,7 @@ void MainWindow::selectVideoClip(int clipId)
     if (clipId > 0 && !m_timeline->clipById(clipId))
         clipId = 0;
     m_selectedClipId = clipId;
+    m_selectSeekPending = false;
     if (clipId == 0) {
         m_selectedTrackClipId = -1;
         if (m_selectedTransition)
@@ -1971,6 +1988,14 @@ void MainWindow::selectVideoClip(int clipId)
     }
     if (m_selectedTransition)
         selectTransition(0);
+    // The playhead goes into the clip selected, to its first frame, unless
+    // it's in it already: what is edited is what is shown (bindActiveClipAt
+    // keeps it so).
+    const int index = m_timeline->indexOfId(clipId);
+    if (m_timeline->timelineToClip(m_lastTimelineMs).clipIndex != index) {
+        m_selectSeekPending = true;
+        navigateTo(m_timeline->clipToTimeline(index, 0), false);
+    }
     refreshClipPanels();
 }
 
@@ -3101,6 +3126,9 @@ void MainWindow::setupKeyboardShortcuts()
                else if (m_clipId)
                    m_timeline->upsertClipReframeKey(m_clipId, m_lastPositionMs, m_viewport->Pose(),
                                                     playingPane());
+               else
+                   m_editToolbar->showNotice(tr("A keyframe goes on a clip: put one on the "
+                                                "timeline first"));
            });
     addKey(reframe,
            tr("Delete the keyframe at the playhead: the selected overlay's, else the "

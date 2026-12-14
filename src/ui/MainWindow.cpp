@@ -2286,7 +2286,7 @@ void MainWindow::updateReadProgress()
                                 m_telemetry->progressOf(path));
 }
 
-renderjobs::FieldSources MainWindow::fieldSources(bool wait)
+renderjobs::FieldSources MainWindow::fieldSources(bool forRender)
 {
     renderjobs::FieldSources out;
     out.tracks = tracks();
@@ -2306,9 +2306,22 @@ renderjobs::FieldSources MainWindow::fieldSources(bool wait)
             }
             out.recorded.insert(c.sourcePath, *it);
         }
-        if (gps && !c.flat && !out.gps.contains(c.sourcePath)) {
-            const TelemetryCache::Readings r =
-                wait ? m_telemetry->await(c.sourcePath) : m_telemetry->readings(c.sourcePath);
+        if (!gps || c.flat)
+            continue;
+        if (forRender) {
+            if (!out.late)
+                out.late = std::make_shared<title::LateReadings>();
+            out.late->add(c.sourcePath,
+                          [wait = m_telemetry->readingsWait(c.sourcePath)](
+                              const title::LateReadings::Progress &progress)
+                              -> std::optional<title::LateReadings::Readings> {
+                              const auto r = wait(progress);
+                              if (!r)
+                                  return std::nullopt;
+                              return title::LateReadings::Readings{r->gps, r->motion};
+                          });
+        } else if (!out.gps.contains(c.sourcePath)) {
+            const TelemetryCache::Readings r = m_telemetry->readings(c.sourcePath);
             out.gps.insert(c.sourcePath, r.gps);
             out.motion.insert(c.sourcePath, r.motion);
         }

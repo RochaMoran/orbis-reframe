@@ -286,6 +286,37 @@ TelemetryCache::TrackWait TelemetryCache::trackWait(const QString &path) const
     };
 }
 
+TelemetryCache::ReadingsWait TelemetryCache::readingsWait(const QString &path) const
+{
+    return [weak = std::weak_ptr<Core>(m_core),
+            path](const camera::ReadProgress &progress) -> std::optional<Readings> {
+        const std::shared_ptr<Core> core = weak.lock();
+        if (!core || path.isEmpty())
+            return Readings{};
+        std::shared_future<Readings> f;
+        std::shared_future<Track> imu;
+        std::shared_ptr<std::atomic<double>> done;
+        {
+            std::lock_guard lk(core->mx);
+            if (core->stopping)
+                return Readings{};
+            Entry &e = core->entry(path, false);
+            f = e.result;
+            imu = e.imu;
+            done = e.progress;
+            core->first(path); // someone's waiting for it
+        }
+        while (f.wait_for(std::chrono::milliseconds(50)) != std::future_status::ready) {
+            const double at = Core::done(imu) ? 1.0 : done->load();
+            if (progress && !progress(at))
+                return std::nullopt;
+        }
+        Readings r = f.get();
+        r.imu = nullptr;
+        return r;
+    };
+}
+
 void TelemetryCache::readFirst(const QString &path)
 {
     std::lock_guard lk(m_core->mx);

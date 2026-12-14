@@ -10,6 +10,7 @@
 #include <QLocale>
 #include <QString>
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -84,10 +85,53 @@ QString gText(const std::optional<MotionTelemetry::Values> &motion, const QLocal
 // measures in imperial units, else kilometres and metres.
 Units defaultUnits(const QLocale &locale = QLocale());
 
+// The GPS and motion of files that are still being read when the clocks
+// reading them are made: an export's or a screenshot's titles and gauges are
+// made on the GUI thread, which mustn't wait seconds for a long take's read,
+// so the thread that renders waits for them (fill()) before its first
+// picture. Its files are added before any Clock is made with it; fill()
+// runs once, on one thread, before the clocks are read there or on threads
+// it starts after -- so no lock. Until it is filled, each file reads as one
+// without GPS or motion.
+class LateReadings {
+public:
+    // A file's readings; null where it has none.
+    struct Readings {
+        std::shared_ptr<const Telemetry> gps;
+        std::shared_ptr<const MotionTelemetry> motion;
+    };
+    // How far the wait for a file has come, 0..1; false stops it.
+    using Progress = std::function<bool(double fraction)>;
+    // A file's readings, waited for on the calling thread; nullopt when
+    // `progress` stopped the wait.
+    using Wait = std::function<std::optional<Readings>(const Progress &progress)>;
+
+    // `path`'s readings, given by `wait` when filled. Once per path.
+    void add(const QString &path, Wait wait);
+    int count() const { return int(m_files.size()); }
+    bool isEmpty() const { return m_files.empty(); }
+    // Which file `path` is, -1 if it isn't one.
+    int indexOf(const QString &path) const;
+    // Wait for each file in turn, `progress(file, count(), fraction)`
+    // following each wait (file counts from 0); false when it stopped one
+    // -- the files not read yet stay without readings.
+    bool fill(const std::function<bool(int file, int files, double fraction)> &progress = {});
+    const Readings &at(int i) const { return m_files[size_t(i)].readings; }
+
+private:
+    struct File {
+        QString path;
+        Wait wait;
+        Readings readings;
+    };
+    std::vector<File> m_files;
+};
+
 // When the picture at each moment of the timeline was recorded, and the GPS
 // and the vehicle's motion then: the file playing there (SourceTimeMap)
 // gives its recording start plus how far into it the picture is, and its
-// telemetry at that point. A copy, safe to use on any thread.
+// telemetry at that point. A copy, safe to use on any thread (one reading
+// LateReadings as that says).
 class Clock {
 public:
     using Telemetries = QHash<QString, std::shared_ptr<const Telemetry>>;
@@ -97,9 +141,11 @@ public:
     // `recorded`: each file's recording start by its path; a file that
     // isn't there, or an invalid time, is a clip nothing says the time of.
     // `gps` likewise each file's telemetry; none (or null) is a clip
-    // without GPS; `motion` each file's lean and G-forces.
+    // without GPS; `motion` each file's lean and G-forces. A file of
+    // `late`'s reads its GPS and motion there instead, as they are when
+    // read.
     Clock(SourceTimeMap map, const QHash<QString, QDateTime> &recorded, const Telemetries &gps = {},
-          const Motions &motion = {});
+          const Motions &motion = {}, std::shared_ptr<const LateReadings> late = {});
 
     bool isEmpty() const { return m_map.isEmpty(); }
     // The wall-clock time at `timelineMs` in whole seconds (the camera
@@ -129,11 +175,16 @@ private:
     // Span `i`'s recording start, ms since the epoch of a clock read as UTC
     // (no daylight-saving jumps).
     qint64 baseMs(int i) const;
+    // Span `i`'s GPS and motion, null where it has none.
+    const Telemetry *gps(size_t i) const;
+    const MotionTelemetry *motion(size_t i) const;
 
     SourceTimeMap m_map;
     std::vector<QDateTime> m_recorded;                            // per span
     std::vector<std::shared_ptr<const Telemetry>> m_gps;          // per span, null: none
     std::vector<std::shared_ptr<const MotionTelemetry>> m_motion; // likewise
+    std::shared_ptr<const LateReadings> m_late;
+    std::vector<int> m_lateFile; // per span: its file in m_late, -1 none
 };
 
 } // namespace title

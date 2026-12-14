@@ -188,8 +188,10 @@ to line it up by, and its values can run up to about 2 seconds behind.
 
 The GPS is read from a clip's file the first time a title or gauge needs
 it, in the background: on a long clip the values can take a second or two
-to appear (until then they show `--`). An export or a screenshot waits for
-them.
+to appear (until then they show `--`). An export or a screenshot started
+before then waits for them, and the window keeps working meanwhile: the
+export's progress shows "Reading motion data for the overlays, file 1 of
+2…", and cancelling the export stops waiting at once.
 
 Where there is no GPS, a field shows `--` with its unit (*-- km/h*):
 

@@ -307,31 +307,78 @@ QString escapeBraces(const QString &text)
     return out.replace(QLatin1Char('{'), QStringLiteral("{{"));
 }
 
+void LateReadings::add(const QString &path, Wait wait)
+{
+    if (indexOf(path) < 0)
+        m_files.push_back({path, std::move(wait), {}});
+}
+
+int LateReadings::indexOf(const QString &path) const
+{
+    for (size_t i = 0; i < m_files.size(); ++i)
+        if (m_files[i].path == path)
+            return int(i);
+    return -1;
+}
+
+bool LateReadings::fill(const std::function<bool(int file, int files, double fraction)> &progress)
+{
+    for (size_t i = 0; i < m_files.size(); ++i) {
+        File &f = m_files[i];
+        if (!f.wait)
+            continue; // filled already
+        const int file = int(i), files = count();
+        if (progress && !progress(file, files, 0.0))
+            return false;
+        const std::optional<Readings> r =
+            f.wait([&](double fraction) { return !progress || progress(file, files, fraction); });
+        if (!r)
+            return false; // its wait kept: waited for again when asked again
+        f.readings = *r;
+        f.wait = nullptr;
+    }
+    return true;
+}
+
 Clock::Clock(SourceTimeMap map, const QHash<QString, QDateTime> &recorded, const Telemetries &gps,
-             const Motions &motion)
+             const Motions &motion, std::shared_ptr<const LateReadings> late)
     : m_map(std::move(map))
+    , m_late(std::move(late))
 {
     for (const SourceTimeMap::Span &s : m_map.spans()) {
         m_recorded.push_back(recorded.value(s.path));
         m_gps.push_back(gps.value(s.path));
         m_motion.push_back(motion.value(s.path));
+        m_lateFile.push_back(m_late ? m_late->indexOf(s.path) : -1);
     }
+}
+
+const Telemetry *Clock::gps(size_t i) const
+{
+    return m_lateFile[i] >= 0 ? m_late->at(m_lateFile[i]).gps.get() : m_gps[i].get();
+}
+
+const MotionTelemetry *Clock::motion(size_t i) const
+{
+    return m_lateFile[i] >= 0 ? m_late->at(m_lateFile[i]).motion.get() : m_motion[i].get();
 }
 
 std::optional<Telemetry::Values> Clock::gpsAt(qint64 timelineMs) const
 {
     const int i = m_map.spanAt(timelineMs);
-    if (i < 0 || !m_gps[size_t(i)])
+    const Telemetry *g = i < 0 ? nullptr : gps(size_t(i));
+    if (!g)
         return std::nullopt;
-    return m_gps[size_t(i)]->at(double(m_map.sourceMs(i, timelineMs)));
+    return g->at(double(m_map.sourceMs(i, timelineMs)));
 }
 
 std::optional<MotionTelemetry::Values> Clock::motionAt(qint64 timelineMs) const
 {
     const int i = m_map.spanAt(timelineMs);
-    if (i < 0 || !m_motion[size_t(i)])
+    const MotionTelemetry *m = i < 0 ? nullptr : motion(size_t(i));
+    if (!m)
         return std::nullopt;
-    return m_motion[size_t(i)]->at(double(m_map.sourceMs(i, timelineMs)));
+    return m->at(double(m_map.sourceMs(i, timelineMs)));
 }
 
 std::vector<std::vector<Clock::Fix>> Clock::route(qint64 stepMs) const
@@ -340,13 +387,13 @@ std::vector<std::vector<Clock::Fix>> Clock::route(qint64 stepMs) const
     stepMs = std::max<qint64>(1, stepMs);
     for (size_t i = 0; i < m_map.spans().size(); ++i) {
         const SourceTimeMap::Span &s = m_map.spans()[i];
-        if (!m_gps[i])
+        const Telemetry *g = gps(i);
+        if (!g)
             continue;
         bool open = false; // the last stretch still runs
         for (qint64 t = s.startMs;; t += stepMs) {
             const qint64 at = std::min(t, s.endMs - 1); // the clip's last ms
-            const std::optional<Telemetry::Values> v =
-                m_gps[i]->at(double(m_map.sourceMs(int(i), at)));
+            const std::optional<Telemetry::Values> v = g->at(double(m_map.sourceMs(int(i), at)));
             if (!v)
                 open = false;
             else {

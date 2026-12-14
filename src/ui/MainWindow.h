@@ -501,9 +501,10 @@ private:
     // files (renderjobs::FieldSources): when each was recorded, and its GPS
     // and motion -- each only gathered when something reads it. A file's
     // GPS and motion are read in the background: until they're in it has
-    // none (the overlays update when they arrive), unless `wait` -- for an
-    // export or a screenshot.
-    renderjobs::FieldSources fieldSources(bool wait = false);
+    // none (the overlays update when they arrive). `forRender`, for an
+    // export or a screenshot: every file's in FieldSources::late instead,
+    // for the thread that renders to wait for.
+    renderjobs::FieldSources fieldSources(bool forRender = false);
     // Where the export's, a screenshot's and the tracker's stabilizers get
     // their clips' IMU tracks: m_telemetry's reads, waited for on their own
     // threads.

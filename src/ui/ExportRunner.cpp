@@ -103,6 +103,10 @@ void ExportRunner::startStill(Still still)
         if (s.job.buildStab([this](double) { return !m_stillStop; }))
             img = ReframeExportController::renderStill(s.job, s.sourceMs, s.pose, s.width, s.height,
                                                        err);
+        // What its titles and gauges read, likewise.
+        if (!img.isNull() && !s.insets.empty() &&
+            !ReframeExportController::readOverlayData(s.overlayReadings, m_stillStop, {}))
+            img = QImage();
         if (!img.isNull() && !s.insets.empty()) {
             exportpipe::InsetCompositor comp(s.insets, s.width, s.height, s.fps);
             comp.setCancel(&m_stillStop);

@@ -54,13 +54,16 @@ using Tracks = std::function<ReframeExportController::TrackWait(const QString &p
 
 // What titles' fields and gauges read from the main track's files, by path:
 // when each was recorded, and its GPS and motion telemetry
-// (camera::ReadClipTelemetry). Each is gathered only when a title has a
-// field, or there's a gauge, that reads it. And `tracks`, for a crossfade's
-// 360 layer's stabilizer.
+// (camera::ReadClipTelemetry) -- as read so far, or, for an export or a
+// screenshot, in `late`, waited for by the thread that renders
+// (title::LateReadings::fill) before its first picture. Each is gathered
+// only when a title has a field, or there's a gauge, that reads it. And
+// `tracks`, for a crossfade's 360 layer's stabilizer.
 struct FieldSources {
     RecordedTimes recorded;
     title::Clock::Telemetries gps;
     title::Clock::Motions motion;
+    std::shared_ptr<title::LateReadings> late;
     Tracks tracks;
 };
 
@@ -84,7 +87,7 @@ std::vector<exportpipe::InsetClipJob> insetJobs(const Timeline &timeline, int ou
 SourceTimeMap sourceTimeMap(const Timeline &timeline);
 // What the titles' fields read along the main track: sourceTimeMap with
 // each file's recording start, GPS and motion (`sources`; a file not there
-// has none).
+// has none; one in `sources.late` reads it there).
 title::Clock titleClock(const Timeline &timeline, const FieldSources &sources);
 // Does any title on the timeline have time or date fields
 // (title::hasClockFields)? Only then are the recording times worth looking

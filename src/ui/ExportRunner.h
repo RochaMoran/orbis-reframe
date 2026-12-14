@@ -6,6 +6,7 @@
 #include <QString>
 
 #include <array>
+#include <memory>
 #include <vector>
 
 #include "ReframeExportController.h" // Request, ClipJob
@@ -26,7 +27,7 @@ public:
     // `window`: the parent of the progress dialog and the messages.
     explicit ExportRunner(QWidget *window);
     // Waits for a screenshot being saved (a frame: a second or two at most;
-    // one still waiting for its clip's motion data stops waiting).
+    // one still waiting for its clips' motion data stops waiting).
     ~ExportRunner() override;
 
     bool exporting() const { return m_exporting; }
@@ -38,8 +39,9 @@ public:
     // A screenshot: clip `job`'s frame at `sourceMs` looked at with `pose`,
     // at w x h, with `insets` composited at
     // `timelineMs` like the export does (film grain as the export's frame
-    // there, at `fps`); written to `path` as a PNG. No-op while one is being
-    // saved.
+    // there, at `fps`; their GPS and motion `overlayReadings` waited for
+    // first, as Request::overlayReadings); written to `path` as a PNG.
+    // No-op while one is being saved.
     struct Still {
         ReframeExportController::ClipJob job;
         view::Pose pose;
@@ -48,6 +50,7 @@ public:
         double fps = 0.0;
         int width = 0, height = 0;
         std::vector<exportpipe::InsetClipJob> insets;
+        std::shared_ptr<title::LateReadings> overlayReadings;
         QString path;
     };
     void startStill(Still still);

@@ -17,6 +17,7 @@
 #include <future>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 
@@ -67,6 +68,12 @@ public:
     // Null too when the file has none, or once the cache is gone.
     using TrackWait = std::function<std::shared_ptr<const orbiscore::ImuTrack>(
         const camera::ReadProgress &progress)>;
+    // A file's GPS and motion for another thread, likewise: waits for all
+    // of its read (`progress` following the track's read, then 1 while the
+    // motion is worked out); nullopt when `progress` stopped the wait. Its
+    // `imu` is left out. None once the cache is gone.
+    using ReadingsWait =
+        std::function<std::optional<Readings>(const camera::ReadProgress &progress)>;
 
     // How many files' IMU tracks are kept: the clip under the playhead, the
     // next one and a file previewed from the Media tab are built at once,
@@ -80,8 +87,7 @@ public:
     // The file's GPS and motion (and track, if kept), or none until it's
     // read: starts the read. Never blocks.
     Readings readings(const QString &path);
-    // ... waiting for the read, for an export or a screenshot of the
-    // overlays, which can't go without.
+    // ... waiting for the read, on the calling thread.
     Readings await(const QString &path);
     // The file's IMU track, null while it's read (trackPending()) or if it
     // has none: starts the read, or reads it again if it was dropped. Asks
@@ -91,6 +97,9 @@ public:
     // A TrackWait for `path`, safe to call on any thread. Reads nothing until
     // it's called.
     TrackWait trackWait(const QString &path) const;
+    // A ReadingsWait for `path`, likewise: for an export's or a
+    // screenshot's titles and gauges, waited for on its own thread.
+    ReadingsWait readingsWait(const QString &path) const;
     // Read `path` before the others waiting: the clip on screen.
     void readFirst(const QString &path);
     // Is `path` being read, or waiting to be (readings() gives what it had

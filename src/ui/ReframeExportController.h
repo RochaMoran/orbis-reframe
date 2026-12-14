@@ -16,6 +16,8 @@
 
 #include <ReframeRenderer.h> // exportpipe::PaneView
 
+#include "../core/TitleClock.h" // title::LateReadings (Request::overlayReadings)
+
 #include <array>
 #include <atomic>
 #include <functional>
@@ -164,6 +166,10 @@ public:
         // The overlay tracks' clips, bottom-most first: composited into every
         // output frame at its timeline time.
         std::vector<exportpipe::InsetClipJob> insets;
+        // The GPS and motion the overlays' titles and gauges read, still to
+        // be read (renderjobs::FieldSources::late): waited for before the
+        // first frame. Null: none.
+        std::shared_ptr<title::LateReadings> overlayReadings;
         // The part of the timeline exported, ms on it: [fromMs, toMs), on
         // the output's frame grid; toMs <= 0 = to the end. The clips, mix and
         // insets stay the whole timeline's -- the window is cut from them, so
@@ -206,6 +212,13 @@ public:
     // Blocks the calling thread for the whole export (invoke it queued onto the
     // worker thread). Emits progress along the way and finished() at the end.
     void run(const Request &request);
+
+    // Wait for `readings` (Request::overlayReadings) on the calling thread,
+    // `progress(label, fraction)` saying which file it waits for; false when
+    // `stop` was set. Null `readings`: nothing to wait for.
+    static bool readOverlayData(const std::shared_ptr<title::LateReadings> &readings,
+                                const std::atomic<bool> &stop,
+                                const std::function<void(const QString &label)> &progress);
 
     // Ask a running export to stop at the next frame boundary. Safe to call
     // from any thread -- it just sets an atomic flag. run() then deletes the

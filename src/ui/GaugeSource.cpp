@@ -11,8 +11,15 @@ GaugeSource::GaugeSource(gauge::Style style, int64_t spanMs, int heightPx, int o
     , m_widthPerSize(outW > 0 ? gauge::aspect(m_style.kind) * outH / outW : 0.0)
     , m_clock(std::move(clock))
     , m_startMs(startMs)
-    , m_route(m_style.kind == gauge::Kind::Route ? gaugerender::routeOf(m_clock) : nullptr)
 {
+}
+
+const gaugerender::Route *GaugeSource::route() const
+{
+    if (m_style.kind != gauge::Kind::Route)
+        return nullptr;
+    std::call_once(m_routeOnce, [this] { m_route = gaugerender::routeOf(m_clock); });
+    return m_route.get();
 }
 
 gaugerender::Reading GaugeSource::readingAt(int64_t localMs) const
@@ -24,7 +31,7 @@ gaugerender::Reading GaugeSource::readingAt(int64_t localMs) const
         m.motion = m_clock.motionAt(t);
     else
         m.gps = m_clock.gpsAt(t);
-    return gaugerender::readingOf(m_style, m, m_heightPx, m_route.get());
+    return gaugerender::readingOf(m_style, m, m_heightPx, route());
 }
 
 exportpipe::Still GaugeSource::still(const gaugerender::Picture &pic) const
@@ -42,12 +49,12 @@ exportpipe::Still GaugeSource::still(const gaugerender::Picture &pic) const
 
 exportpipe::Still GaugeSource::at(int64_t localMs)
 {
-    return still(gaugerender::render(m_style, m_heightPx, readingAt(localMs), m_route.get()));
+    return still(gaugerender::render(m_style, m_heightPx, readingAt(localMs), route()));
 }
 
 exportpipe::Still GaugeSource::ready(int64_t localMs)
 {
-    return still(gaugerender::cached(m_style, m_heightPx, readingAt(localMs), m_route.get()));
+    return still(gaugerender::cached(m_style, m_heightPx, readingAt(localMs), route()));
 }
 
 int64_t GaugeSource::nextChange(int64_t localMs)

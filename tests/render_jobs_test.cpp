@@ -1014,6 +1014,20 @@ void testTelemetryCache()
     const TelemetryCache::Readings again = cache.await("/c/ride.insv");
     CHECK(again.gps && again.gps != waited.gps && reads == 4);
     CHECK(announcements() == QStringList{"/c/ride.insv"});
+
+    // Waited for on another thread (an export's): the wait follows the
+    // read, stops when asked, and waits again after; the IMU track left out.
+    cache.forget({"/c/ride.insv"});
+    const TelemetryCache::ReadingsWait readingsWait = cache.readingsWait("/c/ride.insv");
+    CHECK(reads == 4); // nothing read until it's called
+    gate.lock();
+    int asked = 0;
+    CHECK(!readingsWait([&](double f) { return f >= 0.0 && f <= 1.0 && ++asked < 3; }));
+    CHECK(asked == 3);
+    gate.unlock();
+    const std::optional<TelemetryCache::Readings> late = readingsWait({});
+    CHECK(late && late->gps && late->motion && !late->imu && reads == 5);
+    announcements();
 }
 
 // The IMU track comes from the same read as the GPS and motion: one read per
@@ -2714,6 +2728,101 @@ void testSourceGaps()
     CHECK(fast.size() == 4 && sum == whole.timelineSpanMs());
 }
 
+// An export's titles and gauges are made on the GUI thread with their
+// files' GPS and motion still to come (FieldSources::late): making them
+// doesn't wait; the thread that renders waits, can stop and wait again, and
+// then draws what titles and gauges made with the readings up front draw --
+// the route too, though it's worked out from the whole timeline's GPS.
+void testLateReadings()
+{
+    Timeline t;
+    const int a = t.appendClip("/c/a.insv", 20000, 30.0);
+    t.appendClip("/c/b.insv", 20000, 30.0);
+    t.setClipTrimIn(a, 2000);
+    t.setClipTrimOut(a, 10000); // 0..8 s; b without GPS 8..28 s
+    const int v = t.addTrack(Track::Kind::Video, "Overlays");
+    title::Style text;
+    text.text = "{speed} {lean}";
+    t.addTitleClip(v, 0, text, 12000);
+    for (const gauge::Kind kind : {gauge::Kind::Dial, gauge::Kind::Lean, gauge::Kind::Route}) {
+        gauge::Style style;
+        style.kind = kind;
+        const gauge::Range r = gauge::defaultRange(kind, style.reads, style.units);
+        style.min = r.min;
+        style.max = r.max;
+        t.addGaugeClip(t.addTrack(Track::Kind::Video, "Gauge"), 0, style, 12000);
+    }
+    const auto gps = movingTelemetry();
+    const auto motion = std::make_shared<const MotionTelemetry>(rampMotion(20));
+    const PrivacyBlur privacy;
+
+    renderjobs::FieldSources upFront;
+    upFront.gps.insert("/c/a.insv", gps);
+    upFront.motion.insert("/c/a.insv", motion);
+    const auto expected = renderjobs::insetJobs(t, 1920, 1080, privacy, upFront);
+
+    // a's read takes until `open`; b has nothing.
+    std::atomic<bool> open{false};
+    std::atomic<int> waits{0};
+    renderjobs::FieldSources sources;
+    sources.late = std::make_shared<title::LateReadings>();
+    sources.late->add("/c/a.insv",
+                      [&](const title::LateReadings::Progress &progress)
+                          -> std::optional<title::LateReadings::Readings> {
+                          ++waits;
+                          for (double f = 0.0; !open; f = std::min(1.0, f + 0.01)) {
+                              if (progress && !progress(f))
+                                  return std::nullopt;
+                              std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                          }
+                          return title::LateReadings::Readings{gps, motion};
+                      });
+    sources.late->add(
+        "/c/b.insv",
+        [&](const title::LateReadings::Progress &) -> std::optional<title::LateReadings::Readings> {
+            ++waits;
+            return title::LateReadings::Readings{};
+        });
+    const auto jobs = renderjobs::insetJobs(t, 1920, 1080, privacy, sources);
+    CHECK(waits == 0 && jobs.size() == expected.size() && jobs.size() == 4);
+    if (jobs.size() != expected.size())
+        return;
+    CHECK(!renderjobs::titleClock(t, sources).gpsAt(1000)); // not read yet: none
+
+    // Stopped while a's read runs: nothing filled, waited for again later.
+    std::atomic<bool> stop{false};
+    QStringList labels;
+    bool filled = true;
+    std::thread render([&] {
+        filled = ReframeExportController::readOverlayData(
+            sources.late, stop, [&](const QString &label) { labels << label; });
+    });
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    stop = true;
+    render.join();
+    CHECK(!filled && waits == 1 && !labels.isEmpty());
+    CHECK(!labels.isEmpty() && labels.front().contains("file 1 of 2"));
+    CHECK(!sources.late->at(0).gps);
+    stop = false;
+    open = true;
+    render = std::thread(
+        [&] { filled = ReframeExportController::readOverlayData(sources.late, stop, {}); });
+    render.join();
+    CHECK(filled && waits == 3 && sources.late->at(0).gps == gps);
+
+    for (size_t i = 0; i < jobs.size(); ++i) {
+        CHECK(jobs[i].still && expected[i].still);
+        if (!jobs[i].still || !expected[i].still)
+            continue;
+        for (qint64 ms : {0, 1500, 4000, 7999, 9000}) {
+            const exportpipe::Still got = jobs[i].still->at(ms);
+            const exportpipe::Still want = expected[i].still->at(ms);
+            CHECK(got.width == want.width && got.height == want.height);
+            CHECK(got.rgba && want.rgba && *got.rgba == *want.rgba);
+        }
+    }
+}
+
 int main(int argc, char **argv)
 {
     if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM"))
@@ -2751,6 +2860,7 @@ int main(int argc, char **argv)
     testRouteAhead();
     testGaugeSource();
     testMotionGaugesFeedVsExport();
+    testLateReadings();
     testGaugeFeedVsExport();
     testTransitions();
     testLayerOverMainClip();

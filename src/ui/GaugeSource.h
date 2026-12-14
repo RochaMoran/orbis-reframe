@@ -9,13 +9,16 @@
 
 #include <cstdint>
 #include <memory>
+#include <mutex>
 
 // A gauge clip's pictures over its time, for playback (InsetFeed) and the
 // export (InsetCompositor) alike: its reading at a clip-local time -- the
 // GPS or motion value there, from `clock` (gaugerender::readingOf); for a
-// route the whole timeline's track, taken from `clock` once -- and the
-// picture for it, rendered by gaugerender on the calling thread and kept in
-// its cache. Placed like a title's: its look's width is its height.
+// route the whole timeline's track, taken from `clock` once, when first
+// drawn (an export's clock is filled on its own thread, after this is
+// made: title::LateReadings) -- and the picture for it, rendered by
+// gaugerender on the calling thread and kept in its cache. Placed like a
+// title's: its look's width is its height.
 //
 // Thread-safe (gaugerender is); made on the GUI thread from the clip.
 class GaugeSource : public exportpipe::StillSource {
@@ -38,6 +41,7 @@ public:
 
 private:
     exportpipe::Still still(const gaugerender::Picture &pic) const;
+    const gaugerender::Route *route() const; // a route gauge's, null for others
 
     const gauge::Style m_style;
     const int64_t m_spanMs;
@@ -45,5 +49,6 @@ private:
     const double m_widthPerSize; // the picture's width per its height, in output widths
     const title::Clock m_clock;
     const int64_t m_startMs;
-    const std::shared_ptr<const gaugerender::Route> m_route; // a route gauge's
+    mutable std::once_flag m_routeOnce;
+    mutable std::shared_ptr<const gaugerender::Route> m_route;
 };

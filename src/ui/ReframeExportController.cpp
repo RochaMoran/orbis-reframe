@@ -72,6 +72,28 @@ bool ReframeExportController::ClipJob::buildStab(const WaitProgress &progress)
     return true;
 }
 
+bool ReframeExportController::readOverlayData(
+    const std::shared_ptr<title::LateReadings> &readings, const std::atomic<bool> &stop,
+    const std::function<void(const QString &label)> &progress)
+{
+    if (!readings || readings->isEmpty())
+        return true;
+    QString shown;
+    return readings->fill([&](int file, int files, double fraction) {
+        if (stop.load(std::memory_order_relaxed))
+            return false;
+        const QString label = tr("Reading motion data for the overlays, file %1 of %2… %3 %")
+                                  .arg(file + 1)
+                                  .arg(files)
+                                  .arg(std::lround(fraction * 100.0));
+        if (label != shown && progress) {
+            shown = label;
+            progress(label);
+        }
+        return true;
+    });
+}
+
 uint32_t ReframeExportController::fillRgba(const pane::Split &split)
 {
     const uint32_t rgb = split.gapRgb;
@@ -294,6 +316,15 @@ void ReframeExportController::run(const Request &req)
     auto emitPct = [&](double pct, const QString &label) {
         emit progress(std::clamp(static_cast<int>(std::lround(pct)), 0, 100), label);
     };
+
+    // The GPS and motion the titles and gauges read, waited for here rather
+    // than on the GUI thread (title::LateReadings), before anything is
+    // written. Cancelling stops the wait at once.
+    if (!readOverlayData(req.overlayReadings, m_cancel,
+                         [&](const QString &label) { emitPct(0.0, label); })) {
+        emit finished(false, QString(), req.outPath);
+        return;
+    }
 
     exportpipe::FlattenConfig cfg;
     cfg.out_path = req.outPath.toStdString();

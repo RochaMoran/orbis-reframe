@@ -414,7 +414,8 @@ SourceTimeMap sourceTimeMap(const Timeline &timeline)
 
 title::Clock titleClock(const Timeline &timeline, const FieldSources &sources)
 {
-    return title::Clock(sourceTimeMap(timeline), sources.recorded, sources.gps, sources.motion);
+    return title::Clock(sourceTimeMap(timeline), sources.recorded, sources.gps, sources.motion,
+                        sources.late);
 }
 
 namespace {

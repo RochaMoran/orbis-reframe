@@ -218,12 +218,13 @@ build/playback_bench --frames 300 --eq 3840,5760 clip.insv
 
 ## view_compare
 
-Renders a flat 1920x1080 view of one frame from a few directions -- seven of
+Renders a flat 1920x1080 view of one frame from a few directions -- eight of
 them through the view shapes (`wide140_d50`, a wide view half way
 to stereographic, `planet_d100`, a tiny planet, `globe_d170`, a globe
 on black, its PSNR counting the black too, `panini_p100`, Natural at
 100 %, the Panini view, `natfish_f50`, Natural with Fisheye at 50 %,
-`fisheye_f100`, the fisheye, and `mirror_f200`, the mirror ball on black)
+`fisheye_f100`, the fisheye, `mirror_f200`, the mirror ball on black,
+and `over_top135`, Natural with Fisheye over the top, upside down)
 -- in two ways: straight from the fisheyes (the "fused" pass the viewport and export
 use) and through an equirect of several sizes. It compares each with an 8K
 equirect reference: PSNR, and a sharpness figure. It also renders the

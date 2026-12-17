@@ -1042,6 +1042,34 @@ void testReframeFisheye(SettingsSidebar &bar)
     reframe->setPose(ReframePose{});
 }
 
+// Pitch goes round like yaw and roll: past 90 the view is over the top. A
+// pose's pitch shows within (-180, 180], the box wraps, and an edit sets it.
+void testReframePitch(SettingsSidebar &bar)
+{
+    ReframePanel *reframe = bar.reframe();
+    auto *pitch = find<QDoubleSpinBox>(reframe, "reframePitch");
+    if (!pitch)
+        return;
+    constexpr double kDeg = std::numbers::pi / 180.0;
+    bar.setCurrentIndex(SettingsSidebar::VideoTab);
+    reframe->setExpanded(true);
+    reframe->setClip(false);
+    QSignalSpy edited(reframe, &ReframePanel::poseEdited);
+    ReframePose pose;
+    pose.pitch = float(120.0 * kDeg);
+    reframe->setPose(pose);
+    CHECK(std::abs(pitch->value() - 120.0) < 0.05 && edited.isEmpty());
+    pose.pitch = float(200.0 * kDeg); // a key carried 20 degrees past the back
+    reframe->setPose(pose);
+    CHECK(std::abs(pitch->value() + 160.0) < 0.05 && edited.isEmpty());
+    CHECK(pitch->wrapping() && pitch->minimum() == -180.0 && pitch->maximum() == 180.0);
+    pitch->setValue(135.0);
+    CHECK(edited.count() == 1);
+    if (edited.count() == 1)
+        CHECK(std::abs(edited.at(0).at(0).value<ReframePose>().pitch - 135.0 * kDeg) < 1e-6);
+    reframe->setPose(ReframePose{});
+}
+
 // Playback moves the pose under the panel every frame: a slider held down
 // and a half-typed field keep what the user is doing, the others follow, and
 // the edit when it comes changes only its own field of the latest pose.
@@ -1547,6 +1575,7 @@ int main(int argc, char **argv)
     testReframeNatural(bar);
     testReframeViewPresets(bar);
     testReframeFisheye(bar);
+    testReframePitch(bar);
     testReframeWhilePlaying(bar);
     testTransitionTab(bar);
     testColourLut(bar);

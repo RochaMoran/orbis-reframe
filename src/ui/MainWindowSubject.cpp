@@ -7,6 +7,8 @@
 #include <QMessageBox>
 #include <QMetaObject>
 
+#include <numbers>
+
 #include "../core/Log.h"
 #include "../core/Timeline.h"
 #include "../render/EquirectViewportWindow.h"
@@ -161,11 +163,18 @@ void MainWindow::finishSubjectTracking(const subjecttrack::Result &r)
         return;
     }
     const std::vector<track::PathKey> keys = track::reduceToKeys(r.samples, run.req.fps);
+    // The tracker's yaw and pitch are a direction's, within the poles. A view
+    // drawn over the top keeps its own form, turned back over (see
+    // view::withinPoles), or the move from the key before would flip it.
+    const bool over = view::overTheTop(look.pitch);
+    constexpr float kPi = std::numbers::pi_v<float>;
     QList<ReframeKey> list;
-    for (const track::PathKey &k : keys)
-        list.append(ReframeKey{k.tMs,
-                               {float(k.yaw), float(k.pitch), look.roll, look.fov, look.distortion,
-                                look.panini, look.fisheye}});
+    for (const track::PathKey &k : keys) {
+        ReframePose p = look;
+        p.yaw = over ? float(k.yaw) + kPi : float(k.yaw);
+        p.pitch = over ? kPi - float(k.pitch) : float(k.pitch);
+        list.append(ReframeKey{k.tMs, p});
+    }
     const qint64 until = r.samples.back().tMs;
     m_timeline->replaceClipReframeSpan(clipId, from, until, list, run.pane); // one undo step
     settle(until);

@@ -26,7 +26,7 @@ section (settings sidebar, **Video** tab):
 | Setting | What it is | Range |
 |---|---|---|
 | **Yaw** | Left / right: the compass direction the camera looks in. 0° is straight ahead of the camera. | −180° to 180° |
-| **Pitch** | Up / down. 0° is level, 90° straight up. | −89° to 89° |
+| **Pitch** | Up / down. 0° is level, 90° straight up. Past 90° the view carries on over the top, upside down: 135° looks up and back. | −180° to 180° |
 | **Roll** | Tilts the picture, like tilting your head. Usually 0°. | −180° to 180° |
 | **Field of view** | How much the view takes in, from one corner of the picture to the opposite one. Small values zoom in, large values give a wide view. | 20° to 330°, depending on **Distortion** |
 | **Distortion** | How a wide view is drawn: **Auto**, or a fixed amount from 0 % to 100 %, and on to 200 % for a globe (see [Wide views and tiny planets](#wide-views-and-tiny-planets) and [Globes](#globes)). | Auto, 0 % to 200 % |
@@ -35,7 +35,10 @@ section (settings sidebar, **Video** tab):
 
 Above the fields, the **View** buttons set a whole view shape at once
 (see [View presets](#view-presets)). In the viewport, dragging changes yaw
-and pitch, and the mouse wheel changes the field of view. Roll, distortion, Natural and Fisheye can only be set in the
+and pitch, and the mouse wheel changes the field of view. Yaw, pitch and
+roll all go round without a stop: drag on up past straight up and the view
+turns over the top, upside down, and on round. Upside down, dragging left and
+right still moves the picture with the mouse. Roll, distortion, Natural and Fisheye can only be set in the
 section. The
 section is greyed out while there's no clip to reframe: none selected and
 none under the playhead.
@@ -208,7 +211,8 @@ the amount rises.
 
 A keyframe stores the view (yaw, pitch, roll, field of view, distortion,
 Natural and Fisheye) at one moment of a clip. Between two keyframes the camera turns and zooms from one
-view to the other, the short way round, at the pace the first keyframe's
+view to the other, the short way round (from a pitch of 170° to −170°
+that's 20° over the top), at the pace the first keyframe's
 **Easing** sets (see [Easing](#easing)). Distortion changes along with the
 field of view: between two keyframes on **Auto** it follows the field of view
 as it zooms; otherwise it moves from one keyframe's amount to the other's. Before a clip's first keyframe the

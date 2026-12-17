@@ -20,7 +20,6 @@
 
 namespace {
 
-constexpr float kMaxPitch = 1.55334f;       // ~89 degrees
 constexpr float kMouseSensitivity = 0.005f; // radians per pixel dragged
 constexpr double kWheelFovStep = 0.035;     // field of view change per wheel notch, log
 
@@ -180,7 +179,7 @@ bool EquirectViewportWindow::TakePendingFrame(int &width, int &height, std::vect
 void EquirectViewportWindow::SetPose(const view::Pose &pose)
 {
     m_pose.yaw = pose.yaw;
-    m_pose.pitch = std::clamp(pose.pitch, -kMaxPitch, kMaxPitch);
+    m_pose.pitch = pose.pitch; // any: the view goes over the top
     m_pose.roll = pose.roll;
     m_pose.distortion = pose.distortionIsAuto()
                             ? view::kAutoDistortion
@@ -597,8 +596,12 @@ void EquirectViewportWindow::mouseMoveEvent(QMouseEvent *event)
     const QPoint delta = event->pos() - m_lastMousePos;
     m_lastMousePos = event->pos();
 
-    m_pose.yaw -= delta.x() * kMouseSensitivity;
-    m_pose.pitch = std::clamp(m_pose.pitch - delta.y() * kMouseSensitivity, -kMaxPitch, kMaxPitch);
+    // Over the top the view is upside down, and turning about the vertical
+    // moves the picture the other way across the screen: turn the other way
+    // too, so the picture keeps following the mouse.
+    const float across = view::overTheTop(m_pose.pitch) ? -1.0f : 1.0f;
+    m_pose.yaw -= across * delta.x() * kMouseSensitivity;
+    m_pose.pitch -= delta.y() * kMouseSensitivity;
 }
 
 void EquirectViewportWindow::mouseReleaseEvent(QMouseEvent *event)

@@ -267,6 +267,31 @@ void testWideViewKeys()
     CHECK(std::abs(s.sample(500).distortion - 0.5f) < 1e-6f);
 }
 
+// Pitch goes round like yaw and roll: between keys at 170 and -170 degrees
+// the view goes 20 degrees over the top, not 340 back through level; keys
+// within the poles blend exactly as a plain blend does.
+void testPitchOverTheTop()
+{
+    constexpr double deg = 3.14159265358979 / 180.0;
+    ReframeTrack r;
+    r.upsert(0, {0.0f, float(170.0 * deg), 0.0f, 1.0f}, 40);
+    r.upsert(1000, {0.0f, float(-170.0 * deg), 0.0f, 1.0f}, 40);
+    CHECK(std::abs(std::abs(r.sample(500).pitch) - 180.0 * deg) < 1e-5);
+    CHECK(std::abs(r.sample(250).pitch) > 170.0 * deg);
+    // Within the poles, to the bit, at the most two keys there can differ
+    // (Natural going 0 -> 1 alongside reads back the blend's t).
+    ReframeTrack s;
+    const float lo = float(-89.0 * deg), hi = float(89.0 * deg);
+    ReframePose a{0.0f, lo, 0.0f, 1.0f}, b{0.0f, hi, 0.0f, 1.0f};
+    b.panini = 1.0f;
+    s.upsert(0, a, 40);
+    s.upsert(1000, b, 40);
+    for (qint64 ms : {100, 333, 500, 871}) {
+        const ReframePose p = s.sample(ms);
+        CHECK(p.panini > 0.0f && p.panini < 1.0f && p.pitch == lo + (hi - lo) * p.panini);
+    }
+}
+
 void testClipItemColor()
 {
     ClipItem c;
@@ -304,6 +329,7 @@ int main()
     testKeyEasing();
     testSoftMoves();
     testWideViewKeys();
+    testPitchOverTheTop();
     testClipItemColor();
     return modeltest::finish("clip_item_test");
 }

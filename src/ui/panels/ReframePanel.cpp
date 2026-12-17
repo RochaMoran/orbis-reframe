@@ -128,7 +128,8 @@ ReframePanel::ReframePanel(QWidget *parent)
     form()->addRow(tr("View"), m_presetRow);
 
     m_yaw = makeAngleBox(this, -180.0, 180.0, true);
-    m_pitch = makeAngleBox(this, -89.0, 89.0, false);
+    m_pitch = makeAngleBox(this, -180.0, 180.0, true); // past 90: over the top
+    m_pitch->setObjectName(QStringLiteral("reframePitch"));
     m_roll = makeAngleBox(this, -180.0, 180.0, true);
     m_fov = makeAngleBox(this, view::kMinFov * kRadToDeg, view::maxFov(1.0) * kRadToDeg, false);
     m_fov->setObjectName(QStringLiteral("reframeFov"));
@@ -349,7 +350,8 @@ void ReframePanel::setPose(const ReframePose &pose) { showPose(pose); }
 
 void ReframePanel::showPose(const ReframePose &pose)
 {
-    // Wrap yaw/roll into (-180, 180] so the spinboxes show a canonical value.
+    // Wrap yaw/pitch/roll into (-180, 180] so the spinboxes show a canonical
+    // value.
     const auto wrapDeg = [](double d) {
         d = std::fmod(d + 180.0, 360.0);
         if (d < 0.0)
@@ -377,7 +379,7 @@ void ReframePanel::showPose(const ReframePose &pose)
     if (!typing(m_yaw))
         m_yaw->setValue(wrapDeg(pose.yaw * kRadToDeg));
     if (!typing(m_pitch))
-        m_pitch->setValue(pose.pitch * kRadToDeg);
+        m_pitch->setValue(wrapDeg(pose.pitch * kRadToDeg));
     if (!typing(m_roll))
         m_roll->setValue(wrapDeg(pose.roll * kRadToDeg));
     if (!typing(m_fov)) {

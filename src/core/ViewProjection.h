@@ -118,6 +118,35 @@ struct Pose {
     bool operator==(const Pose &) const = default;
 };
 
+// A pose's pitch has no limit: a drag or a move between keys carries on
+// over the top, past straight up or down, the view upside down -- like its
+// yaw and roll go round. Whether a pitch has gone over the top:
+inline bool overTheTop(float pitch)
+{
+    constexpr float kPi = std::numbers::pi_v<float>;
+    return std::abs(std::remainder(pitch, 2.0f * kPi)) > kPi / 2.0f;
+}
+
+// The same view with its pitch within the poles, [-90, 90] degrees, for
+// code that steers by a direction's yaw and pitch (the subject tracker).
+// Over the top, a pose looks where one turned half round in yaw and roll
+// looks, tipped back by the pitch: Ry(y) Rx(p) Rz(r) = Ry(y + pi) Rx(pi - p)
+// Rz(r + pi). Turning one within the poles the same way takes it back over.
+// A pose within is returned as it is, to the bit (the remainder of a pitch
+// within half a turn is the pitch itself).
+inline Pose withinPoles(Pose pose)
+{
+    constexpr float kPi = std::numbers::pi_v<float>;
+    if (!overTheTop(pose.pitch)) {
+        pose.pitch = std::remainder(pose.pitch, 2.0f * kPi); // whole turns only
+        return pose;
+    }
+    pose.yaw += kPi;
+    pose.pitch = std::remainder(kPi - pose.pitch, 2.0f * kPi);
+    pose.roll += kPi;
+    return pose;
+}
+
 // The plane radius of a ray `angle` radians off the view axis (r above).
 // For the picture's half-height, pass half the vertical field of view
 // (Lens::fovY).

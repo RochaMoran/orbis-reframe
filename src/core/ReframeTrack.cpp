@@ -14,7 +14,8 @@ constexpr float kTwoPi = 2.0f * kPi;
 float lerp(float a, float b, float t) { return a + (b - a) * t; }
 
 // Shortest-arc interpolation: step along the signed angular difference wrapped
-// into (-pi, pi], so a path crossing the equirect seam takes the short way.
+// into (-pi, pi], so a path crossing the equirect seam (or, in pitch, a pole)
+// takes the short way.
 float lerpAngle(float a, float b, float t)
 {
     float d = std::fmod(b - a, kTwoPi);
@@ -103,7 +104,10 @@ ReframePose ReframeTrack::sample(qint64 timeMs) const
         return lo->pose;
     ReframePose out;
     out.yaw = lerpAngle(lo->pose.yaw, hi->pose.yaw, t);
-    out.pitch = lerp(lo->pose.pitch, hi->pose.pitch, t);
+    // Pitch, like yaw and roll, goes round: from 170 to -170 degrees the view
+    // goes 20 over the top. Keys within the poles are less than 180 apart,
+    // so for them this is the plain blend, to the bit.
+    out.pitch = lerpAngle(lo->pose.pitch, hi->pose.pitch, t);
     out.roll = lerpAngle(lo->pose.roll, hi->pose.roll, t);
     out.fov = lo->pose.fov + (hi->pose.fov - lo->pose.fov) * t;
     if (lo->pose.distortionIsAuto() && hi->pose.distortionIsAuto())

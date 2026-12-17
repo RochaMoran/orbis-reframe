@@ -108,7 +108,10 @@ bool SubjectTrackController::start(const Run &run)
         int frames = 0;
         qint64 lostSinceMs = -1;
     };
-    const ReframePose look = run.look;
+    // Steered by the subject's yaw and pitch, which are within the poles: a
+    // view drawn over the top starts from its upright twin (the same
+    // picture), or the camera would swing the long way round to the subject.
+    const ReframePose look = view::withinPoles(run.look);
     const float aspect = run.aspect;
     const double fps = run.req.fps;
     auto live = std::make_shared<Live>(Live{look.yaw, look.pitch});

@@ -71,6 +71,7 @@
 #include <QListWidget>
 #include <QMenu>
 #include <QMimeData>
+#include <QMouseEvent>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPointer>
@@ -5555,6 +5556,47 @@ void testNaturalReachesViewport(const Ctx &c)
     CHECK(waitFor([&] { return c.w->viewport()->Pose().fisheye == 0.0f; }));
 }
 
+// Pitch has no limit: the Reframe panel's Pitch past 90 reaches the
+// viewport as it is, a drag carries on over the top, and there, upside
+// down, a drag across turns the other way so the picture follows the mouse.
+void testPitchOverTheTop(const Ctx &c)
+{
+    c.w->openProject(c.orp);
+    CHECK(c.timeline->count() > 0);
+    settle(c);
+    CHECK(seekTo(c, 500));
+    auto *pitch = find<QDoubleSpinBox>(c.w, "reframePitch");
+    if (!pitch)
+        return;
+    constexpr float kDeg = std::numbers::pi_v<float> / 180.0f;
+    EquirectViewportWindow *v = c.w->viewport();
+    pitch->setValue(135.0);
+    CHECK(waitFor([&] { return std::abs(v->Pitch() - 135.0f * kDeg) < 1e-4f; }));
+
+    const auto drag = [v](QPoint by) {
+        const QPointF from(40, 40), to = from + by;
+        QMouseEvent press(QEvent::MouseButtonPress, from, v->mapToGlobal(from), Qt::LeftButton,
+                          Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(v, &press);
+        QMouseEvent move(QEvent::MouseMove, to, v->mapToGlobal(to), Qt::NoButton, Qt::LeftButton,
+                         Qt::NoModifier);
+        QCoreApplication::sendEvent(v, &move);
+        QMouseEvent release(QEvent::MouseButtonRelease, to, v->mapToGlobal(to), Qt::LeftButton,
+                            Qt::NoButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(v, &release);
+    };
+    v->SetPose({0.0f, 80.0f * kDeg, 0.0f, 1.2});
+    drag({0, -60}); // up 0.3 rad: past straight up
+    CHECK(v->Pitch() > 95.0f * kDeg && v->Pitch() < 100.0f * kDeg);
+    float yaw = v->Yaw();
+    drag({20, 0});
+    CHECK(v->Yaw() > yaw); // over the top: the other way ...
+    v->SetPose({0.0f, 0.0f, 0.0f, 1.2});
+    drag({20, 0});
+    CHECK(v->Yaw() < 0.0f); // ... from level
+    v->SetPose({0.0f, 0.0f, 0.0f, 1.2});
+}
+
 // The last clip removed during playback: playing stops, and a clip added
 // after it stays paused until Play.
 void testEmptyTimelineStops(const Ctx &c)
@@ -5729,6 +5771,7 @@ int main(int argc, char **argv)
             testLateImportAsksAgain(c);
             testNewProjectResets(c);
             testNaturalReachesViewport(c);
+            testPitchOverTheTop(c);
             testEmptyTimelineStops(c);
             testOpenTakeFile(c); // replaces the project
             testRemoveFromFileSystem(c);

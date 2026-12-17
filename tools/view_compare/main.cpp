@@ -233,6 +233,10 @@ int main(int argc, char **argv)
          {20.0f * deg, -10.0f * deg, 0.0f, vert(110.0f, 1.0f, 1.0f), 1.0f, 1.0f, 0.5f}},
         {"fisheye_f100", {0.0f, 0.0f, 0.0f, vert(100.0f, 1.0f), 1.0f, 0.0f, 1.0f}},
         {"mirror_f200", {0.0f, 0.0f, 0.0f, vert(200.0f, 1.0f), 1.0f, 0.0f, 2.0f}},
+        // Over the top, upside down, with Natural and Fisheye: pitch has no
+        // limit.
+        {"over_top135",
+         {30.0f * deg, 135.0f * deg, 20.0f * deg, vert(110.0f, 1.0f, 1.0f), 1.0f, 1.0f, 0.5f}},
     };
     struct Path {
         const char *name;

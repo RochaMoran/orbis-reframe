@@ -132,6 +132,54 @@ void testPose()
     CHECK(!(q == p));
 }
 
+// A ray turned by a pose as the shaders turn it: roll about Z, then pitch
+// about X, then yaw about Y.
+void posed(const view::Pose &p, const double in[3], double out[3])
+{
+    const double cr = std::cos(p.roll), sr = std::sin(p.roll);
+    const double cp = std::cos(p.pitch), sp = std::sin(p.pitch);
+    const double cy = std::cos(p.yaw), sy = std::sin(p.yaw);
+    const double x = in[0] * cr - in[1] * sr, y0 = in[0] * sr + in[1] * cr, z0 = in[2];
+    const double y = y0 * cp - z0 * sp, z = y0 * sp + z0 * cp;
+    out[0] = x * cy + z * sy;
+    out[1] = y;
+    out[2] = -x * sy + z * cy;
+}
+
+// Pitch has no limit; over the top, withinPoles gives the same view with
+// its pitch within [-90, 90] -- every ray goes where it went -- and leaves a
+// pose already within alone, to the bit.
+void testOverTheTop()
+{
+    constexpr float kPi = std::numbers::pi_v<float>;
+    CHECK(!view::overTheTop(0.0f) && !view::overTheTop(1.5f) && !view::overTheTop(-1.5f));
+    CHECK(view::overTheTop(1.6f) && view::overTheTop(-1.6f) && view::overTheTop(kPi));
+    CHECK(!view::overTheTop(2.0f * kPi + 0.3f) && view::overTheTop(-2.0f * kPi + 2.0f));
+    for (float pitch : {0.0f, 0.4f, -1.3f, 1.55334f, -1.55334f}) {
+        const view::Pose p{0.7f, pitch, -0.2f, 1.9, 0.3f, 0.5f, 0.1f};
+        CHECK(view::withinPoles(p) == p);
+    }
+    const double rays[][3] = {{0, 0, -1}, {0.3, -0.5, -0.81}, {-0.9, 0.2, 0.39}, {0, 1, 0}};
+    int checked = 0;
+    for (float yaw : {0.0f, 1.1f, -2.9f, 7.0f})
+        for (float pitch = -9.0f; pitch <= 9.0f; pitch += 0.37f)
+            for (float roll : {0.0f, 0.6f, -3.0f}) {
+                const view::Pose p{yaw, pitch, roll};
+                const view::Pose q = view::withinPoles(p);
+                CHECK(std::abs(q.pitch) <= kPi / 2.0f && !view::overTheTop(q.pitch));
+                CHECK(q.fov == p.fov && q.distortion == p.distortion);
+                for (const auto &r : rays) {
+                    double a[3], b[3];
+                    posed(p, r, a);
+                    posed(q, r, b);
+                    CHECK(near(a[0], b[0], 1e-5) && near(a[1], b[1], 1e-5) &&
+                          near(a[2], b[2], 1e-5));
+                    ++checked;
+                }
+            }
+    CHECK(checked > 1000);
+}
+
 // The diagonal angle and the vertical one through the centre: the corner's
 // plane radius is the half-height times sqrt(1 + aspect^2).
 void testDiagonal()
@@ -663,6 +711,7 @@ int main()
     testInFront();
     testNdc();
     testPose();
+    testOverTheTop();
     testDiagonal();
     testOldVerticalExact();
     testAutoDistortion();

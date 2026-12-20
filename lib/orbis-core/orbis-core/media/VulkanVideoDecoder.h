@@ -11,10 +11,15 @@
 #include <string>
 #include <vector>
 
-// GPU-resident sequential decode of an .insv file's two fisheye HEVC streams
-// via FFmpeg's Vulkan hwaccel. Frames never leave VRAM: readNextPair() hands
-// back two AVFrame*s carrying AVVkFrame (NV12, one 2-plane image each), which a
-// Vulkan compute stitch samples directly.
+// Sequential decode of an .insv file's two fisheye streams into Vulkan
+// frames: readNextPair() hands back two AVFrame*s carrying AVVkFrame (NV12 or
+// P010, one 2-plane image each), which a Vulkan compute stitch samples
+// directly. Where the pictures come from is the decode kind (open()):
+// FFmpeg's Vulkan hwaccel, whose frames never leave the GPU; or, for a GPU
+// whose Vulkan video can't decode the clip, VA-API or FFmpeg's software
+// decoder, whose pictures are uploaded into frames of the same kind on the
+// same device. A consumer can't tell the kinds apart, so a clip any of them
+// decodes is stitched the same way.
 //
 // The decoder runs on an FFmpeg Vulkan hw device the caller creates
 // (av_hwdevice_ctx_create with AV_HWDEVICE_TYPE_VULKAN) and passes to open();
@@ -30,7 +35,7 @@
 // queue-family ownership transfer is needed.
 //
 // The demux, decoders and seeking are LensDemuxer's, shared with FisheyeDemux;
-// this adds the Vulkan hwaccel set-up and the frame locking.
+// this adds the hwaccel set-up, the upload and the frame locking.
 //
 // Part of orbiscore_media (needs FFmpeg + Vulkan). Not thread-safe.
 
@@ -73,8 +78,22 @@ struct VulkanLensFrameResult {
 // GPUs / drivers), so a decoder asks this up front.
 bool VulkanCanDecode(const AVBufferRef *hwDevice, int codecId);
 
+// A software decoder's 4:2:0 planar picture `src` (yuv420p, yuvj420p or
+// yuv420p10) as the semi-planar one `dst` holds (NV12, or P010 for 10 bits;
+// allocated, the same size): the luma copied, the chroma pairs interleaved,
+// 10-bit samples moved to the top of their 16 bits. Exact. False, `dst`
+// untouched, when the formats or sizes don't match that.
+bool PlanarToSemiPlanar(const AVFrame *src, AVFrame *dst);
+
 class VulkanVideoDecoder {
 public:
+    // Where the pictures are decoded (see the class comment).
+    enum class Decode {
+        Vulkan, // FFmpeg's Vulkan hwaccel
+        Vaapi,  // VA-API, each picture copied to memory and uploaded
+        Cpu,    // FFmpeg's software decoder, each picture uploaded
+    };
+
     VulkanVideoDecoder() = default;
     ~VulkanVideoDecoder();
     VulkanVideoDecoder(const VulkanVideoDecoder &) = delete;
@@ -90,6 +109,21 @@ public:
     bool open(AVBufferRef *hwDevice, const std::vector<LensSource> &lenses, std::string &err);
     // A clip in parts, played back to back (LensDemuxer::open).
     bool open(AVBufferRef *hwDevice, const std::vector<ClipPart> &parts, std::string &err);
+    // The same with the pictures decoded by `decode`; `vaapiDevice` is the
+    // VA-API hw device for Decode::Vaapi (the decoders take their own
+    // references), ignored otherwise. The Vulkan frames are on `hwDevice` in
+    // every case. Decode::Vaapi and Decode::Cpu take 4:2:0 pictures of 8 or
+    // 10 bits only: anything else fails open(), and so does a device that
+    // can't take the upload (uploadRefused() then says so).
+    bool open(AVBufferRef *hwDevice, const std::vector<ClipPart> &parts, std::string &err,
+              Decode decode, AVBufferRef *vaapiDevice = nullptr);
+    // After a failed open() with Decode::Vaapi or Decode::Cpu: true when the
+    // pictures decoded but couldn't be put into Vulkan frames (no frame pool
+    // of their format on the device, or the upload failed) -- another
+    // decoder of the same clip would fail the same way. False when the
+    // decoder itself didn't start.
+    bool uploadRefused() const { return m_uploadRefused; }
+    Decode decode() const { return m_decode; }
     // After a failed open(): true when the GPU can't decode this video at all
     // (no decode queue for the codec), false when it should have and the
     // decoder or its device failed to start (most often out of graphics
@@ -169,11 +203,25 @@ private:
     open(AVBufferRef *hwDevice,
          const std::function<bool(const LensDemuxer::DecoderSetup &, std::string &)> &openDemux,
          std::string &err);
+    // Decode::Vaapi / Decode::Cpu: the decoders as `m_decode` has them, then
+    // a Vulkan frame pool per stream for the uploads.
+    bool openUpload(const std::vector<ClipPart> &parts, AVBufferRef *vaapiDevice, std::string &err);
+    // Decoder `stream`'s picture `in` (a VA-API frame or a software one) as
+    // a Vulkan frame of its pool, into `out` (null on failure, `err` set).
+    bool upload(int stream, const AVFrame *in, AVFrame *&out, std::string &err);
 
     LensDemuxer m_demux;
     AVBufferRef *m_hwDevice = nullptr;
     bool m_unsupported = false;
     std::string m_unsupportedCodec;
+    Decode m_decode = Decode::Vulkan;
+    bool m_uploadRefused = false;
+    // Per stream (one when both lenses share a picture): the Vulkan frames
+    // the pictures are uploaded into, and the picture in memory in the pool's
+    // format on its way there (a VA-API frame copied down, or a software
+    // picture with its chroma interleaved), kept from frame to frame.
+    AVBufferRef *m_upFrames[2] = {nullptr, nullptr};
+    AVFrame *m_upStage[2] = {nullptr, nullptr};
 };
 
 } // namespace orbiscore

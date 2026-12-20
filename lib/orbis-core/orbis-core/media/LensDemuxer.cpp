@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 #include <orbis-core/media/LensDemuxer.h>
 #include <orbis-core/media/StreamCompare.h>
+#include <orbis-core/media/VulkanVideoDecoder.h> // VulkanCanDecode
 
 #include <algorithm>
 #include <cmath>
@@ -9,6 +10,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -17,6 +19,7 @@
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
+#include <libavutil/hwcontext.h>
 #include <libavutil/imgutils.h>
 #include <libavutil/pixdesc.h>
 #include <libavutil/mathematics.h>
@@ -1369,6 +1372,71 @@ AVFrame *LensDemuxer::peekFrame(int lens, std::string *err)
             return nullptr;
         }
     }
+}
+
+LensDemuxer::DecoderSetup CpuDecoderSetup()
+{
+    return [](const AVStream *, const AVCodec *, AVCodecContext *ctx, std::string &) {
+        ctx->thread_count = 0; // let FFmpeg pick; frame+slice threading
+        return true;
+    };
+}
+
+namespace {
+// get_format for the hardware decoders: the device's own format or nothing.
+// FFmpeg offers the software format too, and asks again without the
+// hardware when its decoder can't start; taking neither makes that a decode
+// error, which open() reports, instead of a "GPU" decode running on the
+// processor.
+template <AVPixelFormat HwFormat>
+enum AVPixelFormat pickHw(AVCodecContext *, const enum AVPixelFormat *fmts)
+{
+    for (const enum AVPixelFormat *p = fmts; *p != AV_PIX_FMT_NONE; ++p)
+        if (*p == HwFormat)
+            return HwFormat;
+    return AV_PIX_FMT_NONE;
+}
+} // namespace
+
+LensDemuxer::DecoderSetup HwDecoderSetup(AVBufferRef *hwDevice, std::string &err)
+{
+    const AVHWDeviceType type =
+        hwDevice ? reinterpret_cast<const AVHWDeviceContext *>(hwDevice->data)->type
+                 : AV_HWDEVICE_TYPE_NONE;
+    if (type != AV_HWDEVICE_TYPE_VAAPI && type != AV_HWDEVICE_TYPE_VULKAN) {
+        err = "no VA-API or Vulkan device";
+        return nullptr;
+    }
+    std::shared_ptr<AVBufferRef> device(av_buffer_ref(hwDevice),
+                                        [](AVBufferRef *b) { av_buffer_unref(&b); });
+    if (!device) {
+        err = "out of memory";
+        return nullptr;
+    }
+    const bool vulkan = type == AV_HWDEVICE_TYPE_VULKAN;
+    const char *api = vulkan ? "Vulkan video" : "VA-API";
+    return [device, vulkan, api](const AVStream *st, const AVCodec *dec, AVCodecContext *ctx,
+                                 std::string &e) {
+        const AVCodecID codec = st->codecpar->codec_id;
+        if ((codec != AV_CODEC_ID_HEVC && codec != AV_CODEC_ID_H264) ||
+            (vulkan && !VulkanCanDecode(device.get(), codec))) {
+            e = std::string("no ") + api + " decode for " + dec->name;
+            return false;
+        }
+        ctx->hw_device_ctx = av_buffer_ref(device.get());
+        if (!ctx->hw_device_ctx) {
+            e = "out of memory";
+            return false;
+        }
+        ctx->get_format = vulkan ? pickHw<AV_PIX_FMT_VULKAN> : pickHw<AV_PIX_FMT_VAAPI>;
+        // One thread: a VA-API decoder opened and seeked while the GPU is
+        // busy now and then hands back a wrong picture with the right time,
+        // far more often with frame threads (nvidia-vaapi-driver 0.0.18: 20
+        // in 512 seeks with two threads, 2 in 768 with one). Two were 25 %
+        // faster. Vulkan video decodes as playback's decoder does, on one.
+        ctx->thread_count = 1;
+        return true;
+    };
 }
 
 } // namespace orbiscore

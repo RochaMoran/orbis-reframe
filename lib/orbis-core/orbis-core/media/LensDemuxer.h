@@ -40,6 +40,7 @@
 // and turns the AVFrames it gets back into whatever it hands out. Part of
 // orbiscore_media (needs FFmpeg). Not thread-safe.
 
+struct AVBufferRef;
 struct AVCodec;
 struct AVCodecContext;
 struct AVCodecParameters;
@@ -291,5 +292,15 @@ private:
     bool m_shared = false;          // two lenses, one stream: one decoder (decoderOf)
     bool m_unpairedLogged = false;  // a frame without a partner was logged (dropUnpaired)
 };
+
+// The software decoders' set-up: FFmpeg picks the threads.
+LensDemuxer::DecoderSetup CpuDecoderSetup();
+// The set-up for decoding on `hwDevice`, a VA-API or Vulkan hw device (the
+// set-up keeps a reference of its own: a series of stills sets decoders up
+// as it reads ahead): H.264 and H.265 only, and with Vulkan only what its
+// video decode takes. Its frames are the device's or none: a decoder that
+// can't start on the device is a decode error, not a software decode.
+// Null (with `err` set) when it isn't such a device or memory runs out.
+LensDemuxer::DecoderSetup HwDecoderSetup(AVBufferRef *hwDevice, std::string &err);
 
 } // namespace orbiscore

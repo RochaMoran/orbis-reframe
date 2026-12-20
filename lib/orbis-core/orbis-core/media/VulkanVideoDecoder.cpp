@@ -6,9 +6,12 @@ extern "C" {
 #include <libavformat/avformat.h>
 #include <libavutil/hwcontext.h>
 #include <libavutil/hwcontext_vulkan.h>
+#include <libavutil/pixdesc.h>
 #include <libavutil/version.h>
 }
 
+#include <cstddef>
+#include <cstring>
 #include <type_traits>
 
 namespace orbiscore {
@@ -43,6 +46,10 @@ VulkanVideoDecoder::~VulkanVideoDecoder() { close(); }
 void VulkanVideoDecoder::close()
 {
     m_demux.close(); // the decoders hold their own device references
+    for (int i = 0; i < 2; ++i) {
+        av_frame_free(&m_upStage[i]);
+        av_buffer_unref(&m_upFrames[i]);
+    }
     if (m_hwDevice)
         av_buffer_unref(&m_hwDevice);
 }
@@ -125,6 +132,34 @@ bool VulkanVideoDecoder::open(AVBufferRef *hwDevice, const std::vector<ClipPart>
         err);
 }
 
+bool VulkanVideoDecoder::open(AVBufferRef *hwDevice, const std::vector<ClipPart> &parts,
+                              std::string &err, Decode decode, AVBufferRef *vaapiDevice)
+{
+    if (decode == Decode::Vulkan)
+        return open(hwDevice, parts, err);
+    close();
+    m_unsupported = false;
+    m_unsupportedCodec.clear();
+    m_uploadRefused = false;
+    m_decode = decode;
+    if (!hwDevice || reinterpret_cast<const AVHWDeviceContext *>(hwDevice->data)->type !=
+                         AV_HWDEVICE_TYPE_VULKAN) {
+        err = "no Vulkan hw device to upload the pictures to";
+        m_uploadRefused = true;
+        return false;
+    }
+    m_hwDevice = av_buffer_ref(hwDevice);
+    if (!m_hwDevice) {
+        err = "out of memory";
+        return false;
+    }
+    if (!openUpload(parts, vaapiDevice, err)) {
+        close();
+        return false;
+    }
+    return true;
+}
+
 bool VulkanVideoDecoder::open(
     AVBufferRef *hwDevice,
     const std::function<bool(const LensDemuxer::DecoderSetup &, std::string &)> &openDemux,
@@ -133,6 +168,8 @@ bool VulkanVideoDecoder::open(
     close();
     m_unsupported = false;
     m_unsupportedCodec.clear();
+    m_uploadRefused = false;
+    m_decode = Decode::Vulkan;
     if (!hwDevice) {
         // Not "unsupported": the device also fails to create when the
         // graphics memory is full.
@@ -198,6 +235,245 @@ bool VulkanVideoDecoder::open(
     return true;
 }
 
+bool PlanarToSemiPlanar(const AVFrame *src, AVFrame *dst)
+{
+    const bool eight = (src->format == AV_PIX_FMT_YUV420P || src->format == AV_PIX_FMT_YUVJ420P) &&
+                       dst->format == AV_PIX_FMT_NV12;
+    const bool ten = src->format == AV_PIX_FMT_YUV420P10 && dst->format == AV_PIX_FMT_P010;
+    if ((!eight && !ten) || src->width != dst->width || src->height != dst->height)
+        return false;
+    const int w = src->width;
+    const int h = src->height;
+    const int cw = (w + 1) / 2;
+    const int ch = (h + 1) / 2;
+    const auto row = [](const AVFrame *f, int plane, int y) {
+        return f->data[plane] + static_cast<ptrdiff_t>(y) * f->linesize[plane];
+    };
+    if (eight) {
+        for (int y = 0; y < h; ++y)
+            std::memcpy(row(dst, 0, y), row(src, 0, y), static_cast<size_t>(w));
+        for (int y = 0; y < ch; ++y) {
+            const uint8_t *u = row(src, 1, y);
+            const uint8_t *v = row(src, 2, y);
+            uint8_t *d = row(dst, 1, y);
+            for (int x = 0; x < cw; ++x) {
+                d[2 * x] = u[x];
+                d[2 * x + 1] = v[x];
+            }
+        }
+        return true;
+    }
+    // yuv420p10 keeps a sample in the low 10 bits of its 16, P010 in the top.
+    for (int y = 0; y < h; ++y) {
+        const auto *s = reinterpret_cast<const uint16_t *>(row(src, 0, y));
+        auto *d = reinterpret_cast<uint16_t *>(row(dst, 0, y));
+        for (int x = 0; x < w; ++x)
+            d[x] = static_cast<uint16_t>(s[x] << 6);
+    }
+    for (int y = 0; y < ch; ++y) {
+        const auto *u = reinterpret_cast<const uint16_t *>(row(src, 1, y));
+        const auto *v = reinterpret_cast<const uint16_t *>(row(src, 2, y));
+        auto *d = reinterpret_cast<uint16_t *>(row(dst, 1, y));
+        for (int x = 0; x < cw; ++x) {
+            d[2 * x] = static_cast<uint16_t>(u[x] << 6);
+            d[2 * x + 1] = static_cast<uint16_t>(v[x] << 6);
+        }
+    }
+    return true;
+}
+
+namespace {
+
+// The semi-planar format a picture of `f` is uploaded as: a VA-API frame's
+// own (NV12 / P010), or a software picture's 4:2:0 interleaved;
+// AV_PIX_FMT_NONE for anything else.
+AVPixelFormat UploadFormat(const AVFrame *f)
+{
+    if (f->hw_frames_ctx) {
+        const auto *fc = reinterpret_cast<const AVHWFramesContext *>(f->hw_frames_ctx->data);
+        return fc->sw_format == AV_PIX_FMT_NV12 || fc->sw_format == AV_PIX_FMT_P010
+                   ? fc->sw_format
+                   : AV_PIX_FMT_NONE;
+    }
+    switch (f->format) {
+    case AV_PIX_FMT_YUV420P:
+    case AV_PIX_FMT_YUVJ420P:
+        return AV_PIX_FMT_NV12;
+    case AV_PIX_FMT_YUV420P10:
+        return AV_PIX_FMT_P010;
+    default:
+        return AV_PIX_FMT_NONE;
+    }
+}
+
+const char *FormatName(const AVFrame *f)
+{
+    int fmt = f->format;
+    if (f->hw_frames_ctx)
+        fmt = reinterpret_cast<const AVHWFramesContext *>(f->hw_frames_ctx->data)->sw_format;
+    const char *name = av_get_pix_fmt_name(static_cast<AVPixelFormat>(fmt));
+    return name ? name : "?";
+}
+
+std::string AvError(int r)
+{
+    char why[AV_ERROR_MAX_STRING_SIZE] = {0};
+    av_strerror(r, why, sizeof(why));
+    return why;
+}
+
+// `f` ready to be written as a `format` picture of `w` x `h`: its buffers
+// kept while those stay and nothing else holds them -- a Vulkan upload may
+// still read the last picture from them (an import of host memory keeps a
+// reference until its copy is done), and then the picture gets new ones.
+bool WritableFrame(AVFrame *f, int format, int w, int h)
+{
+    bool keep = f->format == format && f->width == w && f->height == h && f->buf[0];
+    for (int i = 0; keep && i < AV_NUM_DATA_POINTERS && f->buf[i]; ++i)
+        keep = av_buffer_is_writable(f->buf[i]) != 0;
+    if (keep)
+        return true;
+    av_frame_unref(f);
+    f->format = format;
+    f->width = w;
+    f->height = h;
+    if (av_frame_get_buffer(f, 0) >= 0)
+        return true;
+    av_frame_unref(f);
+    return false;
+}
+
+} // namespace
+
+bool VulkanVideoDecoder::openUpload(const std::vector<ClipPart> &parts, AVBufferRef *vaapiDevice,
+                                    std::string &err)
+{
+    const bool vaapi = m_decode == Decode::Vaapi;
+    LensDemuxer::DecoderSetup setup;
+    if (vaapi) {
+        if (!vaapiDevice || reinterpret_cast<const AVHWDeviceContext *>(vaapiDevice->data)->type !=
+                                AV_HWDEVICE_TYPE_VAAPI) {
+            err = "no VA-API device";
+            return false;
+        }
+        setup = HwDecoderSetup(vaapiDevice, err);
+        if (!setup)
+            return false;
+    } else {
+        setup = CpuDecoderSetup();
+    }
+    if (!m_demux.open(parts, setup, err))
+        return false;
+    if (m_demux.lensCount() < 2) {
+        err = "expected 2 video streams, found " + std::to_string(m_demux.lensCount());
+        return false;
+    }
+    const AVFrame *first[2] = {nullptr, nullptr};
+    for (int l = 0; l < 2; ++l) {
+        std::string e;
+        first[l] = m_demux.peekFrame(l, &e);
+        if (first[l] && (!vaapi || first[l]->hw_frames_ctx))
+            continue;
+        err =
+            std::string("the ") + (vaapi ? "VA-API" : "software") +
+            " decoder didn't start on lens " + std::to_string(l) +
+            (e.empty() ? std::string(first[l] ? " (frames not on the GPU)" : " (no frame decoded)")
+                       : " (" + e + ")");
+        return false;
+    }
+    // From here on the pictures decode: what fails is putting them on the GPU.
+    const int streams = first[0] == first[1] ? 1 : 2;
+    for (int i = 0; i < streams; ++i) {
+        const AVFrame *f = first[i];
+        const AVPixelFormat sw = UploadFormat(f);
+        if (sw == AV_PIX_FMT_NONE) {
+            // Not the device's doing: the picture's format isn't one the
+            // stitch samples, whatever decodes it.
+            err =
+                std::string("the pictures are ") + FormatName(f) + ", not 4:2:0 with 8 or 10 bits";
+            return false;
+        }
+        m_uploadRefused = true;
+        m_upFrames[i] = av_hwframe_ctx_alloc(m_hwDevice);
+        m_upStage[i] = av_frame_alloc();
+        if (!m_upFrames[i] || !m_upStage[i]) {
+            err = "out of memory";
+            return false;
+        }
+        auto *fc = reinterpret_cast<AVHWFramesContext *>(m_upFrames[i]->data);
+        fc->format = AV_PIX_FMT_VULKAN;
+        fc->sw_format = sw;
+        fc->width = f->width;
+        fc->height = f->height;
+        // What the stitch does with a picture: samples it through a ycbcr
+        // conversion, copies its planes into the viewport's lens frames, and
+        // the upload writes it. No storage use: FFmpeg would then make the
+        // image mutable, which a ycbcr conversion doesn't need.
+        auto *vfc = reinterpret_cast<AVVulkanFramesContext *>(fc->hwctx);
+        vfc->tiling = VK_IMAGE_TILING_OPTIMAL;
+        vfc->usage = static_cast<VkImageUsageFlagBits>(VK_IMAGE_USAGE_SAMPLED_BIT |
+                                                       VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+                                                       VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+        if (const int r = av_hwframe_ctx_init(m_upFrames[i]); r < 0) {
+            err = std::string("no Vulkan frames of ") + av_get_pix_fmt_name(sw) +
+                  " on this device: " + AvError(r);
+            return false;
+        }
+        // One picture through, so a device that can't take the upload says so
+        // now rather than at the first read.
+        AVFrame *probe = nullptr;
+        const bool ok = upload(i, f, probe, err);
+        av_frame_free(&probe);
+        if (!ok)
+            return false;
+        m_uploadRefused = false;
+    }
+    return true;
+}
+
+bool VulkanVideoDecoder::upload(int stream, const AVFrame *in, AVFrame *&out, std::string &err)
+{
+    out = nullptr;
+    AVBufferRef *frames = m_upFrames[stream];
+    AVFrame *stage = m_upStage[stream];
+    const auto *fc = reinterpret_cast<const AVHWFramesContext *>(frames->data);
+    if (in->width != fc->width || in->height != fc->height || UploadFormat(in) != fc->sw_format) {
+        err = std::string("a picture changed its size or format (") + FormatName(in) + ", " +
+              std::to_string(in->width) + "x" + std::to_string(in->height) + ")";
+        return false;
+    }
+    if (!WritableFrame(stage, fc->sw_format, fc->width, fc->height)) {
+        err = "out of memory for the picture on its way to the GPU";
+        return false;
+    }
+    if (in->hw_frames_ctx) {
+        if (const int r = av_hwframe_transfer_data(stage, in, 0); r < 0) {
+            err = "copying the picture from VA-API failed: " + AvError(r);
+            return false;
+        }
+    } else if (!PlanarToSemiPlanar(in, stage)) {
+        err = std::string("can't interleave a ") + FormatName(in) + " picture";
+        return false;
+    }
+    out = av_frame_alloc();
+    if (!out) {
+        err = "out of memory";
+        return false;
+    }
+    if (const int r = av_hwframe_get_buffer(frames, out, 0); r < 0) {
+        av_frame_free(&out);
+        err = "no Vulkan frame for the picture: " + AvError(r);
+        return false;
+    }
+    if (const int r = av_hwframe_transfer_data(out, stage, 0); r < 0) {
+        av_frame_free(&out);
+        err = "uploading the picture to the GPU failed: " + AvError(r);
+        return false;
+    }
+    av_frame_copy_props(out, in);
+    return true;
+}
+
 void VulkanVideoDecoder::deviceHandles(VkInstance &inst, VkPhysicalDevice &phys, VkDevice &dev,
                                        uint32_t &computeQueueFamily,
                                        VkDeviceQueueCreateFlags &queueFlags) const
@@ -231,10 +507,16 @@ VkFormat VulkanVideoDecoder::frameFormat()
 {
     VkFormat fmt[2] = {VK_FORMAT_UNDEFINED, VK_FORMAT_UNDEFINED};
     for (int l = 0; l < 2; ++l) {
-        const AVFrame *f = m_demux.peekFrame(l);
-        if (!f || !f->hw_frames_ctx)
+        const AVBufferRef *frames = nullptr;
+        if (m_decode == Decode::Vulkan) {
+            const AVFrame *f = m_demux.peekFrame(l);
+            frames = f ? f->hw_frames_ctx : nullptr;
+        } else {
+            frames = m_upFrames[m_upFrames[1] ? l : 0];
+        }
+        if (!frames)
             return VK_FORMAT_UNDEFINED;
-        auto *fc = reinterpret_cast<AVHWFramesContext *>(f->hw_frames_ctx->data);
+        auto *fc = reinterpret_cast<AVHWFramesContext *>(frames->data);
         fmt[l] = reinterpret_cast<AVVulkanFramesContext *>(fc->hwctx)->format[0];
     }
     return fmt[0] == fmt[1] ? fmt[0] : VK_FORMAT_UNDEFINED;
@@ -264,7 +546,33 @@ bool VulkanVideoDecoder::seekToUs(int64_t fromUs, std::string &err)
 bool VulkanVideoDecoder::readNextPair(AVFrame *&out0, AVFrame *&out1, FramePts *pts,
                                       std::string &err)
 {
-    return m_demux.readNextPair(out0, out1, pts, err);
+    if (m_decode == Decode::Vulkan)
+        return m_demux.readNextPair(out0, out1, pts, err);
+    AVFrame *in0 = nullptr;
+    AVFrame *in1 = nullptr;
+    if (!m_demux.readNextPair(in0, in1, pts, err))
+        return false;
+    // Both lenses in one picture (a proxy): uploaded once, handed out twice
+    // as the Vulkan decode does, so lockPair sees one image.
+    const bool shared = in0->data[0] == in1->data[0] && in0->data[3] == in1->data[3];
+    out0 = out1 = nullptr;
+    bool ok = upload(0, in0, out0, err);
+    if (ok && shared) {
+        out1 = av_frame_clone(out0);
+        if (!out1) {
+            err = "out of memory";
+            ok = false;
+        }
+    } else if (ok) {
+        ok = upload(m_upFrames[1] ? 1 : 0, in1, out1, err);
+    }
+    av_frame_free(&in0);
+    av_frame_free(&in1);
+    if (!ok) {
+        av_frame_free(&out0);
+        av_frame_free(&out1);
+    }
+    return ok;
 }
 
 void VulkanVideoDecoder::lockFrame(AVFrame *f, VulkanLensFrame &lf)

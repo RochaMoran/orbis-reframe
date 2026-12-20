@@ -143,7 +143,8 @@ if(FFMPEG_FOUND)
         # How two streams' coding differs (a split take's parts).
         orbis-core/media/StreamCompare.h
         orbis-core/media/StreamCompare.cpp
-        # GPU-resident decode via FFmpeg's Vulkan hwaccel.
+        # Decode into Vulkan frames: FFmpeg's Vulkan hwaccel, or VA-API /
+        # software pictures uploaded.
         orbis-core/media/VulkanVideoDecoder.h
         orbis-core/media/VulkanVideoDecoder.cpp
         # Audio playback: its own file handle, independent

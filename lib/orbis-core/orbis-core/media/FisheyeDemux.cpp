@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 #include <orbis-core/media/FisheyeDemux.h>
 
-#include <orbis-core/media/VulkanVideoDecoder.h> // orbiscore::VulkanCanDecode
-
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstring>
-#include <memory>
 #include <string>
 #include <utility>
 
@@ -42,26 +39,6 @@ void FisheyeDemux::close()
 }
 
 namespace {
-bool CpuDecoderSetup(const AVStream *, const AVCodec *, AVCodecContext *ctx, std::string &)
-{
-    ctx->thread_count = 0; // let FFmpeg pick; frame+slice threading
-    return true;
-}
-
-// get_format for the hardware decoders: the device's own format or nothing.
-// FFmpeg offers the software format too, and asks again without the
-// hardware when its decoder can't start; taking neither makes that a decode
-// error, which open() reports, instead of a "GPU" decode running on the
-// processor.
-template <AVPixelFormat HwFormat>
-enum AVPixelFormat pickHw(AVCodecContext *, const enum AVPixelFormat *fmts)
-{
-    for (const enum AVPixelFormat *p = fmts; *p != AV_PIX_FMT_NONE; ++p)
-        if (*p == HwFormat)
-            return HwFormat;
-    return AV_PIX_FMT_NONE;
-}
-
 // Both lenses' frames are one picture: a stream holding both lenses hands
 // its frame out twice. A hardware frame has no planes in memory, only its
 // surface (VA-API: data[3]) or image (Vulkan: data[0]).
@@ -87,7 +64,7 @@ bool FisheyeDemux::makeConvertFrames(std::string &err)
 bool FisheyeDemux::open(const std::string &path, std::string &err)
 {
     close();
-    return makeConvertFrames(err) && m_demux.open(path, CpuDecoderSetup, err);
+    return makeConvertFrames(err) && m_demux.open(path, CpuDecoderSetup(), err);
 }
 
 bool FisheyeDemux::open(const std::vector<LensSource> &lenses, std::string &err)
@@ -122,41 +99,17 @@ bool FisheyeDemux::openWith(const std::vector<ClipPart> &parts, AVBufferRef *hwD
         m_rect[i] =
             !parts.empty() && i < parts[0].lenses.size() ? parts[0].lenses[i].rect : LensRect{};
     if (!hwDevice)
-        return m_demux.open(parts, CpuDecoderSetup, err);
+        return m_demux.open(parts, CpuDecoderSetup(), err);
 
-    // The set-up outlives open(): a series of stills sets decoders up as it
-    // reads ahead. So it holds a reference of its own.
-    std::shared_ptr<AVBufferRef> device(av_buffer_ref(hwDevice),
-                                        [](AVBufferRef *b) { av_buffer_unref(&b); });
-    if (!device) {
-        err = "out of memory";
+    const LensDemuxer::DecoderSetup setup = HwDecoderSetup(hwDevice, err);
+    if (!setup) {
+        close();
         return false;
     }
-    const bool vulkan = reinterpret_cast<const AVHWDeviceContext *>(hwDevice->data)->type ==
-                        AV_HWDEVICE_TYPE_VULKAN;
-    const char *api = vulkan ? "Vulkan video" : "VA-API";
-    const auto setup = [device, vulkan, api](const AVStream *st, const AVCodec *dec,
-                                             AVCodecContext *ctx, std::string &e) {
-        const AVCodecID codec = st->codecpar->codec_id;
-        if ((codec != AV_CODEC_ID_HEVC && codec != AV_CODEC_ID_H264) ||
-            (vulkan && !VulkanCanDecode(device.get(), codec))) {
-            e = std::string("no ") + api + " decode for " + dec->name;
-            return false;
-        }
-        ctx->hw_device_ctx = av_buffer_ref(device.get());
-        if (!ctx->hw_device_ctx) {
-            e = "out of memory";
-            return false;
-        }
-        ctx->get_format = vulkan ? pickHw<AV_PIX_FMT_VULKAN> : pickHw<AV_PIX_FMT_VAAPI>;
-        // One thread: a VA-API decoder opened and seeked while the GPU is
-        // busy now and then hands back a wrong picture with the right time,
-        // far more often with frame threads (nvidia-vaapi-driver 0.0.18: 20
-        // in 512 seeks with two threads, 2 in 768 with one). Two were 25 %
-        // faster. Vulkan video decodes as playback's decoder does, on one.
-        ctx->thread_count = 1;
-        return true;
-    };
+    const char *api =
+        reinterpret_cast<const AVHWDeviceContext *>(hwDevice->data)->type == AV_HWDEVICE_TYPE_VULKAN
+            ? "Vulkan video"
+            : "VA-API";
     if (!m_demux.open(parts, setup, err)) {
         close();
         return false;

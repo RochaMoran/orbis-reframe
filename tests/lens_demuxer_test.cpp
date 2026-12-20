@@ -7,12 +7,15 @@
 // consumer and writes back into the frame after it, that FisheyeDemux on a
 // VA-API or Vulkan device gives the software decoder's pictures, that a
 // reader can skip pairs it doesn't want, which decoder the clip opens on
-// (core::openFisheyeDemux), and the NAL units' trailing zeros dropped before
-// decoding. Exit code is the failure count.
+// (core::openFisheyeDemux), the NAL units' trailing zeros dropped before
+// decoding, and that VulkanVideoDecoder's Vulkan frames hold the same picture
+// whichever decoder made them (Vulkan video, VA-API or the processor, the
+// latter two uploaded). Exit code is the failure count.
 
 #include "FisheyeDemuxOpen.h" // core::openFisheyeDemux
 #include "GpuChoice.h"        // core::gpuChoice
-#include "VulkanHwDevice.h"   // core::SharedVulkanDeviceScope
+#include "VaapiDecode.h"      // core::sharedVaapiDevice
+#include "VulkanHwDevice.h"   // core::SharedVulkanDeviceScope, core::sharedVulkanDevice
 #include <orbis-core/Environment.h>
 #include <orbis-core/media/FisheyeDemux.h>
 #include <orbis-core/media/LensDemuxer.h>
@@ -31,6 +34,7 @@ extern "C" {
 #include <libavutil/hwcontext.h>
 #include <libavutil/hwcontext_vulkan.h>
 #include <libavutil/mem.h>
+#include <libavutil/pixfmt.h>
 }
 
 #include <algorithm>
@@ -38,6 +42,7 @@ extern "C" {
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <string>
 #include <type_traits>
@@ -1142,6 +1147,201 @@ void testHwDecode(const std::string &dir, AVHWDeviceType type)
     av_buffer_unref(&dev);
 }
 
+// PlanarToSemiPlanar on made-up pictures: every sample where NV12 / P010
+// keeps it, odd sizes included; formats or sizes that don't match refused.
+void testPlanarToSemiPlanar()
+{
+    std::printf("  4:2:0 planar pictures interleaved into NV12 / P010\n");
+    const auto make = [](AVPixelFormat fmt, int w, int h) {
+        AVFrame *f = av_frame_alloc();
+        f->format = fmt;
+        f->width = w;
+        f->height = h;
+        if (av_frame_get_buffer(f, 0) < 0)
+            av_frame_free(&f);
+        return f;
+    };
+    for (const bool ten : {false, true}) {
+        for (const auto &[w, h] : {std::pair{8, 4}, std::pair{7, 5}}) {
+            AVFrame *src = make(ten ? AV_PIX_FMT_YUV420P10 : AV_PIX_FMT_YUV420P, w, h);
+            AVFrame *dst = make(ten ? AV_PIX_FMT_P010 : AV_PIX_FMT_NV12, w, h);
+            CHECK(src && dst);
+            if (!src || !dst)
+                return;
+            const int cw = (w + 1) / 2, ch = (h + 1) / 2;
+            // Sample (plane, x, y)'s value: distinct per plane and place.
+            const auto value = [ten](int plane, int x, int y) {
+                const int v = 1 + plane * 200 + y * 17 + x * 3;
+                return ten ? v % 1024 : v % 256;
+            };
+            const auto at = [](AVFrame *f, int plane, int x, int y, bool wide) -> uint8_t * {
+                return f->data[plane] + static_cast<ptrdiff_t>(y) * f->linesize[plane] +
+                       x * (wide ? 2 : 1);
+            };
+            for (int plane = 0; plane < 3; ++plane)
+                for (int y = 0; y < (plane ? ch : h); ++y)
+                    for (int x = 0; x < (plane ? cw : w); ++x) {
+                        const int v = value(plane, x, y);
+                        if (ten) {
+                            const uint16_t s = static_cast<uint16_t>(v);
+                            std::memcpy(at(src, plane, x, y, true), &s, 2);
+                        } else {
+                            *at(src, plane, x, y, false) = static_cast<uint8_t>(v);
+                        }
+                    }
+            CHECK(orbiscore::PlanarToSemiPlanar(src, dst));
+            const auto got = [&](int plane, int x, int y) {
+                if (!ten)
+                    return static_cast<int>(*at(dst, plane, x, y, false));
+                uint16_t s;
+                std::memcpy(&s, at(dst, plane, x, y, true), 2);
+                return s & 0x3f ? -1 : s >> 6; // P010: the low six bits zero
+            };
+            bool same = true;
+            for (int y = 0; y < h; ++y)
+                for (int x = 0; x < w; ++x)
+                    same = same && got(0, x, y) == value(0, x, y);
+            for (int y = 0; y < ch; ++y)
+                for (int x = 0; x < cw; ++x)
+                    same = same && got(1, 2 * x, y) == value(1, x, y) &&
+                           got(1, 2 * x + 1, y) == value(2, x, y);
+            CHECK(same);
+            av_frame_free(&src);
+            av_frame_free(&dst);
+        }
+    }
+    // Refused: 10-bit into NV12, sizes that differ, a 4:2:2 picture.
+    AVFrame *p10 = make(AV_PIX_FMT_YUV420P10, 8, 4);
+    AVFrame *nv12 = make(AV_PIX_FMT_NV12, 8, 4);
+    AVFrame *nv12Small = make(AV_PIX_FMT_NV12, 6, 4);
+    AVFrame *p8 = make(AV_PIX_FMT_YUV420P, 8, 4);
+    AVFrame *p422 = make(AV_PIX_FMT_YUV422P, 8, 4);
+    CHECK(!orbiscore::PlanarToSemiPlanar(p10, nv12));
+    CHECK(!orbiscore::PlanarToSemiPlanar(p8, nv12Small));
+    CHECK(!orbiscore::PlanarToSemiPlanar(p422, nv12));
+    for (AVFrame *f : {p10, nv12, nv12Small, p8, p422})
+        av_frame_free(&f);
+}
+
+// VulkanVideoDecoder with each decoder: the Vulkan frames read back hold the
+// software decoder's picture, NV12 byte for byte -- for two streams and for
+// one with both lenses side by side (one frame handed out twice), after a
+// seek too. The processor's needs a Vulkan device only; Vulkan video and
+// VA-API need theirs to decode H.264.
+void testUploadDecode(const std::string &dir)
+{
+    using Decode = orbiscore::VulkanVideoDecoder::Decode;
+    std::printf("  Vulkan frames from each decoder hold the same picture\n");
+    AVBufferRef *vk = core::sharedVulkanDevice();
+    if (!vk) {
+        std::printf("  (no Vulkan device: not checked)\n");
+        return;
+    }
+    const testmedia::VideoSpec &spec = gpuSpec();
+    const std::string two = dir + "/up_two_lenses.mp4";
+    testmedia::VideoSpec side = spec;
+    side.streams = 1;
+    const std::string proxy = dir + "/up_side_by_side.mp4";
+    if (!testmedia::writeVideo(two, spec) || !testmedia::writeVideo(proxy, side)) {
+        std::printf("  (no H.264 encoder: not checked)\n");
+        av_buffer_unref(&vk);
+        return;
+    }
+    // A Vulkan frame copied back to memory, its planes as bytes.
+    AVFrame *down = av_frame_alloc();
+    const auto planes = [down](const AVFrame *f) {
+        std::vector<uint8_t> out;
+        av_frame_unref(down);
+        if (av_hwframe_transfer_data(down, f, 0) < 0 || down->format != AV_PIX_FMT_NV12)
+            return out;
+        for (int p = 0; p < 2; ++p)
+            for (int y = 0; y < (p ? (down->height + 1) / 2 : down->height); ++y) {
+                const uint8_t *r = down->data[p] + static_cast<ptrdiff_t>(y) * down->linesize[p];
+                out.insert(out.end(), r, r + down->width);
+            }
+        return out;
+    };
+    // Each pair's planes (lens 0, lens 1) to the end, or `max` pairs; empty
+    // when the decoder doesn't open.
+    AVBufferRef *va = core::sharedVaapiDevice();
+    const auto read = [&](const std::vector<orbiscore::ClipPart> &parts, Decode kind,
+                          int64_t seekMs, int max, bool &sharedFrame) {
+        std::vector<std::vector<uint8_t>> out;
+        orbiscore::VulkanVideoDecoder dec;
+        std::string err;
+        const bool opened =
+            kind == Decode::Vulkan ? dec.open(vk, parts, err) : dec.open(vk, parts, err, kind, va);
+        if (!opened) {
+            std::printf("  (%s decode didn't open: %s)\n",
+                        kind == Decode::Vulkan  ? "Vulkan video"
+                        : kind == Decode::Vaapi ? "VA-API"
+                                                : "the processor's",
+                        err.c_str());
+            return out;
+        }
+        CHECK(dec.decode() == kind);
+        CHECK(dec.frameFormat() == VK_FORMAT_G8_B8R8_2PLANE_420_UNORM);
+        if (seekMs >= 0)
+            CHECK(dec.seekTo(seekMs, err));
+        AVFrame *f0 = nullptr, *f1 = nullptr;
+        sharedFrame = true;
+        while (static_cast<int>(out.size()) < 2 * max && dec.readNextPair(f0, f1, nullptr, err)) {
+            sharedFrame = sharedFrame && f0->data[0] == f1->data[0];
+            out.push_back(planes(f0));
+            out.push_back(planes(f1));
+            dec.freeFrame(f0);
+            dec.freeFrame(f1);
+        }
+        CHECK(err.empty());
+        return out;
+    };
+    const std::vector<orbiscore::ClipPart> twoLenses{{0, {{two, 0}, {two, 1}}}};
+    const orbiscore::LensRect left{0.0, 0.0, 0.5, 1.0}, right{0.5, 0.0, 0.5, 1.0};
+    const std::vector<orbiscore::ClipPart> halves{{0, {{proxy, 0, right}, {proxy, 0, left}}}};
+    for (const auto *parts : {&twoLenses, &halves}) {
+        const bool oneStream = parts == &halves;
+        for (const int64_t seekMs : {int64_t{-1}, int64_t{400}}) {
+            const int max = seekMs < 0 ? spec.frames : 5;
+            bool shared = false;
+            const auto cpu = read(*parts, Decode::Cpu, seekMs, max, shared);
+            CHECK(static_cast<int>(cpu.size()) == 2 * max);
+            CHECK(shared == oneStream);
+            bool filled = !cpu.empty();
+            for (const auto &p : cpu)
+                filled = filled && !p.empty();
+            CHECK(filled);
+            for (const Decode kind : {Decode::Vulkan, Decode::Vaapi}) {
+                if (kind == Decode::Vaapi && !va)
+                    continue;
+                const auto other = read(*parts, kind, seekMs, max, shared);
+                if (other.empty())
+                    continue; // that decoder isn't here
+                CHECK(other == cpu);
+            }
+        }
+    }
+    // The processor's decode of a codec no GPU decodes exactly is uploaded
+    // all the same; VA-API's refuses it, and says it was the decoder.
+    testmedia::VideoSpec mpeg4 = spec;
+    mpeg4.h264 = false;
+    const std::string other = dir + "/up_mpeg4.mp4";
+    CHECK(testmedia::writeVideo(other, mpeg4));
+    const std::vector<orbiscore::ClipPart> otherLenses{{0, {{other, 0}, {other, 1}}}};
+    orbiscore::VulkanVideoDecoder dec;
+    std::string err;
+    CHECK(dec.open(vk, otherLenses, err, Decode::Cpu));
+    if (va) {
+        CHECK(!dec.open(vk, otherLenses, err, Decode::Vaapi, va) && !dec.uploadRefused());
+        CHECK(err.find("no VA-API decode for") != std::string::npos);
+    }
+    // No Vulkan device to upload to: refused as such.
+    err.clear();
+    CHECK(!dec.open(nullptr, twoLenses, err, Decode::Cpu) && dec.uploadRefused() && !err.empty());
+    av_buffer_unref(&va);
+    av_frame_free(&down);
+    av_buffer_unref(&vk);
+}
+
 // readNextPair with `want`: the pairs it turns down are read past, their
 // times told, the pictures left as they were.
 void testWantedPairs(const std::string &a, const std::string &b)
@@ -1329,6 +1529,8 @@ int main()
     testOpenOnBestDecoder(a, b, dir.string());
     testHwDecode(dir.string(), AV_HWDEVICE_TYPE_VAAPI);
     testHwDecode(dir.string(), AV_HWDEVICE_TYPE_VULKAN);
+    testPlanarToSemiPlanar();
+    testUploadDecode(dir.string());
     if (!g_failures)
         std::filesystem::remove_all(dir);
     std::printf(g_failures ? "%d failure(s)\n" : "all passed\n", g_failures);

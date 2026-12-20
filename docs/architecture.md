@@ -106,11 +106,19 @@ A device made without the scope says so in the log.
    two fisheye lens streams, decoded on the GPU through FFmpeg's Vulkan
    hwaccel into NV12 (8-bit) or P010 (10-bit) images. Where Vulkan video
    can't decode a clip's codec, the GPU's VA-API driver decodes it
-   (`FisheyeDemux` with a VA-API device, `core::sharedVaapiDevice`): its
-   frames are copied to memory and go the CPU decode's way from there,
-   identical to it (H.264 and H.265 only, whose decoders are exact).
-   Without either, FFmpeg decodes on the CPU. `NativeStitchSource::openDecode`
-   tries them in that order; `ORBIS_DECODER` pins one. Work that reads the
+   (`core::sharedVaapiDevice`), and without either FFmpeg decodes on the
+   CPU; `NativeStitchSource::openDecode` tries them in that order, and
+   `ORBIS_DECODER` pins one. Either way the pictures become the same Vulkan
+   frames on the same device (`VulkanVideoDecoder`'s `Decode::Vaapi` /
+   `Decode::Cpu`: VA-API's copied to memory, the CPU's 4:2:0 interleaved,
+   then uploaded), so the stitch and everything after it take them as they
+   take Vulkan video's, and the picture is identical (H.264 and H.265,
+   whose decoders are exact). Only where that can't be -- a series of
+   photos, a crossfade's layer kept off a short card
+   (`NativeStitchSource::SetCpuDecode`), Vulkan video failing for want of
+   graphics memory, a device refusing the upload -- do the pictures go to
+   RGB in memory instead (`FisheyeDemux`) and the stitch take them from
+   there; that path goes with the CPU stitch fallback. Work that reads the
    lens pictures in memory (the lens calibration's chart detection) opens
    its clip through `core::openFisheyeDemux`, in the same order: there
    Vulkan video is `FisheyeDemux` with a Vulkan device, its frames copied

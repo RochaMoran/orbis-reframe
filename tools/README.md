@@ -206,6 +206,9 @@ the flow), or the depth-aware seam's measuring and solving.
 
 `--proxy` measures playback from the camera's preview file instead (*Play
 from preview files*); the `decode` row still reads the full file.
+`ORBIS_DECODER=vaapi` or `=cpu` measures a clip decoded by VA-API or on the
+processor, its pictures uploaded to the GPU, as on a GPU whose Vulkan video
+can't decode it.
 
 **When:** after a change to decoding, stitching or the frame path, to see
 whether a mode still plays in real time. The preview-size presets and the

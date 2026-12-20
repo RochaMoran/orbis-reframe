@@ -622,6 +622,46 @@ bool NativeStitchSource::openCube(const camera::ClipMetadata &clip,
     return openDecode();
 }
 
+bool NativeStitchSource::adoptLensDecoder(std::unique_ptr<orbiscore::VulkanVideoDecoder> &vdec,
+                                          std::string &err)
+{
+    VkInstance inst = VK_NULL_HANDLE;
+    VkPhysicalDevice phys = VK_NULL_HANDLE;
+    VkDevice dev = VK_NULL_HANDLE;
+    uint32_t qf = 0;
+    VkDeviceQueueCreateFlags qflags = 0;
+    vdec->deviceHandles(inst, phys, dev, qf, qflags);
+    auto gpu = std::make_unique<render::VulkanFisheyeStitcher>();
+    // The stitcher's ycbcr conversion is built for one image format, so ask
+    // the decoder what it actually produces rather than infer it from the
+    // stream's bit depth. A format the stitcher can't sample (or none) fails
+    // initAdopt.
+    const VkFormat lensFormat = vdec->frameFormat();
+    auto ql = vdec->queueLock(qf, 0);
+    if (!gpu->initAdopt(inst, phys, dev, qf, qflags,
+                        {std::move(ql.lock), std::move(ql.unlock), vdec->deviceKeepAlive()}, err,
+                        lensFormat, vdec->lens(0).ycbcr))
+        return false;
+    vdec_ = std::move(vdec);
+    gpu_ = std::move(gpu);
+    const auto &lenses = lens_sources_[0].lenses;
+    for (int i = 0; i < 2 && i < static_cast<int>(lenses.size()); ++i) {
+        const orbiscore::LensRect &r = lenses[i].rect;
+        gpu_params_.lensRect[i][0] = static_cast<float>(r.x);
+        gpu_params_.lensRect[i][1] = static_cast<float>(r.y);
+        gpu_params_.lensRect[i][2] = static_cast<float>(r.w);
+        gpu_params_.lensRect[i][3] = static_cast<float>(r.h);
+    }
+    settleSeamFlow();
+    return true;
+}
+
+bool NativeStitchSource::DecodesOnCpu() const
+{
+    return (demux_ && !vaapi_decode_) ||
+           (vdec_ && vdec_->decode() == orbiscore::VulkanVideoDecoder::Decode::Cpu);
+}
+
 bool NativeStitchSource::openDecode()
 {
     gpu_fallback_ = {};
@@ -656,10 +696,16 @@ bool NativeStitchSource::openDecode()
     // decodes video but not this codec: a GPU without any video decode is
     // said once at startup instead, not per clip.
     bool decodeFailed = false;
+    // Set when Vulkan video should have decoded and the decoder or the
+    // stitch on its device didn't start -- most often the graphics memory is
+    // full. The clip then decodes to memory as before, from where playback
+    // tries the GPU again, rather than taking GPU memory for an upload.
+    bool vulkanBroke = false;
     std::string decodeCodec;
+    const bool noGpuStitch = std::getenv("ORBIS_NO_GPU_STITCH") != nullptr;
     const bool tryVulkan =
         (choice == core::DecoderChoice::Any || choice == core::DecoderChoice::Vulkan) &&
-        !std::getenv("ORBIS_NO_GPU_STITCH");
+        !noGpuStitch;
     if (choice == core::DecoderChoice::Any && !tryVulkan)
         tryVaapi = true;
     if (!cpu_decode_ && tryVulkan) {
@@ -672,36 +718,10 @@ bool NativeStitchSource::openDecode()
         const bool opened = vdec->open(hw, lens_sources_, derr);
         av_buffer_unref(&hw);
         if (opened) {
-            VkInstance inst = VK_NULL_HANDLE;
-            VkPhysicalDevice phys = VK_NULL_HANDLE;
-            VkDevice dev = VK_NULL_HANDLE;
-            uint32_t qf = 0;
-            VkDeviceQueueCreateFlags qflags = 0;
-            vdec->deviceHandles(inst, phys, dev, qf, qflags);
-            auto gpu = std::make_unique<render::VulkanFisheyeStitcher>();
             std::string gerr;
-            // The stitcher's ycbcr conversion is built for one image format,
-            // so ask the decoder what it actually produces rather than infer
-            // it from the stream's bit depth. A format the stitcher can't
-            // sample (or none) fails initAdopt: CPU decode below.
-            const VkFormat lensFormat = vdec->frameFormat();
-            auto ql = vdec->queueLock(qf, 0);
-            if (gpu->initAdopt(inst, phys, dev, qf, qflags,
-                               {std::move(ql.lock), std::move(ql.unlock), vdec->deviceKeepAlive()},
-                               gerr, lensFormat, vdec->lens(0).ycbcr)) {
-                vdec_ = std::move(vdec);
-                gpu_ = std::move(gpu);
-                const auto &lenses = lens_sources_[0].lenses;
-                for (int i = 0; i < 2 && i < static_cast<int>(lenses.size()); ++i) {
-                    const orbiscore::LensRect &r = lenses[i].rect;
-                    gpu_params_.lensRect[i][0] = static_cast<float>(r.x);
-                    gpu_params_.lensRect[i][1] = static_cast<float>(r.y);
-                    gpu_params_.lensRect[i][2] = static_cast<float>(r.w);
-                    gpu_params_.lensRect[i][3] = static_cast<float>(r.h);
-                }
+            if (adoptLensDecoder(vdec, gerr)) {
                 core::log::Info("[NativeStitchSource] all-GPU path: Vulkan video decode + "
                                 "compute stitch\n");
-                settleSeamFlow();
                 return true;
             }
             std::fprintf(stderr,
@@ -709,15 +729,69 @@ bool NativeStitchSource::openDecode()
                          "failed (%s); falling back to CPU decode\n",
                          gerr.c_str());
             decodeFailed = true;
+            vulkanBroke = true;
         } else {
             decodeCodec = vdec->unsupportedCodec();
             decodeFailed = !vdec->unsupported() || !decodeCodec.empty();
+            vulkanBroke = !vdec->unsupported();
             if (choice == core::DecoderChoice::Any && vdec->unsupported())
                 tryVaapi = true;
             // Names the decoder tried next, so the log never claims a CPU
             // decode for a clip VA-API then takes.
             std::fprintf(stderr, "[NativeStitchSource] Vulkan video decode unavailable (%s); %s\n",
                          derr.c_str(), tryVaapi ? "trying VA-API" : "CPU decode");
+        }
+    }
+
+    // --- Stage 2 too: VA-API or CPU decode, the pictures uploaded into
+    // Vulkan frames on the same device: the all-GPU path from there on. Not
+    // for a series of stills (their pictures needn't be 4:2:0), nor where
+    // the clip is to stay off the graphics card's memory (SetCpuDecode, or
+    // Vulkan video failing for want of it).
+    if (!cpu_decode_ && !stills_ && !vulkanBroke && !noGpuStitch) {
+        const auto tryUpload = [&](orbiscore::VulkanVideoDecoder::Decode kind,
+                                   AVBufferRef *va) -> int {
+            const char *name =
+                kind == orbiscore::VulkanVideoDecoder::Decode::Vaapi ? "VA-API" : "CPU";
+            auto vdec = std::make_unique<orbiscore::VulkanVideoDecoder>();
+            std::string uerr;
+            AVBufferRef *hw = core::sharedVulkanDevice();
+            const bool opened = vdec->open(hw, lens_sources_, uerr, kind, va);
+            av_buffer_unref(&hw);
+            if (opened && adoptLensDecoder(vdec, uerr))
+                return 1;
+            std::fprintf(stderr,
+                         "[NativeStitchSource] %s decode into GPU lens frames "
+                         "unavailable (%s)\n",
+                         name, uerr.c_str());
+            // The decoder ran but its pictures can't be stitched from Vulkan
+            // frames here: no other decoder's would be either.
+            return !opened && !vdec->uploadRefused() ? 0 : -1;
+        };
+        int got = 0;
+        if (tryVaapi) {
+            if (AVBufferRef *va = core::sharedVaapiDevice()) {
+                got = tryUpload(orbiscore::VulkanVideoDecoder::Decode::Vaapi, va);
+                av_buffer_unref(&va);
+                if (got > 0) {
+                    vaapi_decode_ = true;
+                    core::log::Info("[NativeStitchSource] VA-API decode (frames uploaded) + "
+                                    "compute stitch\n");
+                }
+            }
+        }
+        if (got == 0) {
+            got = tryUpload(orbiscore::VulkanVideoDecoder::Decode::Cpu, nullptr);
+            if (got > 0)
+                core::log::Info("[NativeStitchSource] CPU decode (frames uploaded) + compute "
+                                "stitch\n");
+        }
+        if (got > 0) {
+            // As below: a VA-API clip is on the GPU's decoder, a CPU one fell
+            // back if Vulkan video should have decoded it.
+            gpu_fallback_.decode = decodeFailed && !vaapi_decode_;
+            gpu_fallback_.codec = vaapi_decode_ ? std::string() : decodeCodec;
+            return true;
         }
     }
 
@@ -1752,8 +1826,10 @@ bool NativeStitchSource::ResumeGpu()
     gpu_released_ = false;
     core::log::Info(
         "[NativeStitchSource] back on the %s in %.0f ms: %s\n",
-        AllGpu()        ? "GPU"
-        : vaapi_decode_ ? "GPU (VA-API decode)"
+        AllGpu()        ? (vaapi_decode_    ? "GPU (VA-API decode)"
+                           : DecodesOnCpu() ? "GPU (CPU decode)"
+                                            : "GPU")
+        : vaapi_decode_ ? "GPU (VA-API decode to memory)"
                         : "CPU",
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(),
         clip_path_.c_str());

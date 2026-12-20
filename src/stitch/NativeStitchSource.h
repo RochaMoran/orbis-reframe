@@ -108,7 +108,7 @@ public:
     GpuFallback GetGpuFallback() const override { return gpu_fallback_; }
     bool UsingProxy() const override { return proxy_ != nullptr; }
     bool HasProxy() const override { return has_proxy_; }
-    bool DecodesOnCpu() const override { return demux_ != nullptr && !vaapi_decode_; }
+    bool DecodesOnCpu() const override;
 
     // True when ReadFlatFrame() can run: the all-GPU path is active and either
     // the fused view pipeline or the reproject pipeline built. Otherwise
@@ -270,11 +270,14 @@ public:
     // ... and the veiling light it took out (StitchGpuParams::seamVeil's
     // layout; likewise).
     const float *SeamVeilTable() const { return &seam_veil_[0][0]; }
-    // Decoding and stitching on the GPU (Vulkan video decode + compute
-    // stitch), not a CPU fallback.
+    // The lenses are Vulkan frames stitched on the GPU (VulkanVideoDecoder +
+    // compute stitch on its device), not a CPU fallback -- decoded by Vulkan
+    // video, or by VA-API or the processor and uploaded (DecodesOnCpu,
+    // VaapiDecode say which).
     bool AllGpu() const { return vdec_ && gpu_; }
     // The lenses decode on the GPU through VA-API, their frames copied to
-    // memory for the stitch: a GPU without Vulkan video for the clip's codec.
+    // memory on their way to the stitch: a GPU without Vulkan video for the
+    // clip's codec.
     bool VaapiDecode() const { return vaapi_decode_; }
 
     // The clip's seam analysis (stitch::SeamAnalysisFor: its clip, lens
@@ -297,11 +300,17 @@ public:
     const ReadTiming &LastReadTiming() const { return last_timing_; }
 
 private:
-    // Open()'s decode and stitch half, from the parsed clip: Vulkan video
-    // decode + GPU stitch on one device, else CPU decode with the GPU (or
-    // CPU) stitch; gpu_fallback_ says what fell back. Also ResumeGpu's.
-    // False with last_error_ set when the file can't be opened.
+    // Open()'s decode and stitch half, from the parsed clip: the lenses as
+    // Vulkan frames (Vulkan video, else VA-API or the processor with the
+    // pictures uploaded) + GPU stitch on one device, else VA-API or CPU
+    // decode to RGB with the GPU (or CPU) stitch; gpu_fallback_ says what
+    // fell back. Also ResumeGpu's. False with last_error_ set when the file
+    // can't be opened.
     bool openDecode();
+    // `vdec`, opened, and the GPU stitch adopting its device: vdec_ and gpu_
+    // set (the all-GPU path). False with `err` set, nothing set, when the
+    // stitch can't start there.
+    bool adoptLensDecoder(std::unique_ptr<orbiscore::VulkanVideoDecoder> &vdec, std::string &err);
     // A read's or seek's first step: a released source taken up again, and
     // positioned where it was when the read carries on (resume_seek_).
     bool resumeForRead();
@@ -511,7 +520,7 @@ private:
     int eq_h_ = 0;
     bool flat_ten_bit_ = false;   // SetFlatTenBit
     bool cpu_decode_ = false;     // SetCpuDecode
-    bool vaapi_decode_ = false;   // demux_ decodes on VA-API (openDecode)
+    bool vaapi_decode_ = false;   // demux_ or vdec_ decodes on VA-API (openDecode)
     bool has_proxy_ = false;      // HasProxy
     std::vector<ViewPane> panes_; // SetViewPanes
     PanePoseFn pane_pose_;

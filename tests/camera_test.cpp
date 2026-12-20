@@ -27,6 +27,7 @@
 #include "support/FfmpegFaults.h"
 #include "support/TestMedia.h"
 #include "support/TestTrailer.h"
+#include "VulkanHwDevice.h" // core::SharedVulkanDeviceScope
 
 extern "C" {
 #include <libavutil/error.h>
@@ -2062,6 +2063,8 @@ void testGoproMax(const std::filesystem::path &clip360, const std::filesystem::p
 
 int main(int argc, char **argv)
 {
+    // First, so that the GPU device goes as main ends (VulkanHwDevice.h).
+    core::SharedVulkanDeviceScope gpuDevice;
     const auto dir = std::filesystem::temp_directory_path() / "orbis_camera_test";
     std::filesystem::remove_all(dir);
     std::filesystem::create_directories(dir);

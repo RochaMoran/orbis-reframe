@@ -30,6 +30,7 @@
 
 #include <NativeStitchSource.h> // stitch::NativeStitchSource, stitch::Frame, stitch::PreviewStitchConfig
 #include <ProbeClip.h>          // stitch::ProbeClip
+#include <VulkanHwDevice.h>     // core::SharedVulkanDeviceScope
 
 #include "FlatVideoReader.h" // exportpipe::FlatVideoReader::probe (--inset)
 #include "InsetCompositor.h" // exportpipe::InsetCompositor (--inset)
@@ -391,6 +392,8 @@ ReframeTrack loadKeys(const std::string &path, qint64 frameDurMs)
 
 int main(int argc, char **argv)
 {
+    // First, so that the GPU device goes as main ends (VulkanHwDevice.h).
+    core::SharedVulkanDeviceScope gpuDevice;
     const Args a = parseArgs(argc, argv);
     // The output file is replaced as the export starts: never one it reads.
     for (const std::string &in : {a.input, a.insetPath}) {

@@ -14,7 +14,6 @@ extern "C" {
 #include <atomic>
 #include <chrono>
 #include <cstdio>
-#include <cstdlib>
 #include <thread>
 #include <cstring>
 #include <mutex>
@@ -27,6 +26,10 @@ namespace {
 
 std::mutex g_mx;
 AVBufferRef *g_device = nullptr; // guarded by g_mx
+// SharedVulkanDeviceScope's state, guarded by g_mx: whether one is live, and
+// whether one has ended (no device after that).
+bool g_scoped = false;
+bool g_ended = false;
 
 // Whether `phys` has VK_EXT_memory_budget. The query below only needs the
 // extension supported, not enabled on the device (a physical-device query).
@@ -44,25 +47,13 @@ bool HasMemoryBudget(VkPhysicalDevice phys)
     return false;
 }
 
-// Lets go of the process's reference at exit, so that the device is
-// destroyed then if nothing else holds it. The driver's exit handlers tear
-// down its global state while a live device's worker threads may still be
-// compiling shaders in the background (NVIDIA's do on a cold shader cache,
-// after the last pipeline is made), which corrupts the heap or crashes;
-// destroying the device first has the driver finish that work.
-// Registered after the device is made, so after the driver was loaded and
-// registered its handlers: exit() runs this one before them.
-void ReleaseAtExit()
-{
-    std::lock_guard<std::mutex> lk(g_mx);
-    av_buffer_unref(&g_device);
-}
-
 } // namespace
 
 AVBufferRef *sharedVulkanDevice()
 {
     std::lock_guard<std::mutex> lk(g_mx);
+    if (g_ended)
+        return nullptr;
     if (!g_device) {
         // FFmpeg's device string is the place in the loader's order, which
         // its own instance shares with the choice's in this process; the
@@ -74,8 +65,10 @@ AVBufferRef *sharedVulkanDevice()
                                    index.empty() ? nullptr : index.c_str(), nullptr, 0) < 0) {
             g_device = nullptr;
         } else {
-            if (std::atexit(ReleaseAtExit) != 0)
-                std::fprintf(stderr, "[gpu] can't release the Vulkan device at exit\n");
+            if (!g_scoped)
+                std::fprintf(stderr, "[gpu] the Vulkan device was made with no "
+                                     "SharedVulkanDeviceScope in main(); it's left to the "
+                                     "process's end\n");
             if (const GpuInfo *best = choice.best()) {
                 const auto *dctx = reinterpret_cast<const AVHWDeviceContext *>(g_device->data);
                 const VkPhysicalDevice phys =
@@ -94,6 +87,27 @@ AVBufferRef *sharedVulkanDevice()
     return g_device ? av_buffer_ref(g_device) : nullptr;
 }
 
+SharedVulkanDeviceScope::SharedVulkanDeviceScope()
+{
+    std::lock_guard<std::mutex> lk(g_mx);
+    g_scoped = true;
+}
+
+SharedVulkanDeviceScope::~SharedVulkanDeviceScope()
+{
+    std::lock_guard<std::mutex> lk(g_mx);
+    g_scoped = false;
+    g_ended = true;
+    if (!g_device)
+        return;
+    // Whoever still holds a reference keeps the device until they let go;
+    // at this point that's a leak, left to the process's end.
+    if (av_buffer_get_ref_count(g_device) > 1)
+        std::fprintf(stderr, "[gpu] the Vulkan device is still in use at the end of main(); "
+                             "it's left to the process's end\n");
+    av_buffer_unref(&g_device);
+}
+
 GpuMemory sharedDeviceMemory()
 {
     VkPhysicalDevice phys = VK_NULL_HANDLE;
@@ -106,7 +120,7 @@ GpuMemory sharedDeviceMemory()
     }
     if (!phys)
         return {};
-    // The device is kept until exit, so its GPU is too.
+    // The device is kept while the scope lives, so its GPU is too.
     static const bool hasBudget = [phys] {
         const bool has = HasMemoryBudget(phys);
         if (!has)

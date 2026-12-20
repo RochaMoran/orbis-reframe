@@ -18,6 +18,10 @@
 #include <mutex>
 #include <thread>
 
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
+
 namespace calib {
 
 namespace {
@@ -181,6 +185,19 @@ bool DetectChart(const std::string &clipPath, ChartObservations &out, std::strin
                 ChartView v;
                 v.frame = j.frame;
                 v.corners = Detect(det, j.grey);
+                j.grey.release();
+#ifdef __GLIBC__
+                // The detector spreads each picture over OpenCV's thread
+                // pool, and every pool thread keeps the contour work's
+                // freed memory in its own glibc arena, never handed back: a
+                // whole 8K clip peaked at 17.5 GB. Given back after each
+                // picture, it peaks at 6 GB, the decoder 2.6 of that. The
+                // price is the pool faulting its pages in again: about
+                // half again the detection's CPU, 7 % on the whole run's
+                // time with 20 threads. Trimming less often saves little,
+                // as each pool thread pays after any trim.
+                malloc_trim(0);
+#endif
                 if (v.corners.empty())
                     continue;
                 std::lock_guard<std::mutex> lk(resultsMutex);

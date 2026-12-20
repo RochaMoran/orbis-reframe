@@ -2,9 +2,9 @@
 // per clip / capture mode and per equirect size? Measure-only, no output files.
 //
 //   decode      orbiscore::VulkanVideoDecoder alone: both lenses, no stitch.
-//   eq N        NativeStitchSource::ReadFrame at an N x N/2 equirect: what
-//               playback does today (decode -> stitch -> host-visible buffer
-//               -> memcpy into the Frame).
+//   eq N        NativeStitchSource::ReadFrameInto at an N x N/2 equirect:
+//               what the equirect path does (decode -> stitch -> host-visible
+//               buffer -> memcpy into the Frame, its buffer reused).
 //   flat N      ReadFlatFrame 1920x1080 NV12 through an N x N/2 equirect: the
 //               export path before the fused pass (ORBIS_FLAT_VIA_EQUIRECT).
 //   fused       ReadFlatFrame 1920x1080 NV12 straight from the fisheyes (the
@@ -165,9 +165,12 @@ void benchEquirect(const std::string &path, int eqW, int frames, double fps)
     if (!src)
         return;
     Stats total, dec, wait, gpu, copy, seam;
+    // One frame read into again, as the export does: a new one each time
+    // would time the kernel mapping it in rather than the copy.
+    stitch::Frame f;
     for (int i = 0; i < frames + kWarmup; ++i) {
         const auto t0 = Clock::now();
-        const stitch::Frame f = src->ReadFrame();
+        src->ReadFrameInto(f);
         const double ms = msSince(t0);
         if (f.rgba.empty())
             break;

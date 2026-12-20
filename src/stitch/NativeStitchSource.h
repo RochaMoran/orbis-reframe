@@ -370,7 +370,7 @@ private:
     // Into `out`, keeping its buffer (ReadFrameInto).
     void readGpuAllVulkan(Frame &out); // vdec_ + gpu_->stitchVk (stage 2, all-GPU)
     void readCpuDecode(Frame &out);    // demux_ + gpu_->stitch or stitcher_ (stage 1 / CPU)
-    void copyGpuTiming();     // gpu_->lastTiming() -> last_timing_
+    void copyGpuTiming();              // gpu_->lastTiming() -> last_timing_
     // Shared body of ReadFlatFrame / ReadViewFrame: decode the next pair and
     // render the view into `out` (NV12 via the equirect, NV12 fused, or RGBA
     // fused). False with last_error_ set on error; false with it empty at EOS.

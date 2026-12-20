@@ -13,8 +13,9 @@ struct AVBufferRef;
 namespace core {
 
 // A new reference to the device (caller unrefs), created on first use and
-// kept for the process lifetime; nullptr when it can't be created (FFmpeg
-// built without Vulkan, or no driver). Thread-safe.
+// kept until the process exits, which lets go of it before the driver's own
+// exit handlers run; nullptr when it can't be created (FFmpeg built without
+// Vulkan, or no driver). Thread-safe.
 AVBufferRef *sharedVulkanDevice();
 
 // The graphics memory of the shared device's GPU, from VK_EXT_memory_budget,

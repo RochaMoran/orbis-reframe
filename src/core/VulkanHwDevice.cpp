@@ -14,6 +14,7 @@ extern "C" {
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <thread>
 #include <cstring>
 #include <mutex>
@@ -43,6 +44,20 @@ bool HasMemoryBudget(VkPhysicalDevice phys)
     return false;
 }
 
+// Lets go of the process's reference at exit, so that the device is
+// destroyed then if nothing else holds it. The driver's exit handlers tear
+// down its global state while a live device's worker threads may still be
+// compiling shaders in the background (NVIDIA's do on a cold shader cache,
+// after the last pipeline is made), which corrupts the heap or crashes;
+// destroying the device first has the driver finish that work.
+// Registered after the device is made, so after the driver was loaded and
+// registered its handlers: exit() runs this one before them.
+void ReleaseAtExit()
+{
+    std::lock_guard<std::mutex> lk(g_mx);
+    av_buffer_unref(&g_device);
+}
+
 } // namespace
 
 AVBufferRef *sharedVulkanDevice()
@@ -58,17 +73,21 @@ AVBufferRef *sharedVulkanDevice()
         if (av_hwdevice_ctx_create(&g_device, AV_HWDEVICE_TYPE_VULKAN,
                                    index.empty() ? nullptr : index.c_str(), nullptr, 0) < 0) {
             g_device = nullptr;
-        } else if (const GpuInfo *best = choice.best()) {
-            const auto *dctx = reinterpret_cast<const AVHWDeviceContext *>(g_device->data);
-            const VkPhysicalDevice phys =
-                static_cast<const AVVulkanDeviceContext *>(dctx->hwctx)->phys_dev;
-            if (deviceUuid(phys) != best->uuid) {
-                VkPhysicalDeviceProperties props{};
-                vkGetPhysicalDeviceProperties(phys, &props);
-                std::fprintf(stderr,
-                             "[gpu] FFmpeg's Vulkan device %s is %s, not the chosen %s; "
-                             "decoding there\n",
-                             index.c_str(), props.deviceName, best->name.c_str());
+        } else {
+            if (std::atexit(ReleaseAtExit) != 0)
+                std::fprintf(stderr, "[gpu] can't release the Vulkan device at exit\n");
+            if (const GpuInfo *best = choice.best()) {
+                const auto *dctx = reinterpret_cast<const AVHWDeviceContext *>(g_device->data);
+                const VkPhysicalDevice phys =
+                    static_cast<const AVVulkanDeviceContext *>(dctx->hwctx)->phys_dev;
+                if (deviceUuid(phys) != best->uuid) {
+                    VkPhysicalDeviceProperties props{};
+                    vkGetPhysicalDeviceProperties(phys, &props);
+                    std::fprintf(stderr,
+                                 "[gpu] FFmpeg's Vulkan device %s is %s, not the chosen %s; "
+                                 "decoding there\n",
+                                 index.c_str(), props.deviceName, best->name.c_str());
+                }
             }
         }
     }
@@ -87,7 +106,7 @@ GpuMemory sharedDeviceMemory()
     }
     if (!phys)
         return {};
-    // The device is kept for the process lifetime, so its GPU is too.
+    // The device is kept until exit, so its GPU is too.
     static const bool hasBudget = [phys] {
         const bool has = HasMemoryBudget(phys);
         if (!has)

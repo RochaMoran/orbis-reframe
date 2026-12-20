@@ -25,7 +25,7 @@ know about each one's files, is in [Supported cameras](cameras.md).
 |---|---|
 | **Operating system** | Linux, 64-bit (x86_64). On **Debian 13** ("trixie"), **Debian Testing** and **Ubuntu 26.04 LTS** there's a package for each, built on the library versions of its own release (Debian 13: Qt 6.8, FFmpeg 7.1; Testing: Qt 6.10, FFmpeg 9; Ubuntu 26.04: Qt 6.10, FFmpeg 8); download the one for your system. None of them starts on older releases, such as Ubuntu 24.04, whose versions differ (the AppImage does, below). To see which system you have: `grep -E '^(ID\|VERSION_ID)=' /etc/os-release` prints `ID=debian` and `VERSION_ID="13"` on Debian 13, `ID=debian` and no `VERSION_ID` on Testing, and `ID=ubuntu` and `VERSION_ID="26.04"` on Ubuntu 26.04. **Other distributions** (Fedora, Arch, openSUSE Tumbleweed, ...): the **AppImage**, which brings its own libraries and runs where the system's C library is version 2.39 or newer (`ldd --version` prints it on its first line); it's tested from version 2.41 on (step 3, option C). |
 | **Desktop session** | **Wayland**: Sway, GNOME, KDE Plasma or another Wayland desktop. An X11 session doesn't work: orbis-reframe exits at startup instead of falling back to X11. |
-| **Graphics card** | A card with **Vulkan**, and video decoding on the card: Vulkan video, or VA-API on AMD and Intel. Export uses the card's hardware encoder: NVENC on NVIDIA, VAAPI or Vulkan video on AMD and Intel. **NVIDIA** with the proprietary driver is what orbis-reframe is tested on (an RTX 5070, driver 595); other NVIDIA cards from the GTX 16 / RTX 20 series onwards should work. **AMD** and **Intel** use the Mesa drivers that come with the system, and are supported best-effort: a contributor has tested playback and export on an AMD Radeon 8060S (Mesa 26.2); other AMD cards and Intel GPUs haven't been tried. If something doesn't work on yours, please [report it](#if-it-doesnt-start). |
+| **Graphics card** | A card with **Vulkan**, and video decoding on the card: Vulkan video, or VA-API on AMD and Intel. Export uses the card's hardware encoder: NVENC on NVIDIA, VAAPI or Vulkan video on AMD and Intel. **NVIDIA** with the proprietary driver is what orbis-reframe is tested on (an RTX 5070, driver 595); other NVIDIA cards from the GTX 16 / RTX 20 series onwards should work. **AMD** and **Intel** use the open-source drivers that come with the system, and are supported best-effort: a contributor has tested playback and export on an AMD Radeon 8060S (Mesa 26.2); other AMD cards haven't been tried. Users with Intel's integrated graphics (Iris Xe, HD Graphics 620) report that orbis-reframe runs, but plays slower than real time even from the camera's preview files, pausing with *Buffering…*; exporting works on Iris Xe. Intel Arc cards haven't been tried. If something doesn't work on yours, please [report it](#if-it-doesnt-start). |
 | **Graphics memory** | **6 GB** or more on the graphics card for projects of 8K clips (Insta360 X5); 8 GB or more is better. Each 8K clip that's open needs about 1 GB. orbis-reframe keeps as many of a project's clips ready as the card has room for, so that cuts between them play smoothly, and gives the memory back when it runs short: when other programs take more, or when you export. On 4 GB, projects of 8K clips still play and export, but a cut to another clip takes a moment (*Buffering…*) and the background measurements of new clips take longer. The desktop and other programs, such as a web browser, also use graphics memory. With too little, the viewport may not show the picture, or clips decode on the processor and play slowly; orbis-reframe says which (see [If it doesn't start](#if-it-doesnt-start)). |
 | **Memory** | 16 GB RAM or more. 8K clips are large. |
 | **Sound** | PipeWire (with `pipewire-pulse`) or PulseAudio. This is the default on current desktops. |
@@ -96,21 +96,34 @@ hardware encoder (NVENC). Restart the computer afterwards.
 
 ### AMD and Intel
 
-AMD and Intel cards use the open-source Mesa drivers, which are part of the
-system. Make sure the Vulkan and video (VA-API) drivers are installed:
+AMD and Intel cards use open-source drivers that come with the system, but
+the video driver (VA-API) often isn't installed by default. Make sure the
+Vulkan and video drivers are installed. On **AMD**:
 
 ```sh
 sudo apt install mesa-vulkan-drivers mesa-va-drivers vainfo vulkan-tools
 ```
 
+On **Intel**:
+
+```sh
+sudo apt install mesa-vulkan-drivers intel-media-va-driver vainfo vulkan-tools
+```
+
 - `mesa-vulkan-drivers` lets Vulkan programs use the card (RADV for AMD,
   ANV for Intel). Without it, orbis-reframe can't show video.
-- `mesa-va-drivers` is AMD's hardware video decoder and encoder (VA-API):
-  the encoder for **File ▸ Export flat video…**, the decoder when Vulkan
-  video can't decode a clip. On Ubuntu 26.04 it's part of
-  `mesa-libgallium`, which apt picks for you.
-- On **Intel**, VA-API needs Intel's own driver instead:
-  `sudo apt install intel-media-va-driver`.
+- `mesa-va-drivers` (AMD) and `intel-media-va-driver` (Intel, from the
+  5th-generation Core processors on) are the card's hardware video decoder
+  and encoder (VA-API): the encoder for **File ▸ Export flat video…**, the
+  decoder when Vulkan video can't decode a clip. On Ubuntu 26.04
+  `mesa-va-drivers` is part of `mesa-libgallium`, which apt picks for you.
+  Mesa's VA-API driver doesn't drive Intel cards: on Intel, without
+  `intel-media-va-driver` there is no VA-API at all.
+- Debian and Ubuntu also have `intel-media-va-driver-non-free`: the same
+  Intel driver with Intel's closed-source parts, which some older Intel
+  graphics need for encoding. If `vainfo` lists no encoding lines (below)
+  with `intel-media-va-driver`, install that one instead (on Debian it's in
+  the `non-free` section, on Ubuntu in `multiverse`).
 
 To check that the card can encode, run `vainfo`: it should list
 `VAEntrypointEncSlice` or `VAEntrypointEncSliceLP` lines for
@@ -466,6 +479,7 @@ Start orbis-reframe from a terminal so you can see its messages.
 | In the terminal: `[viewport] the chosen GPU can't show this window` | On a laptop with two graphics cards (step 2), the desktop can't show a picture drawn on the card that decodes the video. orbis-reframe draws on the other card instead, so playback is slower: each frame is copied over. Update both drivers; or pick one card for everything under **View ▸ Graphics card** or with `DRI_PRIME` ([Laptops with two graphics cards](#laptops-with-two-graphics-cards)). |
 | At startup: *"The graphics card picked under View ▸ Graphics card, … isn't there"* | The card chosen there is missing (an external card unplugged, or a driver that no longer lists it). orbis-reframe runs on the card it picks itself. Plug the card back in and restart, or pick another card or **Automatic** under **View ▸ Graphics card**. |
 | At startup or on export: *"Exporting needs a hardware video encoder (NVIDIA NVENC, Vulkan video or VAAPI)"* | On NVIDIA, install `libnvidia-encode1` (step 2). On AMD and Intel, install the VA-API driver (step 2, [AMD and Intel](#amd-and-intel)) and check with `vainfo` that it lists encoding (`VAEntrypointEncSlice` or `VAEntrypointEncSliceLP`). |
+| **Help ▸ About** lists `hevc_vaapi: /dev/dri/renderD128: no VAAPI device: Input/output error` (or another `renderD` number) under *Video encoder* | The VA-API driver didn't start: usually none is installed for the card. It isn't a permissions problem, so adding yourself to the `render` group doesn't help. Install the VA-API driver (step 2, [AMD and Intel](#amd-and-intel): on Intel `intel-media-va-driver`) and check that `vainfo` runs without an error. |
 | **Track subject** or **Scan clip** is greyed out, with *"… model, which is missing"* under it | A file from the download is missing or damaged. Install or unpack orbis-reframe again. |
 | Choosing **Voice only** says *"The voice modes can't run on this computer"* | Install `libonnxruntime1.21` (Debian 13) or `libonnxruntime1.23` (Testing, Ubuntu 26.04), as the message says (step 3, option B). If the message mentions the model, unpack or install orbis-reframe again. |
 | *"Clip 2 plays slowly: the graphics card couldn't decode it (its memory may be full)"* in the edit toolbar, or after an export: *"The graphics card couldn't decode or stitch these clips…"* | The graphics card ran out of memory (or failed for another reason) when the clip was opened, so orbis-reframe decodes or stitches it on the processor instead. The picture is the same, but 5.7K and 8K clips play slowly and export takes much longer. Close other programs that use the graphics card (another orbis-reframe, games, a browser with many tabs): once there's room, the clip goes back onto the graphics card by itself the next time you play it. *Graphics memory* in step 1 says how much a project needs. On a card with little memory, playing from the camera's preview files (**View ▸ Play from preview files** ▸ **Always**) needs a small part of it. |
@@ -474,6 +488,7 @@ Start orbis-reframe from a terminal so you can see its messages.
 | *"The viewport can't show the picture: the graphics card's memory is probably full"* where the picture goes | The graphics card had no memory left for the viewport, when it started or when it changed size. Playback and export go on, but the viewport stays off until orbis-reframe restarts. Save the project, close other programs that use the graphics card, and start orbis-reframe again. |
 | Export failed: *"The graphics card's video encoder couldn't start"* or *"… stopped at frame 1200 of 3600"* | The graphics card's encoder had no memory left (or no free encoding session). Close other programs that use the graphics card, including another orbis-reframe, and export again. **Show Details…** has the encoder's own error for a problem report. |
 | The window stays black, or the clip never leaves *Buffering…* | Start with `ORBIS_VERBOSE=1 orbis-reframe` and look at the messages, and check **Help ▸ About** (below). |
+| Playback shows *Buffering…* every few seconds, even from the camera's preview files | The computer decodes and stitches the clip slower than it plays: playback pauses until a few frames are ready, plays them, and runs out again. A larger buffer wouldn't help, only make the pauses rarer and longer. It's typical of integrated graphics (Intel HD / UHD / Iris Xe), whose graphics part is far slower than a separate card's. Exporting isn't affected, it only takes longer. If it happens on a separate graphics card, please [report it](https://github.com/Schabo/orbis-reframe/issues) with the diagnostics from **Help ▸ About**. |
 | No sound, or *"No sound output found — playing without sound"* when you press play | Check that the system's sound works in other programs, that `libpulse0` is installed, and on PipeWire that `pipewire-pulse` is running. **Help ▸ About** shows the sound output orbis-reframe uses, or why it found none. To send orbis-reframe's sound to another output, use your desktop's sound settings or `pavucontrol`. |
 
 If none of these help, please [report the

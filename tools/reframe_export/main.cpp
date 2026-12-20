@@ -30,7 +30,8 @@
 
 #include <NativeStitchSource.h> // stitch::NativeStitchSource, stitch::Frame, stitch::PreviewStitchConfig
 #include <ProbeClip.h>          // stitch::ProbeClip
-#include <VulkanHwDevice.h>     // core::SharedVulkanDeviceScope
+
+#include <VulkanHwDevice.h> // core::SharedVulkanDeviceScope
 
 #include "FlatVideoReader.h" // exportpipe::FlatVideoReader::probe (--inset)
 #include "InsetCompositor.h" // exportpipe::InsetCompositor (--inset)

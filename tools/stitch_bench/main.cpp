@@ -68,7 +68,7 @@
 #include <orbis-core/stitch/FisheyeProjection.h>
 #include <orbis-core/stab/GyroStabilizer.h>
 
-#include <ClipMetadata.h> // camera::ReadClipImu
+#include <ClipMetadata.h>   // camera::ReadClipImu
 #include <VulkanHwDevice.h> // core::SharedVulkanDeviceScope
 
 #include <opencv2/imgproc.hpp>

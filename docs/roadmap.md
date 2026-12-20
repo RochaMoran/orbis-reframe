@@ -365,8 +365,15 @@ each is in its document in [`formats/`](formats/README.md).
   can't play 5.7K / 8K in real time, differs visibly from the GPU export,
   and doubles the work on every stitch and view feature. A graphics card
   with Vulkan is required; decoding on the processor still feeds the GPU
-  stitch where the card can't decode a clip's codec. CPU-decoded clips
-  then export through the same GPU view pass as the rest, and the GPU tests
+  stitch where the card can't decode a clip's codec. Clips decoded on the
+  processor or through VA-API then go into the GPU stitch's lens images
+  as they come from the decoder: they play and export through the same
+  GPU view pass as the rest, without converting each frame on the
+  processor or stitching the whole sphere for the viewport, and their
+  seams are analysed ahead as the rest are instead of measured on every
+  frame. That work is what these clips do on top of the rest today, and
+  integrated graphics, which decode through VA-API, have the least room
+  for it. The GPU tests
   run in CI on Mesa's software Vulkan (lavapipe). When the GPU stitch can't start
   on a clip (not enough graphics memory), it plays from the camera's
   preview file instead, if it has one, rather than showing no picture;

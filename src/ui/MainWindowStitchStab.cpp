@@ -613,6 +613,7 @@ void MainWindow::openLensCalibration()
                                                   : stitch::PreviewStitchConfig::LensGuard::Premium,
                                   this);
     dlg->setAttribute(Qt::WA_DeleteOnClose);
+    connect(dlg, &LensCalibrationDialog::gpuJobStarting, this, &MainWindow::makeGpuRoomForJob);
     connect(
         dlg, &LensCalibrationDialog::calibrationSaved, this,
         [this](const stitch::LensCalibration &cal, bool useInProject) {

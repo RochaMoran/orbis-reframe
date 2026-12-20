@@ -136,7 +136,8 @@ library. It walks you through it:
    three minutes is plenty.
 3. **Measure it.** Choose the recording and the **Lens guards** it was
    filmed with, and click **Measure**. Finding the chart in every frame takes
-   a few minutes, about twice as long as the recording.
+   a few minutes: about as long as the recording when your graphics card
+   decodes it, nearly twice as long when the processor has to.
 4. **The result** says whether the calibration fits, how far out towards
    their edges both lenses saw the chart, how closely the chart's corners
    fit, and how much it moves the picture where the lenses meet compared

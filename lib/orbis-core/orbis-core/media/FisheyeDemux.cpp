@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 #include <orbis-core/media/FisheyeDemux.h>
 
+#include <orbis-core/media/VulkanVideoDecoder.h> // orbiscore::VulkanCanDecode
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -46,21 +48,23 @@ bool CpuDecoderSetup(const AVStream *, const AVCodec *, AVCodecContext *ctx, std
     return true;
 }
 
-// get_format for the VA-API decoders: VA-API or nothing. FFmpeg offers the
-// software format too, and asks again without VA-API when its hardware
-// decoder can't start; taking neither makes that a decode error, which
-// open() reports, instead of a "VA-API" decode running on the processor.
-enum AVPixelFormat pickVaapi(AVCodecContext *, const enum AVPixelFormat *fmts)
+// get_format for the hardware decoders: the device's own format or nothing.
+// FFmpeg offers the software format too, and asks again without the
+// hardware when its decoder can't start; taking neither makes that a decode
+// error, which open() reports, instead of a "GPU" decode running on the
+// processor.
+template <AVPixelFormat HwFormat>
+enum AVPixelFormat pickHw(AVCodecContext *, const enum AVPixelFormat *fmts)
 {
     for (const enum AVPixelFormat *p = fmts; *p != AV_PIX_FMT_NONE; ++p)
-        if (*p == AV_PIX_FMT_VAAPI)
-            return AV_PIX_FMT_VAAPI;
+        if (*p == HwFormat)
+            return HwFormat;
     return AV_PIX_FMT_NONE;
 }
 
 // Both lenses' frames are one picture: a stream holding both lenses hands
-// its frame out twice. A VA-API frame has no planes in memory, only its
-// surface (data[3]).
+// its frame out twice. A hardware frame has no planes in memory, only its
+// surface (VA-API: data[3]) or image (Vulkan: data[0]).
 bool samePicture(const AVFrame *a, const AVFrame *b)
 {
     return a->data[0] == b->data[0] && a->data[3] == b->data[3];
@@ -96,18 +100,19 @@ bool FisheyeDemux::open(const std::vector<ClipPart> &parts, std::string &err)
     return openWith(parts, nullptr, err);
 }
 
-bool FisheyeDemux::open(const std::vector<ClipPart> &parts, AVBufferRef *vaapiDevice,
-                        std::string &err)
+bool FisheyeDemux::open(const std::vector<ClipPart> &parts, AVBufferRef *hwDevice, std::string &err)
 {
-    if (!vaapiDevice || reinterpret_cast<const AVHWDeviceContext *>(vaapiDevice->data)->type !=
-                            AV_HWDEVICE_TYPE_VAAPI) {
-        err = "no VA-API device";
+    const AVHWDeviceType type =
+        hwDevice ? reinterpret_cast<const AVHWDeviceContext *>(hwDevice->data)->type
+                 : AV_HWDEVICE_TYPE_NONE;
+    if (type != AV_HWDEVICE_TYPE_VAAPI && type != AV_HWDEVICE_TYPE_VULKAN) {
+        err = "no VA-API or Vulkan device";
         return false;
     }
-    return openWith(parts, vaapiDevice, err);
+    return openWith(parts, hwDevice, err);
 }
 
-bool FisheyeDemux::openWith(const std::vector<ClipPart> &parts, AVBufferRef *vaapiDevice,
+bool FisheyeDemux::openWith(const std::vector<ClipPart> &parts, AVBufferRef *hwDevice,
                             std::string &err)
 {
     close();
@@ -116,22 +121,26 @@ bool FisheyeDemux::openWith(const std::vector<ClipPart> &parts, AVBufferRef *vaa
     for (size_t i = 0; i < 2; ++i)
         m_rect[i] =
             !parts.empty() && i < parts[0].lenses.size() ? parts[0].lenses[i].rect : LensRect{};
-    if (!vaapiDevice)
+    if (!hwDevice)
         return m_demux.open(parts, CpuDecoderSetup, err);
 
     // The set-up outlives open(): a series of stills sets decoders up as it
     // reads ahead. So it holds a reference of its own.
-    std::shared_ptr<AVBufferRef> device(av_buffer_ref(vaapiDevice),
+    std::shared_ptr<AVBufferRef> device(av_buffer_ref(hwDevice),
                                         [](AVBufferRef *b) { av_buffer_unref(&b); });
     if (!device) {
         err = "out of memory";
         return false;
     }
-    const auto setup = [device](const AVStream *st, const AVCodec *dec, AVCodecContext *ctx,
-                                std::string &e) {
+    const bool vulkan = reinterpret_cast<const AVHWDeviceContext *>(hwDevice->data)->type ==
+                        AV_HWDEVICE_TYPE_VULKAN;
+    const char *api = vulkan ? "Vulkan video" : "VA-API";
+    const auto setup = [device, vulkan, api](const AVStream *st, const AVCodec *dec,
+                                             AVCodecContext *ctx, std::string &e) {
         const AVCodecID codec = st->codecpar->codec_id;
-        if (codec != AV_CODEC_ID_HEVC && codec != AV_CODEC_ID_H264) {
-            e = std::string("no VA-API decode for ") + dec->name;
+        if ((codec != AV_CODEC_ID_HEVC && codec != AV_CODEC_ID_H264) ||
+            (vulkan && !VulkanCanDecode(device.get(), codec))) {
+            e = std::string("no ") + api + " decode for " + dec->name;
             return false;
         }
         ctx->hw_device_ctx = av_buffer_ref(device.get());
@@ -139,11 +148,12 @@ bool FisheyeDemux::openWith(const std::vector<ClipPart> &parts, AVBufferRef *vaa
             e = "out of memory";
             return false;
         }
-        ctx->get_format = pickVaapi;
-        // One thread: a decoder opened and seeked while the GPU is busy now
-        // and then hands back a wrong picture with the right time, far more
-        // often with frame threads (nvidia-vaapi-driver 0.0.18: 20 in 512
-        // seeks with two threads, 2 in 768 with one). Two were 25 % faster.
+        ctx->get_format = vulkan ? pickHw<AV_PIX_FMT_VULKAN> : pickHw<AV_PIX_FMT_VAAPI>;
+        // One thread: a VA-API decoder opened and seeked while the GPU is
+        // busy now and then hands back a wrong picture with the right time,
+        // far more often with frame threads (nvidia-vaapi-driver 0.0.18: 20
+        // in 512 seeks with two threads, 2 in 768 with one). Two were 25 %
+        // faster. Vulkan video decodes as playback's decoder does, on one.
         ctx->thread_count = 1;
         return true;
     };
@@ -154,9 +164,9 @@ bool FisheyeDemux::openWith(const std::vector<ClipPart> &parts, AVBufferRef *vaa
     for (int l = 0; l < m_demux.lensCount(); ++l) {
         std::string e;
         const AVFrame *f = m_demux.peekFrame(l, &e);
-        if (f && f->format == AV_PIX_FMT_VAAPI)
+        if (f && f->hw_frames_ctx)
             continue;
-        err = "the VA-API decoder didn't start on lens " + std::to_string(l) +
+        err = std::string("the ") + api + " decoder didn't start on lens " + std::to_string(l) +
               (e.empty() ? std::string(f ? " (frames not on the GPU)" : " (no frame decoded)")
                          : " (" + e + ")");
         close();
@@ -182,7 +192,7 @@ bool reuseFrame(AVFrame *f, int format, int w, int h)
     return false;
 }
 
-// NV12 / P010 (`src`, a VA-API frame copied to memory) as the planar
+// NV12 / P010 (`src`, a hardware frame copied to memory) as the planar
 // yuv420p / yuv420p10 the software decoder gives (`dst`, set up for it):
 // the chroma pairs split, P010's samples moved from the top of their 16
 // bits to the bottom. Lossless, so the swscale conversion after it is the
@@ -444,10 +454,28 @@ bool FisheyeDemux::seekToUs(int64_t fromUs, std::string &err)
 
 bool FisheyeDemux::readNextPair(Image &out0, Image &out1, FramePts *pts, std::string &err)
 {
+    FramePts p;
+    bool taken = false;
+    const bool ok = readNextPair(out0, out1, p, taken, err, {});
+    if (ok && pts)
+        *pts = p;
+    return ok;
+}
+
+bool FisheyeDemux::readNextPair(Image &out0, Image &out1, FramePts &pts, bool &taken,
+                                std::string &err, const std::function<bool(const FramePts &)> &want)
+{
+    taken = false;
     AVFrame *f0 = nullptr;
     AVFrame *f1 = nullptr;
-    if (!m_demux.readNextPair(f0, f1, pts, err))
+    if (!m_demux.readNextPair(f0, f1, &pts, err))
         return false;
+    if (want && !want(pts)) {
+        av_frame_free(&f0);
+        av_frame_free(&f1);
+        return true;
+    }
+    taken = true;
     // Both lenses in one frame: converted once, into a frame kept for the
     // next, and each lens cut from it.
     const bool shared = samePicture(f0, f1);

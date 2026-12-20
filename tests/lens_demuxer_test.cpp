@@ -4,12 +4,16 @@
 // in the order the lenses are given, and paired by time when one lens lacks a
 // frame; and with read and decode errors made on purpose
 // (support/FfmpegFaults.h). Also what the Vulkan decoder hands a frame's
-// consumer and writes back into the frame after it, and that FisheyeDemux
-// on a VA-API device gives the software decoder's pictures, and the NAL
-// units' trailing zeros dropped before decoding. Exit code is the failure
-// count.
+// consumer and writes back into the frame after it, that FisheyeDemux on a
+// VA-API or Vulkan device gives the software decoder's pictures, that a
+// reader can skip pairs it doesn't want, which decoder the clip opens on
+// (core::openFisheyeDemux), and the NAL units' trailing zeros dropped before
+// decoding. Exit code is the failure count.
 
-#include "GpuChoice.h" // core::gpuChoice
+#include "FisheyeDemuxOpen.h" // core::openFisheyeDemux
+#include "GpuChoice.h"        // core::gpuChoice
+#include "VulkanHwDevice.h"   // core::SharedVulkanDeviceScope
+#include <orbis-core/Environment.h>
 #include <orbis-core/media/FisheyeDemux.h>
 #include <orbis-core/media/LensDemuxer.h>
 #include <orbis-core/media/StillPicture.h>
@@ -1047,34 +1051,50 @@ void testPartCodedUnlike(const std::string &a, const std::string &b, const std::
 // pair by pair, after a seek, and for a stream with both lenses side by side;
 // a codec it doesn't decode on VA-API fails the open. Needs a VA-API driver
 // that decodes H.264 on the app's GPU (nvidia-vaapi-driver does on NVIDIA).
-void testVaapi(const std::string &dir)
+// A video of two H.264 streams with detail in luma that moves, so a wrong
+// frame or a shifted plane shows; empty without an H.264 encoder.
+const testmedia::VideoSpec &gpuSpec()
 {
-    std::printf("  VA-API decode: the software decoder's pictures\n");
+    static const testmedia::VideoSpec spec = [] {
+        testmedia::VideoSpec s;
+        s.width = 256;
+        s.height = 128;
+        s.frames = 30;
+        s.streams = 2;
+        s.h264 = true;
+        s.luma = [](int frame, int x, int y) {
+            return static_cast<uint8_t>(40 + ((x * 7 + y * 3 + frame * 5) % 160));
+        };
+        return s;
+    }();
+    return spec;
+}
+
+// FisheyeDemux on a `type` device (VA-API or Vulkan): the software decoder's
+// pictures, byte for byte.
+void testHwDecode(const std::string &dir, AVHWDeviceType type)
+{
+    const bool vulkan = type == AV_HWDEVICE_TYPE_VULKAN;
+    const char *api = vulkan ? "Vulkan video" : "VA-API";
+    std::printf("  %s decode: the software decoder's pictures\n", api);
     const core::GpuInfo *gpu = core::gpuChoice().best();
-    const std::string node =
-        gpu && gpu->hasRenderNode ? "/dev/dri/renderD" + std::to_string(gpu->renderMinor) : "";
+    std::string node;
+    if (vulkan && core::gpuChoice().bestIndex() >= 0)
+        node = std::to_string(core::gpuChoice().bestIndex());
+    else if (!vulkan && gpu && gpu->hasRenderNode)
+        node = "/dev/dri/renderD" + std::to_string(gpu->renderMinor);
     AVBufferRef *dev = nullptr;
-    if (av_hwdevice_ctx_create(&dev, AV_HWDEVICE_TYPE_VAAPI, node.empty() ? nullptr : node.c_str(),
-                               nullptr, 0) < 0) {
-        std::printf("  (no VA-API device: not checked)\n");
+    if (av_hwdevice_ctx_create(&dev, type, node.empty() ? nullptr : node.c_str(), nullptr, 0) < 0) {
+        std::printf("  (no %s device: not checked)\n", api);
         return;
     }
-    testmedia::VideoSpec spec;
-    spec.width = 256;
-    spec.height = 128;
-    spec.frames = 30;
-    spec.streams = 2;
-    spec.h264 = true;
-    // Detail in luma that moves, so a wrong frame or a shifted plane shows.
-    spec.luma = [](int frame, int x, int y) {
-        return static_cast<uint8_t>(40 + ((x * 7 + y * 3 + frame * 5) % 160));
-    };
-    const std::string two = dir + "/vaapi_two_lenses.mp4";
+    const testmedia::VideoSpec &spec = gpuSpec();
+    const std::string two = dir + "/hw_two_lenses.mp4";
     const std::vector<orbiscore::ClipPart> twoLenses{{0, {{two, 0}, {two, 1}}}};
     std::string err;
     orbiscore::FisheyeDemux hw;
     if (!testmedia::writeVideo(two, spec) || !hw.open(twoLenses, dev, err)) {
-        std::printf("  (no H.264 encoder or VA-API H.264 decode: not checked; %s)\n", err.c_str());
+        std::printf("  (no H.264 encoder or %s H.264 decode: not checked; %s)\n", api, err.c_str());
         av_buffer_unref(&dev);
         return;
     }
@@ -1100,7 +1120,7 @@ void testVaapi(const std::string &dir)
     // its half.
     testmedia::VideoSpec side = spec;
     side.streams = 1;
-    const std::string proxy = dir + "/vaapi_side_by_side.mp4";
+    const std::string proxy = dir + "/hw_side_by_side.mp4";
     CHECK(testmedia::writeVideo(proxy, side));
     const orbiscore::LensRect left{0.0, 0.0, 0.5, 1.0}, right{0.5, 0.0, 0.5, 1.0};
     const std::vector<orbiscore::ClipPart> halves{{0, {{proxy, 0, right}, {proxy, 0, left}}}};
@@ -1110,16 +1130,93 @@ void testVaapi(const std::string &dir)
     // MPEG-4 Part 2 has a VA-API decoder on some cards, but no exact one.
     testmedia::VideoSpec mpeg4 = spec;
     mpeg4.h264 = false;
-    const std::string other = dir + "/vaapi_mpeg4.mp4";
+    const std::string other = dir + "/hw_mpeg4.mp4";
     CHECK(testmedia::writeVideo(other, mpeg4));
     err.clear();
     const std::vector<orbiscore::ClipPart> otherLenses{{0, {{other, 0}, {other, 1}}}};
     CHECK(!hw.open(otherLenses, dev, err));
-    CHECK(err.find("no VA-API decode for") != std::string::npos);
-    // Not a VA-API device.
+    CHECK(err.find(std::string("no ") + api + " decode for") != std::string::npos);
+    // Not a hardware device.
     err.clear();
     CHECK(!hw.open(twoLenses, nullptr, err) && !err.empty());
     av_buffer_unref(&dev);
+}
+
+// readNextPair with `want`: the pairs it turns down are read past, their
+// times told, the pictures left as they were.
+void testWantedPairs(const std::string &a, const std::string &b)
+{
+    std::printf("  only the pairs wanted are converted\n");
+    orbiscore::FisheyeDemux d;
+    std::string err;
+    CHECK(d.open({{a, 0}, {b, 0}}, err));
+    const auto frameAt = [](const orbiscore::FramePts &p) {
+        return static_cast<int>(std::lround(p.ms * kFps / 1000.0));
+    };
+    int asked = 0, taken = 0, last = -1;
+    const auto everyThird = [&](const orbiscore::FramePts &p) {
+        ++asked;
+        return frameAt(p) % 3 == 0;
+    };
+    orbiscore::Image l0, l1;
+    orbiscore::FramePts pts;
+    for (int n = 0;; ++n) {
+        bool took = true;
+        if (!d.readNextPair(l0, l1, pts, took, err, everyThird))
+            break;
+        CHECK(frameAt(pts) == n);
+        CHECK(took == (n % 3 == 0));
+        if (took) {
+            ++taken;
+            last = n;
+        }
+        // A pair passed over leaves the last one taken.
+        CHECK(frameOf(l0, greyA) == last && frameOf(l1, greyB) == last);
+    }
+    CHECK(err.empty());
+    CHECK(asked == kFrames && taken == (kFrames + 2) / 3);
+}
+
+// core::openFisheyeDemux: the decoder ORBIS_DECODER names, the next one
+// when it can't, and the processor last.
+void testOpenOnBestDecoder(const std::string &a, const std::string &b, const std::string &dir)
+{
+    std::printf("  a clip opens on the first decoder that takes it\n");
+    const std::vector<orbiscore::ClipPart> mpeg4{{0, {{a, 0}, {b, 0}}}};
+    orbiscore::FisheyeDemux d;
+    std::string err;
+    core::DecoderChoice used = core::DecoderChoice::Any;
+
+    // Unset (null) or naming one.
+    const auto pick = [](const char *choice) {
+        if (choice)
+            orbiscore::env::set("ORBIS_DECODER", choice);
+        else
+            orbiscore::env::unset("ORBIS_DECODER");
+    };
+    // No GPU decodes MPEG-4 Part 2 exactly: the processor's, whatever is asked.
+    for (const char *choice : {"cpu", "vulkan", "vaapi", static_cast<const char *>(nullptr)}) {
+        pick(choice);
+        used = core::DecoderChoice::Any;
+        CHECK(core::openFisheyeDemux(d, mpeg4, used, err) && used == core::DecoderChoice::Cpu);
+        CHECK(nextPair(d, greyA, greyB) == std::make_pair(0, 0));
+    }
+    // H.264 opens on the GPU's decoder where there is one.
+    const std::string two = dir + "/best_two_lenses.mp4";
+    if (testmedia::writeVideo(two, gpuSpec())) {
+        const std::vector<orbiscore::ClipPart> h264{{0, {{two, 0}, {two, 1}}}};
+        pick(nullptr);
+        CHECK(core::openFisheyeDemux(d, h264, used, err));
+        std::printf("  (H.264 opened on the %s decoder)\n", core::decoderName(used));
+        pick("cpu");
+        CHECK(core::openFisheyeDemux(d, h264, used, err) && used == core::DecoderChoice::Cpu);
+    }
+    // A file that isn't there: no decoder takes it, and it says why.
+    err.clear();
+    pick(nullptr);
+    CHECK(!core::openFisheyeDemux(d, {{0, {{dir + "/missing.mp4", 0}, {b, 0}}}}, used, err));
+    CHECK(!err.empty());
+    orbiscore::env::unset("ORBIS_DECODER");
 }
 
 // StripNalTrailingZeros on hand-made packets, NalLengthSize on hand-made
@@ -1203,6 +1300,7 @@ void testNalTrailingZeros()
 
 int main()
 {
+    const core::SharedVulkanDeviceScope gpuDevice;
     const auto dir = std::filesystem::temp_directory_path() / "orbis_lens_demuxer_test";
     std::filesystem::create_directories(dir);
     const std::string a = (dir / "lens0.mp4").string();
@@ -1227,7 +1325,10 @@ int main()
     testPartCodedUnlike(a, b, dir.string());
     testFrameState();
     testNalTrailingZeros();
-    testVaapi(dir.string());
+    testWantedPairs(a, b);
+    testOpenOnBestDecoder(a, b, dir.string());
+    testHwDecode(dir.string(), AV_HWDEVICE_TYPE_VAAPI);
+    testHwDecode(dir.string(), AV_HWDEVICE_TYPE_VULKAN);
     if (!g_failures)
         std::filesystem::remove_all(dir);
     std::printf(g_failures ? "%d failure(s)\n" : "all passed\n", g_failures);

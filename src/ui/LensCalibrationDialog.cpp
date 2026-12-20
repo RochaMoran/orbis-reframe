@@ -3,6 +3,7 @@
 #include "../core/LensCalibrationStore.h"
 #include "../core/Log.h"
 #include "../core/MediaPool.h"
+#include "../core/VulkanHwDevice.h" // core::GpuJobScope, core::waitForGpuRoom
 
 #include <ChartBoard.h>
 #include <ChartDetect.h>
@@ -387,7 +388,12 @@ void LensCalibrationDialog::start()
     m_status->setText(tr("Finding the chart…"));
     const double square = m_square->value();
     const int guard = m_guard->currentIndex();
+    emit gpuJobStarting();
     m_worker = QThread::create([this, path, clip, square, guard] {
+        // A job on the GPU, as an export is: playback and the background
+        // measurements give it room there, and they wait while it runs.
+        const core::GpuJobScope gpuJob;
+        core::waitForGpuRoom(3000, &m_cancel);
         auto report = [this](double share, bool fitting) {
             QMetaObject::invokeMethod(
                 this,

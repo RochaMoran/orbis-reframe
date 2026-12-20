@@ -110,9 +110,13 @@ A device made without the scope says so in the log.
    frames are copied to memory and go the CPU decode's way from there,
    identical to it (H.264 and H.265 only, whose decoders are exact).
    Without either, FFmpeg decodes on the CPU. `NativeStitchSource::openDecode`
-   tries them in that order; `ORBIS_DECODER` pins one. A series of photos (JPEG,
-   which Vulkan video can't decode) is read ahead on the CPU, several
-   photos at once (`LensDemuxer`). For playback only, the
+   tries them in that order; `ORBIS_DECODER` pins one. Work that reads the
+   lens pictures in memory (the lens calibration's chart detection) opens
+   its clip through `core::openFisheyeDemux`, in the same order: there
+   Vulkan video is `FisheyeDemux` with a Vulkan device, its frames copied
+   to memory as VA-API's are. A series of photos (JPEG, which Vulkan video
+   can't decode) is read ahead on the CPU, several photos at once
+   (`LensDemuxer`). For playback only, the
    picture can come from the camera's low-res proxy instead
    (`PreviewStitchConfig::proxy`, the app setting *Play from preview
    files*): both lenses in one stream, decoded once, each lens a rectangle

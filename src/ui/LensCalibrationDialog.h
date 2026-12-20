@@ -38,6 +38,9 @@ signals:
     // A calibration that passed, kept for its camera and guard;
     // `useInProject`: put it on the project's clips of that camera and guard.
     void calibrationSaved(const stitch::LensCalibration &c, bool useInProject);
+    // The chart is about to be looked for, its recording decoded on the GPU
+    // when it can: room wanted there.
+    void gpuJobStarting();
 
 protected:
     void reject() override;

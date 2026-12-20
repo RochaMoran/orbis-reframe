@@ -391,6 +391,16 @@ endif()
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 add_subdirectory(lib/orbis-core)
 
+if(FFMPEG_FOUND)
+    # --- fisheye_demux_open: a clip's lens decoders for work that reads the
+    # pictures in memory, on the GPU when it can (src/core/FisheyeDemuxOpen).
+    add_library(fisheye_demux_open STATIC src/core/FisheyeDemuxOpen.h
+        src/core/FisheyeDemuxOpen.cpp)
+    target_include_directories(fisheye_demux_open PUBLIC src/core)
+    target_link_libraries(fisheye_demux_open PUBLIC orbis-core::media
+        PRIVATE vulkan_hw_device vaapi_decode PkgConfig::FFMPEG)
+endif()
+
 # --- stitch_bench_metrics: tools/stitch_bench's measurements on stitched
 # pictures (no GPU, no clip), so stitch_bench_test can check them.
 if(OpenCV_FOUND)
@@ -890,12 +900,13 @@ if(FFMPEG_FOUND)
                 PRIVATE ${OpenCV_INCLUDE_DIRS})
             target_link_libraries(lens_calibration PUBLIC camera orbis-core::orbiscore
                 orbis-core::media
-                PRIVATE opencv_core opencv_imgproc opencv_objdetect)
+                PRIVATE fisheye_demux_open opencv_core opencv_imgproc opencv_objdetect)
             target_include_directories(lens_calibration PUBLIC src/stitch)
 
             # tools/lens_calib: the calibration without the app.
             add_executable(lens_calib tools/lens_calib/main.cpp)
-            target_link_libraries(lens_calib PRIVATE lens_calibration reframe_model)
+            target_link_libraries(lens_calib PRIVATE lens_calibration reframe_model
+                vulkan_hw_device)
 
             add_executable(lens_calib_test tests/lens_calib_test.cpp)
             target_link_libraries(lens_calib_test PRIVATE lens_calibration reframe_model)
@@ -1189,7 +1200,8 @@ endif()
 # orbiscore::FisheyeDemux with a file per lens, on generated videos -- needs FFmpeg.
 if(TARGET orbis-core::media)
     add_executable(lens_demuxer_test tests/lens_demuxer_test.cpp)
-    target_link_libraries(lens_demuxer_test PRIVATE orbis-core::media test_media PkgConfig::FFMPEG gpu_choice)
+    target_link_libraries(lens_demuxer_test PRIVATE orbis-core::media test_media PkgConfig::FFMPEG gpu_choice
+        fisheye_demux_open vulkan_hw_device)
     orbis_wrap_ffmpeg_faults(lens_demuxer_test)
     add_test(NAME lens_demuxer_test COMMAND lens_demuxer_test)
 endif()

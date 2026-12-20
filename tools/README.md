@@ -468,11 +468,17 @@ build/lens_calib --chart 2560 1440 chart.pgm   # the chart for a screen
   stitches without a calibration.
 - `--corners FILE`: the detections. Read if the file exists, else found and
   written there, so the fit can be run again without the long part (finding
-  the chart takes about twice the clip's length). A file from an older build
+  the chart takes about the clip's length, nearly twice that when the
+  processor decodes it). A file from an older build
   (version 1, whose corners may be half a pixel off) is refused: delete it to
   find the corners again.
 - `--out FILE`: the calibration, JSON. `stitch_bench`'s `calibration=` and
   a copy in the app's `calibrations/` folder take it.
+
+The clip is decoded as the app decodes it for the calibration: on the GPU
+when it can (Vulkan video, then VA-API, the frames copied to memory), else
+on the processor, the pictures the same either way. `ORBIS_DECODER` pins a
+decoder, and `ORBIS_VERBOSE=1` says which one it got.
 
 It prints the frames used per lens, the fit's error (rms, pixels) against
 the file's model's on the same corners, the lens 0 -> 1 transfer (the board's

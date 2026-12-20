@@ -5,6 +5,7 @@
 #include <orbis-core/media/LensDemuxer.h>
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -19,12 +20,12 @@
 //
 // The demux, decoders and seeking are LensDemuxer's, shared with
 // VulkanVideoDecoder; this adds the decoder set-up and the RGB conversion.
-// The decoders are FFmpeg's software ones, or with a VA-API device given to
-// open() the GPU's through VA-API: its frames are copied to memory and
-// converted the same way, so everything after the decode is shared.
+// The decoders are FFmpeg's software ones, or with a VA-API or Vulkan device
+// given to open() the GPU's: its frames are copied to memory and converted
+// the same way, so everything after the decode is shared.
 // FFmpeg-dependent, hence in its own static lib (`orbiscore_media`); the
 // projection/gyro core (`insv`) stays dependency-free. Cleanroom otherwise --
-// no Qt, no Vulkan.
+// no Qt, and Vulkan only as FFmpeg's device.
 //
 // One FisheyeDemux instance holds a single shared demux read position plus a
 // persistent decoder per lens. Do not interleave readFrameAt() with the
@@ -52,15 +53,16 @@ public:
     bool open(const std::vector<LensSource> &lenses, std::string &err);
     // A clip in parts, played back to back (LensDemuxer::open).
     bool open(const std::vector<ClipPart> &parts, std::string &err);
-    // The same, decoded by `vaapiDevice`'s hardware decoder (an FFmpeg
-    // VA-API device; the decoders keep their own references). Only H.264
-    // and H.265, whose decoders give the same pixels everywhere: a JPEG
-    // decoder needn't. Each lens's first frame is decoded here, since FFmpeg
-    // sets the hardware decoder up only then; false with `err` set if a
-    // stream isn't one of those codecs, or the device can't decode it (its
-    // profile, or a full graphics memory) -- no lens falls back to the
-    // software decoder. The caller opens again without the device then.
-    bool open(const std::vector<ClipPart> &parts, AVBufferRef *vaapiDevice, std::string &err);
+    // The same, decoded by `hwDevice`'s hardware decoder (an FFmpeg VA-API
+    // or Vulkan device; the decoders keep their own references), the frames
+    // copied to memory. Only H.264 and H.265, whose decoders give the same
+    // pixels everywhere: a JPEG decoder needn't. Each lens's first frame is
+    // decoded here, since FFmpeg sets the hardware decoder up only then;
+    // false with `err` set if a stream isn't one of those codecs, or the
+    // device can't decode it (no video decode for it, its profile, or a full
+    // graphics memory) -- no lens falls back to the software decoder. The
+    // caller opens again without the device then.
+    bool open(const std::vector<ClipPart> &parts, AVBufferRef *hwDevice, std::string &err);
 
     int lensCount() const { return m_demux.lensCount(); }
     const InsvStreamInfo &lens(int i) const { return m_demux.lens(i); }
@@ -103,6 +105,12 @@ public:
     // A pair that fails to convert is an error and is gone: the next call
     // returns the pair after it. Requires exactly 2 lens streams.
     bool readNextPair(Image &out0, Image &out1, FramePts *pts, std::string &err);
+    // The same for a reader that looks at only some pairs: `want` is asked
+    // with each pair's time, and a pair it turns down is dropped without
+    // being copied from the GPU or converted -- `taken` false, `out0` and
+    // `out1` as they were. `pts` is set either way.
+    bool readNextPair(Image &out0, Image &out1, FramePts &pts, bool &taken, std::string &err,
+                      const std::function<bool(const FramePts &)> &want);
 
 private:
     void close();
@@ -123,7 +131,7 @@ private:
     void cropInto(int lens, const Image &from, Image &out) const;
 
     // open()'s for both: the decoder set-up, null for the software decoders.
-    bool openWith(const std::vector<ClipPart> &parts, AVBufferRef *vaapiDevice, std::string &err);
+    bool openWith(const std::vector<ClipPart> &parts, AVBufferRef *hwDevice, std::string &err);
 
     LensDemuxer m_demux;
     // A hardware frame copied to memory (NV12 / P010), and the same as the

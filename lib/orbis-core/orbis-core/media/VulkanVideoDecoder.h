@@ -65,6 +65,14 @@ struct VulkanLensFrameResult {
     VkAccessFlags2 access = 0; // its last access in newLayout
 };
 
+// Whether `hwDevice` (an FFmpeg Vulkan hw device) has a video decode queue
+// for codec `codecId` (an AVCodecID); AV_CODEC_ID_NONE asks whether it
+// decodes any video at all. FFmpeg opens the Vulkan hwaccel on any Vulkan
+// device and only fails frame by frame ("Device does not support the
+// VK_KHR_video_decode_queue extension": llvmpipe, other vendors' or older
+// GPUs / drivers), so a decoder asks this up front.
+bool VulkanCanDecode(const AVBufferRef *hwDevice, int codecId);
+
 class VulkanVideoDecoder {
 public:
     VulkanVideoDecoder() = default;

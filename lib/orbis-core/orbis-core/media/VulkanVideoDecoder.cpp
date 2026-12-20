@@ -47,18 +47,10 @@ void VulkanVideoDecoder::close()
         av_buffer_unref(&m_hwDevice);
 }
 
-namespace {
-
-// Whether the device has a video decode queue for `codec`. FFmpeg opens the
-// Vulkan hwaccel on any Vulkan device and only fails frame by frame ("Device
-// does not support the VK_KHR_video_decode_queue extension", a grey viewport:
-// llvmpipe, other vendors' or older GPUs / drivers), so check up front and let
-// the caller fall back to CPU decode.
-// AV_CODEC_ID_NONE asks whether the device decodes any video at all.
-bool CanDecode(const AVBufferRef *hwDevice, AVCodecID codec)
+bool VulkanCanDecode(const AVBufferRef *hwDevice, int codecId)
 {
     VkVideoCodecOperationFlagsKHR op = 0;
-    switch (codec) {
+    switch (static_cast<AVCodecID>(codecId)) {
     case AV_CODEC_ID_NONE:
         op = ~VkVideoCodecOperationFlagsKHR(0);
         break;
@@ -81,6 +73,8 @@ bool CanDecode(const AVBufferRef *hwDevice, AVCodecID codec)
             return true;
     return false;
 }
+
+namespace {
 
 // The name people know a codec by, for messages.
 std::string CodecName(AVCodecID codec, const AVCodec *dec)
@@ -161,9 +155,9 @@ bool VulkanVideoDecoder::open(
     const bool ok = openDemux(
         [hw, &unsupported, &unsupportedCodec](const AVStream *st, const AVCodec *dec,
                                               AVCodecContext *ctx, std::string &e) {
-            if (!CanDecode(hw, st->codecpar->codec_id)) {
+            if (!VulkanCanDecode(hw, st->codecpar->codec_id)) {
                 unsupported = true;
-                if (CanDecode(hw, AV_CODEC_ID_NONE))
+                if (VulkanCanDecode(hw, AV_CODEC_ID_NONE))
                     unsupportedCodec = CodecName(st->codecpar->codec_id, dec);
                 e = std::string("the GPU has no Vulkan video decode for ") + dec->name;
                 return false;

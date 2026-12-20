@@ -3,6 +3,7 @@
 #include "ChartDetector.h"
 
 #include <ClipMetadata.h>
+#include <FisheyeDemuxOpen.h>
 #include <orbis-core/media/FisheyeDemux.h>
 
 #include <opencv2/imgproc.hpp>
@@ -160,8 +161,12 @@ bool DetectChart(const std::string &clipPath, ChartObservations &out, std::strin
     const auto clip = camera::ReadClipMetadata(clipPath, &err);
     if (!clip)
         return false;
+    // On the GPU when it can: the processor's decoders take 1.7x an 8K
+    // clip's length, and their frame threads take the cores the detection
+    // wants. The pictures are the same either way.
     orbiscore::FisheyeDemux demux;
-    if (!demux.open(clip->partSources(), err))
+    core::DecoderChoice decoder = core::DecoderChoice::Cpu;
+    if (!core::openFisheyeDemux(demux, clip->partSources(), decoder, err))
         return false;
     if (demux.lensCount() < 2) {
         err = "the clip has one lens stream";
@@ -210,6 +215,11 @@ bool DetectChart(const std::string &clipPath, ChartObservations &out, std::strin
         ok = false;
     orbiscore::Image l0, l1;
     orbiscore::FramePts pts;
+    const auto frameOf = [&](const orbiscore::FramePts &p) {
+        return int(std::lround(double(p.ms) * out.fps / 1000.0));
+    };
+    // Only the frames looked at are copied from the GPU and converted.
+    const auto sampled = [&](const orbiscore::FramePts &p) { return frameOf(p) % step == 0; };
     for (int n = 0; ok; ++n) {
         if (cancel && cancel->load()) {
             err = "cancelled";
@@ -217,7 +227,8 @@ bool DetectChart(const std::string &clipPath, ChartObservations &out, std::strin
             break;
         }
         std::string e;
-        if (!demux.readNextPair(l0, l1, &pts, e)) {
+        bool taken = false;
+        if (!demux.readNextPair(l0, l1, pts, taken, e, sampled)) {
             if (!e.empty()) {
                 err = e;
                 ok = false;
@@ -225,8 +236,8 @@ bool DetectChart(const std::string &clipPath, ChartObservations &out, std::strin
             break;
         }
         ++out.framesRead;
-        const int frame = int(std::lround(double(pts.ms) * out.fps / 1000.0));
-        if (frame % step == 0) {
+        if (taken) {
+            const int frame = frameOf(pts);
             queue.push({0, frame, Grey(l0)});
             queue.push({1, frame, Grey(l1)});
         }

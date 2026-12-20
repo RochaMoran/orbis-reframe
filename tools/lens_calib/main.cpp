@@ -20,6 +20,7 @@
 
 #include <ClipMetadata.h>
 #include <LensCalibrationJson.h>
+#include <VulkanHwDevice.h> // core::SharedVulkanDeviceScope
 
 #include <chrono>
 #include <cstdio>
@@ -67,6 +68,8 @@ std::string NowUtc()
 
 int main(int argc, char **argv)
 {
+    // The device the clip is decoded on when the GPU can, gone as main ends.
+    core::SharedVulkanDeviceScope gpuDevice;
     if (argc >= 5 && std::strcmp(argv[1], "--chart") == 0) {
         const calib::ChartImage img = calib::MakeChartImage(std::atoi(argv[2]), std::atoi(argv[3]));
         if (img.squarePx == 0) {

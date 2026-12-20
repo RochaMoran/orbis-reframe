@@ -116,8 +116,9 @@ struct SeamAnalysisResult {
 // can) and puts each frame's state. `cancel` (optional) is polled every
 // frame: what is done so far is kept. `progress` (optional) gets the
 // covered share of [inMs, outMs] now and then.
-// `gpuOnly`: not at all without the all-GPU decode and stitch (the CPU
-// measure is too slow to run over whole clips in the background).
+// `gpuOnly`: not at all without the decode and the stitch on the GPU --
+// Vulkan video or VA-API (the processor's decode and the CPU measure are too
+// slow to run over whole clips in the background).
 SeamAnalysisResult AnalyseClipSeam(const SeamAnalysisKey &key, int64_t inMs, int64_t outMs,
                                    const std::atomic<bool> *cancel = nullptr,
                                    const std::function<void(double)> &progress = {},

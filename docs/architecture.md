@@ -178,7 +178,9 @@ A device made without the scope says so in the log.
    (`stitch/ClipSeamAnalysis`): every path that stitches a frame --
    playback, stepping, screenshots, export -- stitches it the same way.
    Until a clip is analysed, playback measures the seam as it plays, from
-   the frames so far; an export analyses what it needs first.
+   the frames so far; an export analyses what it needs first. A clip
+   decoded on the CPU isn't analysed in the background (it would decode
+   whole clips there), only for an export.
 3. **View**: a virtual camera (yaw, pitch, roll, field of view and
    distortion from the clip's reframe keyframes, plus the stabilizer's
    per-frame rotation) looks into the sphere and produces the flat picture.

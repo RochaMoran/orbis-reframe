@@ -443,7 +443,9 @@ SeamAnalysisResult AnalyseClipSeam(const SeamAnalysisKey &key, int64_t inMs, int
         res.message = "open failed: " + src.GetLastError();
         return res;
     }
-    if (gpuOnly && !src.AllGpu()) {
+    // A clip decoded on the processor would be decoded whole there, in the
+    // background: measured as it plays instead.
+    if (gpuOnly && (!src.AllGpu() || src.DecodesOnCpu())) {
         res.noGpu = true;
         res.message = "no GPU decode and stitch: measured as it plays";
         return res;

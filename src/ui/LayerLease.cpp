@@ -55,10 +55,11 @@ bool LayerLease::done() const
     return m_state == State::Left || (m_state == State::Lent && !nextIsLayers());
 }
 
+double LayerLease::nextMs() const { return m_lastMs < 0 ? double(m_fromMs) : m_lastMs + m_frameMs; }
+
 bool LayerLease::nextIsLayers() const
 {
-    const double next = m_lastMs < 0 ? double(m_fromMs) : m_lastMs + m_frameMs;
-    return !m_overran && !m_failed && next < m_endMs - 1.0;
+    return !m_overran && !m_failed && nextMs() < m_endMs - 1.0;
 }
 
 LayerLease::Next LayerLease::readOne(exportpipe::VideoFrame &out)
@@ -84,9 +85,14 @@ LayerLease::Next LayerLease::readOne(exportpipe::VideoFrame &out)
 
 std::shared_ptr<stitch::IStitchSource> LayerLease::takeBack(bool finish, bool &atEnd)
 {
-    std::lock_guard<std::mutex> lk(m_mx);
+    ++m_takers; // the layer's reads step aside (next())
+    std::unique_lock<std::mutex> lk(m_mx);
     const bool lent = m_state == State::Lent || m_state == State::Left;
-    if (finish && m_state == State::Lent) {
+    // Only when every frame the layer has left fits: with more left it fell
+    // behind, playback would wait at the cut for frames it seeks past
+    // anyway, and the layer reads its own.
+    const double left = std::ceil((m_endMs - 1.0 - nextMs()) / m_frameMs);
+    if (finish && m_state == State::Lent && left <= double(kMaxBuffered)) {
         // A frame left out on the way is just skipped: the frame before it
         // stays up. Playback waits at the cut meanwhile, so a run of them
         // doesn't read on to the layer's end: the layer reads its own after.
@@ -103,12 +109,20 @@ std::shared_ptr<stitch::IStitchSource> LayerLease::takeBack(bool finish, bool &a
     m_reachedEnd = lent && !m_overran && !m_failed && !nextIsLayers();
     atEnd = m_reachedEnd;
     m_state = State::Back;
-    return std::move(m_src);
+    std::shared_ptr<stitch::IStitchSource> src = std::move(m_src);
+    --m_takers;
+    lk.unlock();
+    m_takenBack.notify_all();
+    return src;
 }
 
 LayerLease::Next LayerLease::next(exportpipe::VideoFrame &out)
 {
-    std::lock_guard<std::mutex> lk(m_mx);
+    std::unique_lock<std::mutex> lk(m_mx);
+    // Playback taking the source back goes first: a layer that fell behind
+    // reads frame after frame, and std::mutex being unfair, it could keep
+    // the lock from playback, waiting at the cut, for several of them.
+    m_takenBack.wait(lk, [this] { return m_takers == 0; });
     if (!m_buffer.empty()) {
         out = std::move(m_buffer.front());
         m_buffer.pop_front();

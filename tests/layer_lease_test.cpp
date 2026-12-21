@@ -7,10 +7,12 @@
 #include "LayerLease.h"
 
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <memory>
 #include <thread>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -92,22 +94,31 @@ void testTakeBackReadsTheRest()
     CHECK(lease->next(f) == LayerLease::Next::End);
 }
 
-// Too much left to read at the cut (a long crossfade the layer fell behind
-// on): a few frames for the layer, then it reads its own; playback seeks.
+// More left to read at the cut than the buffer holds (the layer fell
+// behind): none read -- playback would wait for frames it seeks past
+// anyway -- the layer reads its own and playback seeks. As many as it holds
+// are all read.
 void testTakeBackCapped()
 {
-    auto lease = std::make_shared<LayerLease>(7, 0, 2000, true, render(), nullptr);
-    lease->lend(source(0));
-    bool atEnd = true;
-    lease->takeBack(true, atEnd);
-    CHECK(!atEnd);
-    exportpipe::VideoFrame f;
-    size_t n = 0;
-    LayerLease::Next r;
-    while ((r = lease->next(f)) == LayerLease::Next::Frame)
-        ++n;
-    CHECK(n == LayerLease::kMaxBuffered);
-    CHECK(r == LayerLease::Next::Gone);
+    const int64_t holds = LayerLease::kMaxBuffered; // 15 frames: 0 ... 467 ms
+    for (const auto &[endMs, frames] : {std::pair<int64_t, size_t>{500, holds}, {534, 0}}) {
+        auto lease = std::make_shared<LayerLease>(7, 0, endMs, true, render(), nullptr);
+        lease->lend(source(0));
+        const int readsBefore = g_reads;
+        bool atEnd = !frames;
+        auto src = lease->takeBack(true, atEnd);
+        CHECK(atEnd == (frames > 0));
+        CHECK(size_t(g_reads - readsBefore) == frames);
+        if (frames)
+            CHECK(src->ReadFrame().timestamp_ms == 500); // playback's first, no seek
+        exportpipe::VideoFrame f;
+        size_t n = 0;
+        LayerLease::Next r;
+        while ((r = lease->next(f)) == LayerLease::Next::Frame)
+            ++n;
+        CHECK(n == frames);
+        CHECK(r == (frames ? LayerLease::Next::End : LayerLease::Next::Gone));
+    }
 }
 
 // The trim-in on a frame (rounded to the ms): that frame is playback's; a ms
@@ -260,6 +271,36 @@ void testThreads()
     }
 }
 
+// A layer reading frame after frame, each slow (one fell behind): playback
+// taking the source back waits for the read under way, not for more.
+void testTakeBackGoesFirst()
+{
+    for (int run = 0; run < 10; ++run) {
+        LayerLease::Render slow = [r = render()](stitch::IStitchSource &src,
+                                                 exportpipe::VideoFrame &out) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            return r(src, out);
+        };
+        auto lease = std::make_shared<LayerLease>(7, 0, 60000, true, slow, nullptr);
+        lease->lend(source(0));
+        std::atomic<int> layerReads{0};
+        std::thread t([&] {
+            exportpipe::VideoFrame f;
+            while (lease->next(f) == LayerLease::Next::Frame)
+                ++layerReads;
+        });
+        while (layerReads < 3)
+            std::this_thread::yield();
+        const int before = layerReads;
+        bool atEnd = true;
+        lease->takeBack(false, atEnd);
+        const int during = layerReads - before;
+        t.join();
+        CHECK(!atEnd);
+        CHECK(during <= 1);
+    }
+}
+
 // The second half: playback has read the clip up to its trim-out (2000) and
 // lends the source there; the layer reads to its end, then it's done.
 void testPastTrimOut()
@@ -316,6 +357,7 @@ int main()
     testRefusedFrames();
     testDeclinedAndLeft();
     testThreads();
+    testTakeBackGoesFirst();
     testPastTrimOut();
     testLender();
     if (g_failures) {

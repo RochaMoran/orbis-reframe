@@ -3,6 +3,8 @@
 #include <FlatVideoReader.h> // exportpipe::VideoFrame
 #include <IStitchSource.h>
 
+#include <atomic>
+#include <condition_variable>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -56,9 +58,10 @@ public:
     // left.
     bool done() const;
     // The source back (null if it was never lent). With `finish`, the
-    // layer's frames still to come are read first, up to kMaxBuffered of
-    // them. `atEnd`: the source's next frame is the first at or after
-    // endMs() -- playback's, with no seek -- else it needs one.
+    // layer's frames still to come are read first, if they are no more
+    // than kMaxBuffered (with more, none are). `atEnd`: the source's next
+    // frame is the first at or after endMs() -- playback's, with no seek --
+    // else it needs one.
     std::shared_ptr<stitch::IStitchSource> takeBack(bool finish, bool &atEnd);
 
     // --- the layer's side ---
@@ -77,8 +80,9 @@ public:
 
     // The most frames takeBack reads ahead for the layer: a few are left at
     // the cut (the layer reads 4 ahead of the clock, playback 6), more only
-    // when the layer stalled -- then it reads its own rather than hold the
-    // cut, and RGBA frames at 1080p are 8 MB each.
+    // when the layer fell behind -- then it reads its own rather than hold
+    // the cut for frames already late, and RGBA frames at 1080p are 8 MB
+    // each.
     static constexpr size_t kMaxBuffered = 15;
 
 private:
@@ -94,6 +98,8 @@ private:
     // the end) not: the layer losing its last frame costs a frame of the
     // blend, playback's first frame read as the layer's costs a seek.
     bool nextIsLayers() const;
+    // The source's next frame's time, by the frame rate.
+    double nextMs() const;
     // One frame through m_render: Frame, Refused (and on past it), or End
     // (the layer's end, or an error).
     Next readOne(exportpipe::VideoFrame &out);
@@ -105,6 +111,8 @@ private:
     std::function<void()> m_answered;
 
     mutable std::mutex m_mx;
+    std::condition_variable m_takenBack; // m_takers back to 0
+    std::atomic<int> m_takers{0};        // takeBack()s waiting for m_mx
     State m_state = State::Asked;
     Render m_render; // cleared when the layer leaves
     std::shared_ptr<stitch::IStitchSource> m_src;

@@ -10,8 +10,11 @@ extern "C" {
 #include <libavutil/version.h>
 }
 
+#include <condition_variable>
 #include <cstddef>
 #include <cstring>
+#include <mutex>
+#include <thread>
 #include <type_traits>
 
 namespace orbiscore {
@@ -41,10 +44,67 @@ enum AVPixelFormat pickVulkan(AVCodecContext *ctx, const enum AVPixelFormat *fmt
 
 } // namespace
 
+// One job at a time on a thread of its own, started by one thread and
+// waited for by the same.
+class VulkanVideoDecoder::SideThread {
+public:
+    SideThread()
+        : m_thread([this] { run(); })
+    {
+    }
+    ~SideThread()
+    {
+        {
+            std::lock_guard<std::mutex> lk(m_mx);
+            m_stop = true;
+        }
+        m_cv.notify_all();
+        m_thread.join();
+    }
+    void start(std::function<void()> job)
+    {
+        {
+            std::lock_guard<std::mutex> lk(m_mx);
+            m_job = std::move(job);
+        }
+        m_cv.notify_all();
+    }
+    void wait()
+    {
+        std::unique_lock<std::mutex> lk(m_mx);
+        m_cv.wait(lk, [this] { return !m_job; });
+    }
+
+private:
+    void run()
+    {
+        std::unique_lock<std::mutex> lk(m_mx);
+        for (;;) {
+            m_cv.wait(lk, [this] { return m_stop || m_job; });
+            if (m_stop)
+                return;
+            const std::function<void()> job = m_job;
+            lk.unlock();
+            job();
+            lk.lock();
+            m_job = nullptr;
+            m_cv.notify_all();
+        }
+    }
+
+    std::mutex m_mx;
+    std::condition_variable m_cv;
+    std::function<void()> m_job;
+    bool m_stop = false;
+    std::thread m_thread; // last: it runs on the members above
+};
+
+VulkanVideoDecoder::VulkanVideoDecoder() = default;
 VulkanVideoDecoder::~VulkanVideoDecoder() { close(); }
 
 void VulkanVideoDecoder::close()
 {
+    m_side.reset();
     m_demux.close(); // the decoders hold their own device references
     for (int i = 0; i < 2; ++i) {
         av_frame_free(&m_upStage[i]);
@@ -556,15 +616,33 @@ bool VulkanVideoDecoder::readNextPair(AVFrame *&out0, AVFrame *&out1, FramePts *
     // as the Vulkan decode does, so lockPair sees one image.
     const bool shared = in0->data[0] == in1->data[0] && in0->data[3] == in1->data[3];
     out0 = out1 = nullptr;
-    bool ok = upload(0, in0, out0, err);
-    if (ok && shared) {
-        out1 = av_frame_clone(out0);
-        if (!out1) {
-            err = "out of memory";
+    bool ok = true;
+    if (!shared && m_upFrames[1]) {
+        // The two lenses side by side: most of a picture's time is its copy
+        // to memory (for VA-API, after waiting for its decode) and its
+        // upload, and the lenses' don't wait on each other.
+        if (!m_side)
+            m_side = std::make_unique<SideThread>();
+        bool ok0 = false;
+        std::string err0;
+        m_side->start([&] { ok0 = upload(0, in0, out0, err0); });
+        ok = upload(1, in1, out1, err);
+        m_side->wait();
+        if (!ok0) {
+            err = err0;
             ok = false;
         }
-    } else if (ok) {
-        ok = upload(m_upFrames[1] ? 1 : 0, in1, out1, err);
+    } else {
+        ok = upload(0, in0, out0, err);
+        if (ok && shared) {
+            out1 = av_frame_clone(out0);
+            if (!out1) {
+                err = "out of memory";
+                ok = false;
+            }
+        } else if (ok) {
+            ok = upload(0, in1, out1, err);
+        }
     }
     av_frame_free(&in0);
     av_frame_free(&in1);

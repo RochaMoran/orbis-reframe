@@ -94,7 +94,7 @@ public:
         Cpu,    // FFmpeg's software decoder, each picture uploaded
     };
 
-    VulkanVideoDecoder() = default;
+    VulkanVideoDecoder();
     ~VulkanVideoDecoder();
     VulkanVideoDecoder(const VulkanVideoDecoder &) = delete;
     VulkanVideoDecoder &operator=(const VulkanVideoDecoder &) = delete;
@@ -209,6 +209,7 @@ private:
     // Decoder `stream`'s picture `in` (a VA-API frame or a software one) as
     // a Vulkan frame of its pool, into `out` (null on failure, `err` set).
     bool upload(int stream, const AVFrame *in, AVFrame *&out, std::string &err);
+    class SideThread;
 
     LensDemuxer m_demux;
     AVBufferRef *m_hwDevice = nullptr;
@@ -222,6 +223,8 @@ private:
     // picture with its chroma interleaved), kept from frame to frame.
     AVBufferRef *m_upFrames[2] = {nullptr, nullptr};
     AVFrame *m_upStage[2] = {nullptr, nullptr};
+    // Uploads lens 0's picture while the caller uploads lens 1's.
+    std::unique_ptr<SideThread> m_side;
 };
 
 } // namespace orbiscore

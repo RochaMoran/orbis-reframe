@@ -111,7 +111,7 @@ A device made without the scope says so in the log.
    `ORBIS_DECODER` pins one. Either way the pictures become the same Vulkan
    frames on the same device (`VulkanVideoDecoder`'s `Decode::Vaapi` /
    `Decode::Cpu`: VA-API's copied to memory, the CPU's 4:2:0 interleaved,
-   then uploaded), so the stitch and everything after it take them as they
+   then uploaded, the two lenses side by side), so the stitch and everything after it take them as they
    take Vulkan video's, and the picture is identical (H.264 and H.265,
    whose decoders are exact). Only where that can't be -- a series of
    photos, a crossfade's layer kept off a short card

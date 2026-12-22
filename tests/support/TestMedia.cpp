@@ -4,6 +4,7 @@ extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
 #include <libavutil/display.h>
+#include <libavutil/opt.h>
 }
 
 #include <algorithm>
@@ -67,6 +68,11 @@ bool writeVideo(const std::string &path, const VideoSpec &spec)
     }
     if (fmt->oformat->flags & AVFMT_GLOBALHEADER)
         ctx->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
+    if (!spec.h264Profile.empty() &&
+        av_opt_set(ctx->priv_data, "profile", spec.h264Profile.c_str(), 0) < 0) {
+        avcodec_free_context(&ctx);
+        return false;
+    }
     if (avcodec_open2(ctx, enc, nullptr) < 0)
         return false;
     std::vector<AVStream *> streams;

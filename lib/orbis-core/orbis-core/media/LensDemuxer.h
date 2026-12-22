@@ -117,7 +117,8 @@ public:
     bool open(const std::vector<LensSource> &lenses, const DecoderSetup &setup, std::string &err);
     // Opens a clip in parts, in time order: the decoders as for the first
     // part's lenses, which every other part's must match (the same codec,
-    // picture and time base). lens()'s length is then the whole clip's. The
+    // picture and time base; an H.264 / HEVC part may have a codec header of
+    // its own). lens()'s length is then the whole clip's. The
     // first and the last part are opened and checked here; any other when a
     // seek or a read first reaches it, which then fails as open() would
     // (the part and file named) if it doesn't open or match.
@@ -244,6 +245,10 @@ private:
     // decoder, draining it first if it is full. False with `err` set if
     // the decoder refuses it.
     bool sendPacket(int lens, const AVPacket *pkt, std::string &err);
+    // Puts the stream's codec header on `pkt` for lens `lens`'s decoder when
+    // that has another part's: after going on, or seeking, into a part whose
+    // header differs. False with `err` set when memory runs out.
+    bool giveHeader(int lens, AVPacket *pkt, std::string &err);
     // " of <input's file>[ after <last frame read> ms]", for error messages.
     std::string where(int input) const;
     // Reads one packet of `input` into its decoders, or at the file's end
@@ -282,9 +287,10 @@ private:
     std::vector<int> m_lensInput;        // lens -> m_inputs index, in the current part
     std::vector<int> m_videoStreamIndex; // lens -> AVStream index in its input, likewise
     std::vector<InsvStreamInfo> m_lenses;
-    std::vector<AVCodecContext *> m_dec;       // lens -> persistent decoder
-    std::vector<std::deque<AVFrame *>> m_fifo; // lens -> decoded, not yet consumed
-    std::vector<char> m_streamEof;             // lens -> decoder drained (vector<bool> avoided)
+    std::vector<AVCodecContext *> m_dec;        // lens -> persistent decoder
+    std::vector<std::vector<uint8_t>> m_header; // lens -> the codec header its decoder has
+    std::vector<std::deque<AVFrame *>> m_fifo;  // lens -> decoded, not yet consumed
+    std::vector<char> m_streamEof;              // lens -> decoder drained (vector<bool> avoided)
     static constexpr int64_t kNoTime = INT64_MIN;
     int64_t m_seekFromUs = kNoTime; // drop frames earlier than this
     int64_t m_lastReadUs = kNoTime; // time of the last frame (pair) read; none after open / a seek

@@ -71,8 +71,8 @@ stitch, play from the camera's preview file (`LRV_…`),
 measured on that one camera; if the seam on your X4 Air clips looks
 doubled, please
 [open an issue](https://github.com/Schabo/orbis-reframe/issues) with a
-short clip. A recording the camera split into two files may not play past
-the first.
+short clip. A recording the camera split into two files should play as one
+clip, as the X4's do, but hasn't been tried since that was added.
 What's left before it's supported:
 [its format notes](../formats/insta360-x4.md#before-theyre-supported).
 

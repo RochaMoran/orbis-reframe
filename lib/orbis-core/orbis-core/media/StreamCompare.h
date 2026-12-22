@@ -5,24 +5,28 @@
 #include <vector>
 
 // How two video streams' coding differs, field by field: what a recording
-// split into parts must keep the same for one decoder to go on from one
-// part into the next (LensDemuxer), and what a clip report shows for each
-// part of a take. Part of orbiscore_media (needs FFmpeg).
+// split into parts must keep the same to play as one clip (LensDemuxer: all
+// but the codec header), and what a clip report shows for each part of a
+// take. Part of orbiscore_media (needs FFmpeg).
 
 struct AVFrame;
 struct AVStream;
 
 namespace orbiscore {
 
+inline constexpr const char *kCodecHeaderField = "codec header";
+
 struct StreamDifference {
-    std::string field; // "codec", "size", "pixel format", "time base", "codec header"
+    // "codec", "size", "pixel format", "colour matrix", "colour range",
+    // "time base" or kCodecHeaderField
+    std::string field;
     std::string first; // the first stream's value, readable
     std::string other; // the other's
 };
 
 // Every field in which `other` is coded unlike `first`: codec, size, pixel
-// format, time base and the codec header (its size, or else the first byte
-// that differs, with both bytes). Empty when they match.
+// format, colour matrix and range, time base and the codec header (its size,
+// or else the first byte that differs, with both bytes). Empty when they match.
 std::vector<StreamDifference> CompareLensStreams(const AVStream *first, const AVStream *other);
 // The same for a decoded picture (size and pixel format) against the first
 // photo of a series, as its stream describes it.

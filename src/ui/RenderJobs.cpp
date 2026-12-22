@@ -221,10 +221,12 @@ QString viewKey(const ClipItem &c, const Timeline &timeline)
                            .arg(int(ok.ease));
     }
     if (c.paneCount() > 1)
-        key += QStringLiteral("|split%1,%2,%3")
+        key += QStringLiteral("|split%1,%2,%3,%4,%5")
                    .arg(int(c.split.layout))
                    .arg(c.split.gap)
-                   .arg(c.split.gapRgb);
+                   .arg(c.split.gapRgb)
+                   .arg(c.split.insetSize)
+                   .arg(int(c.split.insetCorner));
     return key;
 }
 

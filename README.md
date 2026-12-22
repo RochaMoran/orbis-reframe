@@ -111,10 +111,11 @@ no closed-source dependencies.
 - A recording the camera split over several files opens as one clip, its
   sound playing across the joins; if a file of it is missing, the rest
   plays.
-- Real-time playback: Vulkan video decode, then a Vulkan compute
-  fisheye→view pass on the GPU, with CPU fallbacks.
+- Real-time playback: Vulkan video decode (VA-API where the card's Vulkan
+  video can't), then a Vulkan compute fisheye→view pass on the GPU, with CPU
+  fallbacks.
 - Interactive 360° viewport: drag to look around during playback and while
-  scrubbing.
+  scrubbing, by turning the camera or by grabbing the picture.
 - `.orp` projects and `.insv` clips open from the file manager.
 - The viewport renders straight from the fisheyes at full source detail.
 - Preview a file from the Media tab, with its sound, before putting it on
@@ -139,6 +140,11 @@ no closed-source dependencies.
   it's lost, and you stop it when you've seen enough. The result is ordinary
   keyframes you can edit. It works in a gyro-stabilized flat view around the
   subject, so the camera shake and the 360° seam don't get in the way.
+- **Keyframe groups**: turn or zoom several keyframes at once without
+  changing them, e.g. to frame a tracked subject off-centre. Track subject
+  groups its keyframes for you.
+- **Composition guides** over the viewport: rule of thirds, golden sections,
+  spirals and more.
 - **Split screen**: a clip in two or four panes, each looking its own way
   with its own keyframes, e.g. the road ahead and behind at once.
 

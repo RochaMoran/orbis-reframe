@@ -517,9 +517,11 @@ and isn't too small in the view.
 
 ## Split screen
 
-A clip's picture can be split into two or four **panes**. Each pane shows
+A clip's picture can be split into two or four **panes**, or show one small
+pane over a large one. Each pane shows
 the same 360° clip from its own direction, with its own keyframes: the road
-ahead and the road behind at once, or the four sides of the camera.
+ahead and the road behind at once, the four sides of the camera, or the ride
+with your face in a corner.
 
 ![Split screen: a 2 × 2 grid with the top right pane active](images/split-screen.jpg)
 
@@ -542,6 +544,7 @@ ahead and the road behind at once, or the four sides of the camera.
    | **Side by side** | Left and right. |
    | **Stacked** | Top and bottom. |
    | **Grid (2 × 2)** | Top left, top right, bottom left, bottom right. |
+   | **Large + small** | The whole picture, and a small pane over it in a corner. |
 
 The first pane keeps the clip's view and keyframes; if the clip has no
 keyframes yet, the first pane gets one at the playhead with the view you
@@ -586,6 +589,17 @@ first split the clip.
 video's height (0.4 % is about 4 pixels at 1080p; 0 lets the panes touch),
 and its colour.
 
+### The small pane
+
+With **Large + small** there is no divider. **Small pane size** sets the small
+pane's width, as a share of the picture's width (10 to 50 %); it has the
+picture's shape. **Small pane corner** puts it in one of the four corners.
+Both are for the whole clip. The first pane is the large one, so a clip keeps
+the view it had.
+
+To show another video in a corner instead of a second view of this clip, use
+a [picture in picture](picture-in-picture.md).
+
 ### Split clips on the timeline
 
 The split belongs to the clip, like its keyframes. At a cut the picture
@@ -602,7 +616,8 @@ like any other edit.
 > in a clip whose active pane has none.
 
 A project with a split clip can't be opened by orbis-reframe versions
-before split screen.
+before split screen, and one with **Large + small** not by versions before
+that layout.
 
 ## Flat videos
 

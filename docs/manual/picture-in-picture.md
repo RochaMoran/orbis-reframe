@@ -3,7 +3,8 @@
 A picture in picture (PiP) is an ordinary flat video shown in a small frame
 over your 360° video. Use it for a second camera, such as a phone on the
 handlebars, an action camera pointing at the rider, or a screen recording
-of your route.
+of your route. For a second view of the same 360° clip in a corner, use the
+**Large + small** [split screen](reframing.md#the-small-pane) instead.
 
 A PiP is one kind of *overlay*: anything on an overlay track. The other
 kind is a title ([Titles](titles.md)).

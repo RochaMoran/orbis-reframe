@@ -219,8 +219,14 @@ public:
     // yaw, pitch, roll, zoom, ease]}], the group's offset keyframes -- the
     // offset applied on top of its keys when the track is sampled), written
     // only when a clip has a group: an older build would drop the group and
-    // show the keys un-offset.
-    static constexpr int kFormatVersion = 25;
+    // show the keys un-offset. 26 added the split screen's "inset" layout, a
+    // small pane over a full-frame one, with its "insetSize" (a share of the
+    // frame's width) and "insetCorner" ("bottomRight", ...), written only
+    // for a clip with that layout or, on another, when they aren't the
+    // defaults; the version only when a clip is split so: an older build
+    // would show the large pane alone.
+    static constexpr int kFormatVersion = 26;
+    static constexpr int kInsetPaneFormatVersion = 26;
     static constexpr int kKeyGroupsFormatVersion = 25;
     static constexpr int kMediaSettingsFormatVersion = 24;
     static constexpr int kEffectsFormatVersion = 23;

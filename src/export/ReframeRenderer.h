@@ -55,7 +55,8 @@ struct PaneView {
 // RenderRectilinear for a split picture: each of `panes` into its rectangle
 // of the outW x outH frame, with its own pose and its rectangle's aspect
 // (view's pose and aspect are ignored; its stab and grade go for all), the
-// rest of the frame `fillRgba` (R in the low byte).
+// rest of the frame `fillRgba` (R in the low byte). A later pane covers an
+// earlier one.
 void RenderRectilinearPanes(const uint8_t *eqRgba, int eqW, int eqH, uint8_t *outRgba, int outW,
                             int outH, const std::vector<PaneView> &panes, uint32_t fillRgba,
                             const ReframeView &view);

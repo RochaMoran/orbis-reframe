@@ -353,7 +353,8 @@ each is in its document in [`formats/`](formats/README.md).
   zoom, tilt-shift, lens flare held on the sun's place on the sphere and
   light leaks, chromatic aberration, letterbox bars, stylised effects
   (VHS, glitch, scanlines) and handheld shake on the view.
-  The split screen layouts (side by side, stacked, grid) join the library
+  The split screen layouts (side by side, stacked, grid, large + small)
+  join the library
   as **Layouts** to drop on a clip: a drop sets the clip's split, as its
   **Split screen** section does. Split screen isn't an effect -- it is
   several views into the sphere, not a filter on the flat picture -- so

@@ -1,5 +1,7 @@
 #include "VulkanFisheyeStitcherImpl.h"
 
+#include "../core/PaneLayout.h" // pane::overlap
+
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -348,6 +350,33 @@ bool viewsFit(int canvasW, int canvasH, const std::vector<VulkanFisheyeStitcher:
             return false;
         }
     return true;
+}
+
+// Whether view `index` is drawn over an earlier one (the split screen's small
+// pane over its large one).
+bool viewCovers(const std::vector<VulkanFisheyeStitcher::ViewRect> &views, size_t index)
+{
+    const VulkanFisheyeStitcher::ViewRect &v = views[index];
+    for (size_t i = 0; i < index; ++i) {
+        const VulkanFisheyeStitcher::ViewRect &u = views[i];
+        if (pane::overlap({u.x, u.y, u.w, u.h}, {v.x, v.y, v.w, v.h}))
+            return true;
+    }
+    return false;
+}
+
+// The views so far written into `buf` before the next: dispatches run at the
+// same time otherwise, and where two write one pixel either could win.
+void recordViewOrder(VkCommandBuffer cmd, VkBuffer buf)
+{
+    VkBufferMemoryBarrier b{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
+    b.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+    b.dstAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+    b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    b.buffer = buf;
+    b.size = VK_WHOLE_SIZE;
+    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                         VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 1, &b, 0, nullptr);
 }
 
 } // namespace
@@ -889,6 +918,8 @@ bool VulkanFisheyeStitcher::stitchAndReframeImpl(
                             colorGrade->effects, effectsFrame(v, single, canvasW, canvasH).data(),
                             lookSet, sharpens ? float(i + 1) : 0.0f);
         rp.canvas = single ? 0 : canvasW | (canvasH << 16);
+        if (viewCovers(views, i))
+            recordViewOrder(d->cmd, sharpens ? d->sharpen.canvas() : d->flatBuf);
         vkCmdPushConstants(d->cmd, d->rfPipeLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(rp),
                            &rp);
         vkCmdDispatch(d->cmd, (static_cast<uint32_t>(v.w / 4) + 15) / 16,
@@ -1139,6 +1170,8 @@ bool VulkanFisheyeStitcher::renderViewsImpl(const VulkanLensInput &f0, const Vul
                             colorGrade->effects, effectsFrame(v, single, canvasW, canvasH).data(),
                             lookSet, sharpens ? float(i + 1) : 0.0f);
         vp.canvas = single ? 0 : canvasW | (canvasH << 16);
+        if (viewCovers(views, i))
+            recordViewOrder(d->cmd, sharpens ? d->sharpen.canvas() : d->flatBuf);
         vkCmdPushConstants(d->cmd, d->vwPipeLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(vp),
                            &vp);
         vkCmdDispatch(d->cmd, (static_cast<uint32_t>(v.w / 4) + 15) / 16,

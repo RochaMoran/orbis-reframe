@@ -1,3 +1,41 @@
+## v0.15.0 (2026-12-22)
+
+### Feat
+
+- **stitch**: analyse VA-API clips' seams in the background
+- **stitch**: VA-API- and CPU-decoded clips stitch from GPU lens frames
+- **core**: VulkanVideoDecoder takes VA-API and software-decoded pictures
+- **ui**: composition guides over the viewport (#101)
+- **ui**: viewport drag can grab the picture, not only orbit the camera (#99)
+- **ui**: select, group and offset keyframes on the timeline
+- **track**: keyframe groups with an offset layer
+
+### Fix
+
+- **playback**: don't hold the cut for a crossfade layer that fell behind
+- **stitch**: chart detection gives its freed memory back after each picture
+- **core**: destroy the shared Vulkan device before main returns
+- **build**: ship the bundled components' own licence notices
+- **core**: open the whole take from a later part's proxy
+- **core**: destroy the shared Vulkan device at exit
+- **render**: make the lens images' views per call, not kept by image handle
+- **core**: drop the zero bytes H.264 NAL units end in before decoding
+- **ui**: the view turns on over the top instead of stopping at ±89°
+- **stab**: a stabilizer's build asks its stop through every long stretch
+- **timeline**: a selected clip always holds the playhead
+- **ui**: a file previewed from the Media tab takes no keyframes
+- **export**: overlays' motion data is read on the export's thread
+- **ui**: a notice about an opening clip counts from its first frame
+- **insv**: each calibration block goes on the lens field 80 names
+- **stab**: a stabilizer's build can be stopped
+- **stab**: the stabilizer is built off the GUI thread
+
+### Perf
+
+- **core**: upload a VA-API or software pair's two lenses side by side
+- **stitch**: chart detection decodes the clip on the GPU
+- **stitch**: read equirect frames into a reused buffer
+
 ## v0.14.0 (2026-12-13)
 
 ### Feat

@@ -22,6 +22,8 @@ std::string pixelFormatText(int format)
     return name ? name : "unknown (" + std::to_string(format) + ")";
 }
 
+std::string nameText(const char *name) { return name ? name : "unknown"; }
+
 std::string byteText(uint8_t b)
 {
     char s[8];
@@ -42,20 +44,26 @@ std::vector<StreamDifference> CompareLensStreams(const AVStream *first, const AV
         d.push_back({"size", sizeText(a->width, a->height), sizeText(b->width, b->height)});
     if (a->format != b->format)
         d.push_back({"pixel format", pixelFormatText(a->format), pixelFormatText(b->format)});
+    if (a->color_space != b->color_space)
+        d.push_back({"colour matrix", nameText(av_color_space_name(a->color_space)),
+                     nameText(av_color_space_name(b->color_space))});
+    if (a->color_range != b->color_range)
+        d.push_back({"colour range", nameText(av_color_range_name(a->color_range)),
+                     nameText(av_color_range_name(b->color_range))});
     if (av_cmp_q(first->time_base, other->time_base) != 0)
         d.push_back(
             {"time base",
              std::to_string(first->time_base.num) + "/" + std::to_string(first->time_base.den),
              std::to_string(other->time_base.num) + "/" + std::to_string(other->time_base.den)});
     if (a->extradata_size != b->extradata_size) {
-        d.push_back({"codec header", std::to_string(a->extradata_size) + " bytes",
+        d.push_back({kCodecHeaderField, std::to_string(a->extradata_size) + " bytes",
                      std::to_string(b->extradata_size) + " bytes"});
     } else {
         for (int i = 0; i < a->extradata_size; ++i)
             if (a->extradata[i] != b->extradata[i]) {
                 const std::string at =
                     "byte " + std::to_string(i) + " of " + std::to_string(a->extradata_size) + ": ";
-                d.push_back({"codec header", at + byteText(a->extradata[i]),
+                d.push_back({kCodecHeaderField, at + byteText(a->extradata[i]),
                              at + byteText(b->extradata[i])});
                 break;
             }

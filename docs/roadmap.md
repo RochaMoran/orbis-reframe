@@ -68,7 +68,7 @@ each is in its document in [`formats/`](formats/README.md).
   Gyroflow reads it, the seam 0.07-0.15°); the clips open,
   stitch, play from the proxy, stabilize and export. Left: whether every
   X4 Air writes its calibration so (a clip from a second camera); a split
-  recording's second part is refused; how a lens swap shows in the file
+  recording to try, now that the X4's join; how a lens swap shows in the file
   ([`formats/insta360-x4.md`](formats/insta360-x4.md), with the X4).
 - **Insta360 ONE X2**: built, experimental (step 2 of the common camera
   model). Left: the stitch checked against Insta360 Studio's on the same

@@ -988,8 +988,9 @@ void testPhotoSeries(const std::string &dir)
         std::filesystem::remove(p);
 }
 
-// A split recording's later part coded unlike the first is refused, and the
-// error names what differs with both values; CompareLensStreams on its own
+// A split recording's later part coded unlike the first (in more than an
+// H.264 / HEVC codec header, testPartHeaders) is refused, and the error names
+// what differs with both values; CompareLensStreams on its own
 // names a codec header that differs in one byte, or in size.
 void testPartCodedUnlike(const std::string &a, const std::string &b, const std::string &dir)
 {
@@ -1145,6 +1146,94 @@ void testHwDecode(const std::string &dir, AVHWDeviceType type)
     err.clear();
     CHECK(!hw.open(twoLenses, nullptr, err) && !err.empty());
     av_buffer_unref(&dev);
+}
+
+// A recording's parts with a codec header each (Insta360's X4 writes every
+// file's own bitrate limits there): read through, and seeked back and forth
+// between them, each part's pictures are the ones its file gives alone. Here
+// the headers differ in the entropy coding, so a part read with the other's
+// comes out broken. With every decoder there is.
+void testPartHeaders(const std::string &dir)
+{
+    std::printf("parts with a codec header each\n");
+    testmedia::VideoSpec spec = gpuSpec();
+    const std::string one = dir + "/header_high.mp4", two = dir + "/header_baseline.mp4";
+    spec.h264Profile = "high";
+    bool written = testmedia::writeVideo(one, spec);
+    spec.h264Profile = "baseline";
+    spec.luma = [](int frame, int x, int y) {
+        return static_cast<uint8_t>(200 - ((x * 3 + y * 7 + frame * 5) % 160));
+    };
+    written = written && testmedia::writeVideo(two, spec);
+    if (!written) {
+        std::printf("  (no H.264 encoder with profiles: not checked)\n");
+        return;
+    }
+    AVFormatContext *f1 = nullptr, *f2 = nullptr;
+    CHECK(avformat_open_input(&f1, one.c_str(), nullptr, nullptr) == 0);
+    CHECK(avformat_open_input(&f2, two.c_str(), nullptr, nullptr) == 0);
+    if (f1 && f2) {
+        const auto diffs = orbiscore::CompareLensStreams(f1->streams[0], f2->streams[0]);
+        CHECK(diffs.size() == 1 && diffs[0].field == orbiscore::kCodecHeaderField);
+    }
+    avformat_close_input(&f1);
+    avformat_close_input(&f2);
+
+    using Picture = std::vector<uint8_t>;
+    const auto read = [](orbiscore::FisheyeDemux &d, int max) {
+        std::vector<Picture> out;
+        orbiscore::Image a, b;
+        std::string e;
+        while (static_cast<int>(out.size()) < 2 * max && d.readNextPair(a, b, nullptr, e)) {
+            out.emplace_back(a.rgb.begin(), a.rgb.end());
+            out.emplace_back(b.rgb.begin(), b.rgb.end());
+        }
+        if (!e.empty())
+            std::printf("  %s\n", e.c_str());
+        CHECK(e.empty());
+        return out;
+    };
+    std::string err;
+    std::vector<Picture> want;
+    for (const std::string &p : {one, two}) {
+        orbiscore::FisheyeDemux alone;
+        CHECK(alone.open({{p, 0}, {p, 1}}, err));
+        const std::vector<Picture> part = read(alone, spec.frames);
+        CHECK(static_cast<int>(part.size()) == 2 * spec.frames);
+        want.insert(want.end(), part.begin(), part.end());
+    }
+    const int64_t partUs = int64_t(spec.frames) * 1000000 / spec.fps;
+    const std::vector<orbiscore::ClipPart> parts{{0, {{one, 0}, {one, 1}}},
+                                                 {partUs, {{two, 0}, {two, 1}}}};
+    AVBufferRef *va = core::sharedVaapiDevice();
+    AVBufferRef *vk = core::sharedVulkanDevice();
+    const std::pair<const char *, AVBufferRef *> decoders[] = {
+        {"software", nullptr}, {"VA-API", va}, {"Vulkan video", vk}};
+    for (const auto &[name, device] : decoders) {
+        orbiscore::FisheyeDemux d;
+        if (!device && std::string(name) != "software") {
+            std::printf("  (no %s device: not checked)\n", name);
+            continue;
+        }
+        err.clear();
+        if (!(device ? d.open(parts, device, err) : d.open(parts, err))) {
+            std::printf("  (%s: not checked; %s)\n", name, err.c_str());
+            CHECK(device);
+            continue;
+        }
+        std::printf("  %s\n", name);
+        CHECK(read(d, 3 * spec.frames) == want);
+        const int n = spec.frames;
+        for (const int frame : {n + 12, 3, 2 * n - 3, n - 2, n, 0, n + 1}) {
+            CHECK(d.seekTo(int64_t(frame) * 1000 / spec.fps, err));
+            const std::vector<Picture> got = read(d, 4);
+            const int count = std::min(4, 2 * n - frame);
+            CHECK(static_cast<int>(got.size()) == 2 * count &&
+                  std::equal(got.begin(), got.end(), want.begin() + 2 * frame));
+        }
+    }
+    av_buffer_unref(&va);
+    av_buffer_unref(&vk);
 }
 
 // PlanarToSemiPlanar on made-up pictures: every sample where NV12 / P010
@@ -1529,6 +1618,7 @@ int main()
     testOpenOnBestDecoder(a, b, dir.string());
     testHwDecode(dir.string(), AV_HWDEVICE_TYPE_VAAPI);
     testHwDecode(dir.string(), AV_HWDEVICE_TYPE_VULKAN);
+    testPartHeaders(dir.string());
     testPlanarToSemiPlanar();
     testUploadDecode(dir.string());
     if (!g_failures)

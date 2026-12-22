@@ -113,6 +113,14 @@ int64_t ptsUs(const AVFrame *f, AVRational tb)
     return (p == AV_NOPTS_VALUE) ? 0 : av_rescale_q(p, t, kMicros);
 }
 
+// Whether the decoder of a stream like this goes on with another codec header
+// given with a packet (AV_PKT_DATA_NEW_EXTRADATA): FFmpeg's H.264 and HEVC do.
+bool TakesNewHeader(const AVCodecParameters *par)
+{
+    return (par->codec_id == AV_CODEC_ID_H264 || par->codec_id == AV_CODEC_ID_HEVC) &&
+           par->extradata_size > 0;
+}
+
 // The stream's matrix and range, as its VUI says. Where it doesn't: limited
 // range, the HEVC / H.264 default when video_full_range_flag is absent, and
 // BT.709, the HD matrix (every lens stream is HD). Logged, as is a matrix the
@@ -451,6 +459,7 @@ void LensDemuxer::close()
     for (auto *&d : m_dec)
         avcodec_free_context(&d);
     m_dec.clear();
+    m_header.clear();
     m_fifo.clear();
     m_streamEof.clear();
     if (m_pkt)
@@ -607,6 +616,8 @@ bool LensDemuxer::addLens(int input, int streamIndex, const DecoderSetup &setup,
     m_videoStreamIndex.push_back(streamIndex);
     m_lenses.push_back(info);
     m_dec.push_back(ctx);
+    const AVCodecParameters *par = st->codecpar;
+    m_header.emplace_back(par->extradata, par->extradata + par->extradata_size);
     return true;
 }
 
@@ -714,9 +725,16 @@ bool LensDemuxer::openPart(Part &part, const DecoderSetup *setup, std::string &f
                 return false;
         } else {
             // The first part's decoders go on into this one: it must be
-            // coded alike.
-            const std::vector<StreamDifference> diffs =
+            // coded alike. Its codec header may differ (an Insta360 X4
+            // writes each file's own bitrate limits there): the decoders
+            // get it with the part's first packet (giveHeader).
+            std::vector<StreamDifference> diffs =
                 CompareLensStreams(lensStream(static_cast<int>(l)), fmt->streams[streamIndex]);
+            const bool onlyHeader =
+                std::all_of(diffs.begin(), diffs.end(),
+                            [](const StreamDifference &d) { return d.field == kCodecHeaderField; });
+            if (onlyHeader && TakesNewHeader(fmt->streams[streamIndex]->codecpar))
+                diffs.clear();
             if (!diffs.empty()) {
                 err = "lens " + std::to_string(l) +
                       " isn't coded like the first part's: " + DescribeDifferences(diffs);
@@ -903,6 +921,23 @@ bool LensDemuxer::sendPacket(int lens, const AVPacket *pkt, std::string &err)
     return true;
 }
 
+bool LensDemuxer::giveHeader(int lens, AVPacket *pkt, std::string &err)
+{
+    const AVCodecParameters *par = lensStream(lens)->codecpar;
+    std::vector<uint8_t> &has = m_header[lens];
+    const size_t n = static_cast<size_t>(std::max(par->extradata_size, 0));
+    if (n == 0 || (n == has.size() && std::memcmp(par->extradata, has.data(), n) == 0))
+        return true;
+    uint8_t *side = av_packet_new_side_data(pkt, AV_PKT_DATA_NEW_EXTRADATA, n);
+    if (!side) {
+        err = "out of memory decoding lens " + std::to_string(lens) + where(m_lensInput[lens]);
+        return false;
+    }
+    std::memcpy(side, par->extradata, n);
+    has.assign(par->extradata, par->extradata + n);
+    return true;
+}
+
 std::string LensDemuxer::where(int input) const
 {
     std::string w = " of " + m_inputs[input].path;
@@ -948,7 +983,10 @@ bool LensDemuxer::pumpOnce(int input, std::string &err)
     const int lens = streamToLens(input, m_pkt->stream_index);
     if (lens >= 0)
         StripNalTrailingZeros(m_pkt, NalLengthSize(in.fmt->streams[m_pkt->stream_index]->codecpar));
-    const bool sent = lens < 0 || (sendPacket(lens, m_pkt, err) && drainDecoder(lens, err));
+    const bool sent = lens < 0 || (giveHeader(lens, m_pkt, err) && sendPacket(lens, m_pkt, err) &&
+                                   drainDecoder(lens, err));
+    if (!sent)
+        m_header[lens].clear(); // it may not have taken it: given again
     av_packet_unref(m_pkt);
     return sent;
 }

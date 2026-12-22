@@ -332,20 +332,29 @@ same chip powers the X4; the X5 adds two imaging chips).
   7 s windows each, at 0.6-0.7 ms. Exposures that short leave the
   mid-exposure rule itself untested on this camera.
 
-## Split recordings (X4 Air)
+## Split recordings
 
-- ⚠️ The owner's two-file take doesn't play (their log). Our reader joins the parts
-  (above), but `LensDemuxer` refuses part 2: *"lens 0 isn't coded like the
-  first part's"*. Part 1's decoders go on into part 2, so the reader asks
-  for the same codec, size, pixel format, time base and, byte for byte, the
-  same codec header (`extradata`, the H.264 / H.265 parameter sets). Size
-  and frame rate matched (the reader checks those before joining), so the
-  difference is in the pixel format, the time base or -- most likely -- the
-  header. Our X5 split recording passes the same check (X5 §1). ❓ Which field differs: the refusal now names it with both
-  values (the header: its size, or the first byte that differs), so the
-  next log says; so does `ffprobe -show_streams` on both files. If it is
-  the header only, part 2 needs a decoder of its own rather than a
-  refusal.
+- ✅ X4: each file has a codec header (`hvcC`) of its own. Measured on eight
+  split recordings of one owner's camera, seven in two or four files with
+  the same settings and one with others: the two lens streams of a file have
+  the same header, a later file's differs from the first's, and may be a
+  byte shorter (164 against 165, 169 against 170). The VPS and PPS are the
+  same byte for byte; the SPS differs only in its second half, in what
+  reads as the VUI's bitrate and buffer limits (HRD), which don't change
+  how a picture is decoded: 300 frames of a second file decode to the
+  same pictures with either file's header. Five of the eight export
+  across a join as one clip (three of two files, two of four, up to 101
+  minutes).
+- So the reader takes a later part whose header alone differs, and hands
+  the decoders each part's header with its first packet, going on into it
+  or seeking (`LensDemuxer::giveHeader`). Codec, size, pixel format, colour
+  matrix and range, and time base must still match the first part's. Our X5
+  split recording has one header throughout (X5 §1), and nothing is handed
+  over there.
+- ⚠️ X4 Air: the owner's two-file take was refused with *"lens 0 isn't
+  coded like the first part's"* (their log, from before the message named
+  the field). Most likely the same header; ❓ not confirmed, we don't have
+  the files.
 - ❓ Nothing in the preview on the owner's machine even with the right GPU;
   the log shows only the part 2 refusal. ✅ A single-file X4 Air clip opens
   and stitches: the owner's `…_039` alone, and the contributor's clips
@@ -479,7 +488,7 @@ X4 Air files (*The X4 Air files we have*). The status words are the X5's
 | Timelapse, TimeShift | ❓ | ❓ | none | wanted |
 | Bullet Time | ❓ | ❓ | none | wanted |
 | Loop Recording, Pre-recording, Dashcam | | ❓ | none | wanted, low |
-| Split recording (over 29 min 59 s) | | two `.insv` + two `.lrv` | none | **wanted**: one take over the split length, both parts (the X4 Air's parts don't join, above) |
+| Split recording (over 29 min 59 s) | | two or more `.insv`, each with its `.lrv` | none; one owner's headers and 300 frames of one lens measured (*Split recordings*) | **partial**: the parts join; **wanted**: one take over the split length, all parts |
 | Single-lens Video | 4K 3840×2160, 60 / 50 / 30 / 25 / 24 | `.mp4` | none | wanted, low |
 | Single-lens FreeFrame | ❓ | `PRO_VID_….mp4` | none | wanted, low |
 | Me Mode | 4K 3840×2160 30 / 25 / 24; 2.7K and 1080p at higher rates | `.insv` | none | wanted |
@@ -500,7 +509,7 @@ X4 Air files (*The X4 Air files we have*). The status words are the X5's
 | Timelapse, TimeShift | ❓ | ❓ | none | wanted |
 | Bullet Time | ❓ | ❓ | none | wanted |
 | Loop Recording, Dashcam | | ❓ | none | wanted, low |
-| Split recording | | two `.insv` + two `.lrv` | the owner's take above | **wanted**: both parts, to find what the second part codes differently |
+| Split recording | | two `.insv` + two `.lrv` | the owner's take above | **wanted**: both parts, to confirm they join as the X4's do |
 | Single-lens Video | 4K 3840×2160 16:9 60…24, 9:16 30 / 25 / 24; 2.7K 2720×1536 60…24; 1080p 120…24 | `.mp4` | none | wanted, low |
 | Single-lens FreeFrame | 3840² 30 / 25 / 24, 2720² 60…24, 1920² 120…24 | `PRO_VID_….mp4` | none | wanted, low |
 | Me Mode | 4K 3840×2160 30 / 25 / 24, 2.7K 2720×1536 60…24, 1080p 120 / 100 | `.insv` | none | wanted |
@@ -535,7 +544,7 @@ stays experimental until all five hold.
 | Run by the maintainer | ✅ | ✅ |
 | Stitch measured | ✅ the seam 0.13-0.20° in every 360 mode, the camera's thumbnail agreeing | ✅ the seam 0.07-0.15°, the camera's thumbnail agreeing |
 | Motion axes | ✅ the X5's map, on the Thermal Cover clip turned about every axis | ✅ the X5's map, on the 8K and 4K clips turned about every axis |
-| Modes | ✅ every 360 mode opens, plays in real time, plays from its `.lrv` proxy and exports | **open**: a recording the camera split into two files doesn't play past the first (one owner's take, *Split recordings*) |
+| Modes | ✅ every 360 mode opens, plays in real time, plays from its `.lrv` proxy and exports | **open**: a recording the camera split into two files, refused before, not tried since the X4's join (*Split recordings*) |
 | Lens guards | **partial**: the row's own profiles, measured on the seam and on the chart of one camera (+1.4 % Standard, +1.6 % Premium); a guard set by hand is read from the file, one under auto is the user's to pick (*Trailer*); a second camera's guarded clip to confirm | **open**: no clip with a lens guard yet |
 
 The modes without a clip are in *Modes and sample clips* above.

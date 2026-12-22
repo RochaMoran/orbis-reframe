@@ -5,8 +5,12 @@
 // short at the end -- holds its last picture; one that ends well before the
 // clip does (replaced by a shorter file) fails the export, naming it. Both
 // reader paths: the all-GPU one (where the GPU is) and the equirect one (an
-// output width that isn't a multiple of 4). Needs a hardware encoder (77,
-// skipped, without).
+// output width that isn't a multiple of 4).
+//
+// And its start: an in-point between two frames, or a split there, shows each
+// source frame once, from the one nearest the in-point; with the privacy blur,
+// none from before the in-point. Needs a hardware encoder (77, skipped,
+// without).
 
 #include "PrivacyBlur.h"
 #include "ReframeExportController.h"
@@ -21,13 +25,17 @@
 #include <QApplication>
 #include <QTemporaryDir>
 extern "C" {
+#include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
 }
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace {
 
@@ -43,14 +51,15 @@ int g_failures = 0;
 
 constexpr int kFps = 25;
 
-// A lens's file: an MP4 under the camera's name.
+// A lens's file: an MP4 under the camera's name. Frame f is a flat picture of
+// luma 40 + 3 f, so the brightness of an exported frame tells which it shows.
 bool writeLens(const std::string &path, int frames)
 {
     testmedia::VideoSpec spec;
     spec.width = spec.height = 64;
     spec.fps = kFps;
     spec.frames = frames;
-    spec.luma = [](int f, int x, int) { return uint8_t(40 + (3 * f + x) % 180); };
+    spec.luma = [](int f, int, int) { return uint8_t(40 + 3 * f); };
     spec.h264 = true; // for the GPU's decoder, which the all-GPU path needs
     if (!testmedia::writeVideo(path + ".mp4", spec)) {
         spec.h264 = false;
@@ -105,19 +114,60 @@ int64_t videoFrames(const QString &path)
     return n;
 }
 
+// The mean luma of each frame's middle.
+std::vector<double> frameLumas(const QString &path)
+{
+    std::vector<double> out;
+    AVFormatContext *fmt = nullptr;
+    if (avformat_open_input(&fmt, path.toLocal8Bit().constData(), nullptr, nullptr) < 0)
+        return out;
+    avformat_find_stream_info(fmt, nullptr);
+    const int vs = av_find_best_stream(fmt, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
+    const AVCodec *codec = avcodec_find_decoder(fmt->streams[vs]->codecpar->codec_id);
+    AVCodecContext *vc = avcodec_alloc_context3(codec);
+    avcodec_parameters_to_context(vc, fmt->streams[vs]->codecpar);
+    avcodec_open2(vc, codec, nullptr);
+    AVPacket *pkt = av_packet_alloc();
+    AVFrame *f = av_frame_alloc();
+    const auto drain = [&] {
+        while (avcodec_receive_frame(vc, f) >= 0) {
+            const int x0 = f->width / 4, x1 = f->width * 3 / 4;
+            const int y0 = f->height / 4, y1 = f->height * 3 / 4;
+            double sum = 0.0;
+            for (int y = y0; y < y1; ++y)
+                for (int x = x0; x < x1; ++x)
+                    sum += f->data[0][y * f->linesize[0] + x];
+            out.push_back(sum / (double(x1 - x0) * (y1 - y0)));
+            av_frame_unref(f);
+        }
+    };
+    while (av_read_frame(fmt, pkt) >= 0) {
+        if (pkt->stream_index == vs) {
+            avcodec_send_packet(vc, pkt);
+            drain();
+        }
+        av_packet_unref(pkt);
+    }
+    avcodec_send_packet(vc, nullptr);
+    drain();
+    av_frame_free(&f);
+    av_packet_free(&pkt);
+    avcodec_free_context(&vc);
+    avformat_close_input(&fmt);
+    return out;
+}
+
 struct Result {
     bool ok = false;
     QString message;
     int64_t frames = -1;
 };
 
-// The take alone on the timeline, `timelineMs` long (its file's length or
-// more), exported at `fps`, `width` x 160: all of it, or [fromMs, toMs).
-Result exportTake(const std::string &take, qint64 timelineMs, double fps, int width,
-                  const QString &out, qint64 fromMs = 0, qint64 toMs = 0)
+// `tl` exported at `fps`, `width` x 160: all of it, or [fromMs, toMs).
+// `blur`: with the privacy blur on, without a plate anywhere.
+Result exportTimeline(const Timeline &tl, double fps, int width, const QString &out,
+                      qint64 fromMs = 0, qint64 toMs = 0, bool blur = false)
 {
-    Timeline tl;
-    tl.insertClip(0, QString::fromStdString(take), timelineMs, kFps, 128, 64);
     const PrivacyBlur privacy;
     ReframeExportController::Request req;
     req.fps = fps;
@@ -126,7 +176,11 @@ Result exportTake(const std::string &take, qint64 timelineMs, double fps, int wi
     req.stitchWidth = 256;
     req.h265 = false;
     req.bitrateKbps = 4000;
-    req.clips.push_back(renderjobs::clipJob(tl.clipAt(0), tl, privacy));
+    for (int i = 0; i < tl.count(); ++i) {
+        req.clips.push_back(renderjobs::clipJob(tl.clipAt(i), tl, privacy));
+        if (blur)
+            req.clips.back().blur = [](int64_t, std::vector<orbiscore::BlurQuad> &) { };
+    }
     req.outPath = out;
     req.fromMs = fromMs;
     req.toMs = toMs;
@@ -140,6 +194,49 @@ Result exportTake(const std::string &take, qint64 timelineMs, double fps, int wi
     ctl.run(req);
     if (r.ok)
         r.frames = videoFrames(out);
+    return r;
+}
+
+// The take alone on the timeline, `timelineMs` long (its file's length or
+// more).
+Result exportTake(const std::string &take, qint64 timelineMs, double fps, int width,
+                  const QString &out, qint64 fromMs = 0, qint64 toMs = 0)
+{
+    Timeline tl;
+    tl.insertClip(0, QString::fromStdString(take), timelineMs, kFps, 128, 64);
+    return exportTimeline(tl, fps, width, out, fromMs, toMs);
+}
+
+// The source frame each output frame shows, for the take cut into `parts`
+// (in and out, ms) one after the other, at the take's own rate. `lumas`: the
+// whole take's export, frame by frame.
+std::vector<int> shownFrames(const std::string &take, const std::vector<double> &lumas,
+                             const std::vector<std::pair<qint64, qint64>> &parts, int width,
+                             const QString &out, bool blur = false)
+{
+    Timeline tl;
+    for (const auto &[in, end] : parts) {
+        const int id = tl.insertClip(tl.count(), QString::fromStdString(take), 1960, kFps, 128, 64);
+        tl.setClipTrimOut(id, end);
+        tl.setClipTrimIn(id, in);
+    }
+    CHECK(exportTimeline(tl, kFps, width, out, 0, 0, blur).ok);
+    std::vector<int> shown;
+    for (const double l : frameLumas(out)) {
+        const auto closest = std::min_element(lumas.begin(), lumas.end(), [l](double a, double b) {
+            return std::abs(a - l) < std::abs(b - l);
+        });
+        shown.push_back(int(closest - lumas.begin()));
+    }
+    return shown;
+}
+
+// `count` frames from `first` on, each once.
+std::vector<int> run(int first, int count)
+{
+    std::vector<int> r;
+    for (int i = 0; i < count; ++i)
+        r.push_back(first + i);
     return r;
 }
 
@@ -220,6 +317,27 @@ int main(int argc, char **argv)
                     head.ok ? "exported" : qPrintable(head.message));
         CHECK(head.ok);
         CHECK(head.frames == planned(1000, 60.0));
+
+        // The start. Frame f is at 40 f ms.
+        CHECK(exportTake(take, probe.duration_ms, kFps, width, out).ok);
+        const std::vector<double> lumas = frameLumas(out);
+        CHECK(lumas.size() == 49);
+        for (size_t i = 1; i < lumas.size(); ++i)
+            CHECK(lumas[i] > lumas[i - 1] + 1.0); // told apart
+        const auto shown = [&](const std::vector<std::pair<qint64, qint64>> &parts,
+                               bool blur = false) {
+            return shownFrames(take, lumas, parts, width, out, blur);
+        };
+        CHECK(shown({{400, 800}}) == run(10, 10)); // on a frame
+        CHECK(shown({{404, 804}}) == run(10, 10)); // just after one: that one, once
+        CHECK(shown({{424, 824}}) == run(11, 10)); // nearer to the next
+        CHECK(shown({{400, 800}, {800, 1200}}) == run(10, 20));
+        CHECK(shown({{404, 804}, {804, 1204}}) == run(10, 20)); // none skipped at the split
+        // The privacy blur's plates are looked for from the in-point on: the
+        // frame before it isn't shown.
+        const std::vector<int> blurred = shown({{404, 804}}, true);
+        CHECK(blurred.size() == 10 && blurred[0] == 11);
+        CHECK(shown({{400, 800}}, true) == run(10, 10));
     }
 
     std::printf(g_failures ? "export_end_test: %d FAILED\n" : "export_end_test: all passed\n",

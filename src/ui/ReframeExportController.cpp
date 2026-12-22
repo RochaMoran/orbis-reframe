@@ -541,16 +541,16 @@ void ReframeExportController::run(const Request &req)
         sc.seamColourBlend = c.seamColourBlend;
         sc.seamFlow = c.seamFlow;
 
-        // Where reading starts: the in-point, or in a window that starts
-        // inside the clip, half a source frame before its first frame's
-        // source time (the seek lands at or after it; frames before that
-        // frame's are dropped, as any the output doesn't take).
-        const bool part = skip[i] > 0 || limit[i] < frames[i];
-        const qint64 readFromMs =
-            skip[i] > 0
-                ? std::max<qint64>(c.trimInMs,
-                                   qint64(std::floor(targetSrcUs(skip[i]) / 1000.0 - srcHalfMs)))
-                : c.trimInMs;
+        // Where reading starts: half a source frame before the first output
+        // frame's source time, as the seek lands at or after it and the frame
+        // nearest to that time can be the one just before it -- at the
+        // in-point too, which can lie between two frames. Never read, it would
+        // be stood in for by the next one, shown twice. Frames the output
+        // doesn't take are dropped. A clip with the privacy blur never starts
+        // before its in-point: its plates are looked for from there on, and
+        // the frame before would show them.
+        const qint64 readFromMs = std::max<qint64>(
+            c.blur ? c.trimInMs : 0, qint64(std::floor(targetSrcUs(skip[i]) / 1000.0 - srcHalfMs)));
         const qint64 readToMs =
             limit[i] < frames[i]
                 ? std::min<qint64>(
@@ -562,8 +562,8 @@ void ReframeExportController::run(const Request &req)
         // frames that haven't been analysed yet.
         const QString seamLabel =
             tr("Analysing the seam, clip %1 of %2…").arg(ordinal).arg(rendered);
-        if (!analyseSeam(c, part ? readFromMs : c.trimInMs, part ? readToMs : c.trimOutMs,
-                         &m_cancel, [&](double) { emitPct(base, seamLabel); })) {
+        if (!analyseSeam(c, readFromMs, readToMs, &m_cancel,
+                         [&](double) { emitPct(base, seamLabel); })) {
             cancelled = true;
             break;
         }
@@ -701,7 +701,7 @@ void ReframeExportController::run(const Request &req)
                     break;
                 }
                 if (ff.timestamp_ms + srcHalfMs < readFromMs)
-                    continue; // straggler ahead of the in-point
+                    continue; // straggler ahead of where reading starts
                 checkDepth(ff.p010);
                 lastFlat = std::move(ff);
                 lastPtsUs = lastFlat.timestamp_us;
@@ -715,8 +715,8 @@ void ReframeExportController::run(const Request &req)
                     }
                     break;
                 }
-                // NativeStitchSource::SeekTo already lands at-or-after trimInMs;
-                // drop any straggler still ahead of the in-point just in case.
+                // NativeStitchSource::SeekTo already lands at-or-after readFromMs;
+                // drop any straggler still ahead of it just in case.
                 if (nextEq.timestamp_ms + srcHalfMs < readFromMs)
                     continue;
                 std::swap(lastEq, nextEq);

@@ -1984,6 +1984,20 @@ void testTransitions()
     t.setClipReframeGroupOffset(b, grp, 2000, {0.3f, 0.0f, 0.0f, 1.0f}, 0);
     CHECK(renderjobs::insetFeed(t, 1920, 1080, privacy)[1].pictureKey != groupedKey);
 
+    // So is where a split's small pane sits: its size and its corner.
+    pane::Split split;
+    split.layout = pane::Layout::Inset;
+    t.setClipSplit(b, split);
+    const QString splitKey = renderjobs::insetFeed(t, 1920, 1080, privacy)[1].pictureKey;
+    split.insetSize = 0.45f;
+    t.setClipSplit(b, split);
+    const QString sizedKey = renderjobs::insetFeed(t, 1920, 1080, privacy)[1].pictureKey;
+    CHECK(sizedKey != splitKey);
+    split.insetCorner = pane::Corner::TopLeft;
+    t.setClipSplit(b, split);
+    CHECK(renderjobs::insetFeed(t, 1920, 1080, privacy)[1].pictureKey != sizedKey);
+    t.setClipSplit(b, pane::Split{});
+
     // The sound: a's runs half the transition past the cut and fades out
     // over all of it, b's starts half of it early and fades in.
     std::vector<orbiscore::MixClip> mix = renderjobs::mixClips(t);

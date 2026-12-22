@@ -292,8 +292,8 @@ QRectF EquirectViewportWindow::paneRect(int i) const
 
 int EquirectViewportWindow::paneAt(QPointF pos) const
 {
-    const int n = static_cast<int>(PaneFractions().size());
-    for (int i = 0; i < n; ++i)
+    // From the last: a pane over another is the one shown (pane::rects).
+    for (int i = static_cast<int>(PaneFractions().size()) - 1; i >= 0; --i)
         if (paneRect(i).contains(pos))
             return i;
     return -1;

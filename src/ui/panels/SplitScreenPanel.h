@@ -9,7 +9,8 @@ class QDoubleSpinBox;
 class QPushButton;
 
 // Split screen for the clip: its layout (one picture, side by side, stacked,
-// a 2 x 2 grid), the divider between the panes, and Fill panes, which points
+// a 2 x 2 grid, a small one over a large one), the divider between the panes
+// or the small one's size and corner, and Fill panes, which points
 // the panes front / back / left / right in one go. Which pane the view
 // fields and the viewport steer is picked in the Reframe section, next to
 // the fields it governs.
@@ -27,7 +28,7 @@ public:
     void setEditable(bool editable);
 
 signals:
-    // The layout or the divider changed.
+    // The layout, the divider or the small pane's place changed.
     void splitEdited(const pane::Split &split);
     void fillPanesRequested();
 
@@ -39,6 +40,8 @@ private:
     QComboBox *m_layout = nullptr;
     QDoubleSpinBox *m_gap = nullptr;
     QPushButton *m_gapColor = nullptr;
+    QDoubleSpinBox *m_insetSize = nullptr;
+    QComboBox *m_insetCorner = nullptr;
     QPushButton *m_fillPanes = nullptr;
     uint32_t m_gapRgb = 0;
     bool m_updating = false; // true while setSplit() writes the widgets

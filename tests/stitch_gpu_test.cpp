@@ -13,6 +13,7 @@
 // Vulkan device.
 
 #include "GpuChoice.h" // core::rankedDevices
+#include "PaneLayout.h"
 #include "VulkanFisheyeStitcher.h"
 
 #include <orbis-core/insta360/Calibration.h>
@@ -565,6 +566,8 @@ void testAdoptLocksQueue()
 // Two NV12 lens pictures standing in for a decoder's, each with its
 // timeline semaphore at 0.
 struct DecodedPair {
+    static constexpr VkImageUsageFlags kUsage =
+        VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     VkDevice device = VK_NULL_HANDLE;
     VkImage image[2] = {};
     VkDeviceMemory mem[2] = {};
@@ -584,7 +587,7 @@ struct DecodedPair {
             ci.arrayLayers = 1;
             ci.samples = VK_SAMPLE_COUNT_1_BIT;
             ci.tiling = VK_IMAGE_TILING_OPTIMAL;
-            ci.usage = VK_IMAGE_USAGE_SAMPLED_BIT;
+            ci.usage = kUsage;
             ci.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
             if (vkCreateImage(device, &ci, nullptr, &image[i]) != VK_SUCCESS)
                 return false;
@@ -608,6 +611,100 @@ struct DecodedPair {
                 return false;
         }
         return true;
+    }
+    // A pattern into both pictures, left in SHADER_READ_ONLY_OPTIMAL.
+    bool paint(const OwnDevice &own)
+    {
+        constexpr VkDeviceSize kLuma = VkDeviceSize(kLens) * kLens, kSize = kLuma * 3 / 2;
+        VkPhysicalDeviceMemoryProperties mp{};
+        vkGetPhysicalDeviceMemoryProperties(own.phys, &mp);
+        VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+        bi.size = kSize * 2;
+        bi.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+        VkBuffer buf = VK_NULL_HANDLE;
+        VkDeviceMemory bufMem = VK_NULL_HANDLE;
+        VkCommandPool pool = VK_NULL_HANDLE;
+        const auto done = [&](bool ok) {
+            vkDestroyCommandPool(device, pool, nullptr);
+            vkDestroyBuffer(device, buf, nullptr);
+            vkFreeMemory(device, bufMem, nullptr);
+            return ok;
+        };
+        if (vkCreateBuffer(device, &bi, nullptr, &buf) != VK_SUCCESS)
+            return done(false);
+        VkMemoryRequirements req{};
+        vkGetBufferMemoryRequirements(device, buf, &req);
+        VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+        ai.allocationSize = req.size;
+        ai.memoryTypeIndex = UINT32_MAX;
+        constexpr VkMemoryPropertyFlags kHost =
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+        for (uint32_t t = 0; t < mp.memoryTypeCount && ai.memoryTypeIndex == UINT32_MAX; ++t)
+            if ((req.memoryTypeBits & (1u << t)) &&
+                (mp.memoryTypes[t].propertyFlags & kHost) == kHost)
+                ai.memoryTypeIndex = t;
+        void *map = nullptr;
+        if (ai.memoryTypeIndex == UINT32_MAX ||
+            vkAllocateMemory(device, &ai, nullptr, &bufMem) != VK_SUCCESS ||
+            vkBindBufferMemory(device, buf, bufMem, 0) != VK_SUCCESS ||
+            vkMapMemory(device, bufMem, 0, VK_WHOLE_SIZE, 0, &map) != VK_SUCCESS)
+            return done(false);
+        for (int i = 0; i < 2; ++i) {
+            const orbiscore::Image im = Pattern(i);
+            uint8_t *p = static_cast<uint8_t *>(map) + kSize * i;
+            for (VkDeviceSize k = 0; k < kLuma; ++k)
+                p[k] = im.rgb[size_t(k) * 3];
+            for (VkDeviceSize k = 0; k < kLuma / 2; ++k)
+                p[kLuma + k] = im.rgb[size_t(k) * 3 + 1];
+        }
+        VkCommandPoolCreateInfo pi{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
+        pi.queueFamilyIndex = own.family;
+        VkCommandBuffer cmd = VK_NULL_HANDLE;
+        if (vkCreateCommandPool(device, &pi, nullptr, &pool) != VK_SUCCESS)
+            return done(false);
+        VkCommandBufferAllocateInfo ca{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
+        ca.commandPool = pool;
+        ca.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+        ca.commandBufferCount = 1;
+        if (vkAllocateCommandBuffers(device, &ca, &cmd) != VK_SUCCESS)
+            return done(false);
+        VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+        vkBeginCommandBuffer(cmd, &begin);
+        for (int i = 0; i < 2; ++i) {
+            VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+            b.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+            b.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+            b.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+            b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            b.image = image[i];
+            b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                                 VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &b);
+            VkBufferImageCopy planes[2]{};
+            planes[0].bufferOffset = kSize * i;
+            planes[0].imageSubresource = {VK_IMAGE_ASPECT_PLANE_0_BIT, 0, 0, 1};
+            planes[0].imageExtent = {kLens, kLens, 1};
+            planes[1].bufferOffset = kSize * i + kLuma;
+            planes[1].imageSubresource = {VK_IMAGE_ASPECT_PLANE_1_BIT, 0, 0, 1};
+            planes[1].imageExtent = {kLens / 2, kLens / 2, 1};
+            vkCmdCopyBufferToImage(cmd, buf, image[i], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 2,
+                                   planes);
+            b.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+            b.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+            b.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+            b.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+            vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                 VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr, 0, nullptr, 1,
+                                 &b);
+        }
+        vkEndCommandBuffer(cmd);
+        VkQueue queue = VK_NULL_HANDLE;
+        vkGetDeviceQueue(device, own.family, 0, &queue);
+        VkSubmitInfo si{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+        si.commandBufferCount = 1;
+        si.pCommandBuffers = &cmd;
+        return done(vkQueueSubmit(queue, 1, &si, VK_NULL_HANDLE) == VK_SUCCESS &&
+                    vkQueueWaitIdle(queue) == VK_SUCCESS);
     }
     // The decoder finishing the pictures: their semaphores reach `value`.
     void decoded(uint64_t value)
@@ -635,7 +732,7 @@ struct DecodedPair {
         in.semWaitValue = waitValue;
         in.width = kLens;
         in.height = kLens;
-        in.usage = VK_IMAGE_USAGE_SAMPLED_BIT;
+        in.usage = kUsage;
         return in;
     }
     ~DecodedPair()
@@ -739,6 +836,101 @@ void testSubmitWaitGivesUp()
     gpu.reset();
 }
 
+// The split screen's small pane over its large one, on both GPU export
+// paths: the frame is the large view with the small one laid over it, to the
+// bit, every time -- not whichever dispatch wrote a pixel last.
+void testOverlappingViews()
+{
+    using Stitcher = render::VulkanFisheyeStitcher;
+    OwnDevice own;
+    DecodedPair pair;
+    if (!own.create() || !pair.create(own)) {
+        std::printf("SKIP  testOverlappingViews: no device with ycbcr conversion\n");
+        return;
+    }
+    if (!pair.paint(own)) {
+        std::printf("SKIP  testOverlappingViews: the pictures can't be written\n");
+        return;
+    }
+    Stitcher gpu;
+    std::string err;
+    if (!gpu.initAdopt(own.instance, own.phys, own.device, own.family, 0, render::AdoptedQueue{},
+                       err, VK_FORMAT_G8_B8R8_2PLANE_420_UNORM, orbiscore::YcbcrCoding{})) {
+        std::printf("SKIP  testOverlappingViews: %s\n", err.c_str());
+        return;
+    }
+    orbiscore::FisheyeStitcher st;
+    CHECK(st.configure(x5Lenses(), kLens, kLens, insta360Params()));
+    const orbiscore::StitchGpuParams params = st.gpuParams();
+
+    constexpr int kW = 1280, kH = 720;
+    pane::Split split;
+    split.layout = pane::Layout::Inset;
+    const std::vector<pane::Rect> rects = pane::rects(split, kW, kH);
+    std::vector<Stitcher::ViewRect> views(2);
+    for (size_t i = 0; i < 2; ++i) {
+        views[i].x = rects[i].x, views[i].y = rects[i].y;
+        views[i].w = rects[i].w, views[i].h = rects[i].h;
+        views[i].pose.yaw = i == 0 ? 0.3f : 3.0f;
+        views[i].pose.fov = 1.6f;
+    }
+    const float stab[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+    uint64_t at = 0;
+    enum class Path {
+        Rgba,
+        Nv12,
+        ViaEquirect
+    };
+    for (Path path : {Path::Rgba, Path::Nv12, Path::ViaEquirect}) {
+        const auto draw = [&](const std::vector<Stitcher::ViewRect> &v) {
+            const VkImageLayout read = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+            const render::VulkanLensInput a = pair.input(0, at, read), b = pair.input(1, at, read);
+            render::VulkanLensOutcome r0, r1;
+            std::vector<uint8_t> out;
+            err.clear();
+            const bool ok =
+                path == Path::ViaEquirect
+                    ? gpu.stitchAndReframeViewsVk(a, b, params, kEqW, kEqW / 2, kW, kH, v, stab,
+                                                  nullptr, 0xFF000000u, out, &r0, &r1, err)
+                    : gpu.renderViewsVk(a, b, params, kW, kH, v, stab, nullptr,
+                                        path == Path::Rgba ? Stitcher::ViewFormat::Rgba
+                                                           : Stitcher::ViewFormat::Nv12,
+                                        0xFF000000u, out, &r0, &r1, err);
+            if (!ok)
+                std::printf("FAIL  views: %s\n", err.c_str());
+            CHECK(ok);
+            at = std::max(at, r0.semSignalValue);
+            return out;
+        };
+        const std::vector<uint8_t> large = draw({views[0]}), small = draw({views[1]});
+        CHECK(!large.empty() && large.size() == small.size());
+        if (large.empty() || large.size() != small.size())
+            return;
+        std::vector<uint8_t> want = large;
+        const pane::Rect &r = rects[1];
+        const auto lay = [&](size_t from, int rowBytes, int xBytes, int y, int wBytes, int h) {
+            for (int row = y; row < y + h; ++row) {
+                const size_t o = from + size_t(row) * rowBytes + xBytes;
+                std::copy_n(small.begin() + std::ptrdiff_t(o), wBytes,
+                            want.begin() + std::ptrdiff_t(o));
+            }
+        };
+        if (path == Path::Rgba) {
+            lay(0, kW * 4, r.x * 4, r.y, r.w * 4, r.h);
+        } else {
+            lay(0, kW, r.x, r.y, r.w, r.h);
+            lay(size_t(kW) * kH, kW, r.x, r.y / 2, r.w, r.h / 2);
+        }
+        CHECK(want != large); // the two views differ, so the order shows
+        int wrong = 0;
+        for (int i = 0; i < 20; ++i)
+            wrong += draw(views) != want;
+        std::printf("small pane over the large one, path %d: %d of 20 frames differ\n", int(path),
+                    wrong);
+        CHECK(wrong == 0);
+    }
+}
+
 } // namespace
 
 int main()
@@ -755,6 +947,7 @@ int main()
     testManyBlurRegions(gpu);
     testOverlappingBlurRegions(gpu);
     testAdoptLocksQueue();
+    testOverlappingViews();
     testSubmitWaitGivesUp();
     std::printf("%s (%d failure%s)\n", g_failures ? "FAILED" : "OK", g_failures,
                 g_failures == 1 ? "" : "s");

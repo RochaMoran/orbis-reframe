@@ -649,6 +649,18 @@ void EquirectViewportRenderer::startNextFrame()
         r.extent = {uint32_t(std::max(0, x1 - x0)), uint32_t(std::max(0, y1 - y0))};
         return r;
     };
+    // What shows of each pane, for what is drawn on it over the picture: its
+    // rect less a pane drawn over it.
+    std::vector<std::vector<pane::Rect>> paneShown(panes.size());
+    {
+        std::vector<pane::Rect> clipped;
+        for (const PaneDraw &d : panes) {
+            const VkRect2D r = paneScissor(d);
+            clipped.push_back({r.offset.x, r.offset.y, int(r.extent.width), int(r.extent.height)});
+        }
+        for (size_t i = 0; i < panes.size(); ++i)
+            paneShown[i] = pane::visible(clipped, i);
+    }
     const VkClearColorValue gapColor = {{((split.gapRgb >> 16) & 0xff) / 255.0f,
                                          ((split.gapRgb >> 8) & 0xff) / 255.0f,
                                          (split.gapRgb & 0xff) / 255.0f, 1.0f}};
@@ -927,6 +939,31 @@ void EquirectViewportRenderer::startNextFrame()
     std::vector<RegionDraw> outlineDraws, guideDraws;
     std::vector<float> &pts = m_regionPoints; // x, y pairs, output-rect px
     pts.clear();
+    // A line of `count` points from `first` on, within lo..hi (output rect
+    // px) and drawn `pad` wider, onto what shows of pane `i`: a draw for each
+    // part of it the line reaches. False when it reaches none.
+    const auto addShown = [&](std::vector<RegionDraw> &draws, size_t i, const float lo[2],
+                              const float hi[2], float pad, int32_t first, int count,
+                              const float *rgb) {
+        bool any = false;
+        for (const pane::Rect &p : paneShown[i]) {
+            const int x0 = std::max(p.x - rectX, int(std::floor(lo[0] - pad)));
+            const int y0 = std::max(p.y - rectY, int(std::floor(lo[1] - pad)));
+            const int x1 = std::min(p.x - rectX + p.w, int(std::ceil(std::min(hi[0] + pad, 1e6f))));
+            const int y1 = std::min(p.y - rectY + p.h, int(std::ceil(std::min(hi[1] + pad, 1e6f))));
+            if (x1 <= x0 || y1 <= y0)
+                continue;
+            RegionDraw r{};
+            r.scissor.offset = {rectX + x0, rectY + y0};
+            r.scissor.extent = {uint32_t(x1 - x0), uint32_t(y1 - y0)};
+            r.first = first;
+            r.count = count;
+            r.rgb = rgb;
+            draws.push_back(r);
+            any = true;
+        }
+        return any;
+    };
     if (m_regionPipeline && !outlines.empty()) {
         float poly[2 * view::kOutlineMaxPoints];
         for (size_t k = 0; k < panes.size() * outlines.size(); ++k) {
@@ -945,26 +982,10 @@ void EquirectViewportRenderer::startNextFrame()
                     lo[c] = std::min(lo[c], poly[i * 2 + c]);
                     hi[c] = std::max(hi[c], poly[i * 2 + c]);
                 }
-            const float pad = regionBorder + 1.0f;
-            const VkRect2D ps = paneScissor(d);
-            const int x0 = std::max(ps.offset.x - rectX, int(std::floor(lo[0] - pad)));
-            const int y0 = std::max(ps.offset.y - rectY, int(std::floor(lo[1] - pad)));
-            const int x1 = std::min(ps.offset.x - rectX + int(ps.extent.width),
-                                    int(std::ceil(std::min(hi[0] + pad, 1e6f))));
-            const int y1 = std::min(ps.offset.y - rectY + int(ps.extent.height),
-                                    int(std::ceil(std::min(hi[1] + pad, 1e6f))));
-            if (x1 <= x0 || y1 <= y0)
-                continue;
-            RegionDraw r{};
-            r.scissor.offset.x = rectX + x0;
-            r.scissor.offset.y = rectY + y0;
-            r.scissor.extent.width = static_cast<uint32_t>(x1 - x0);
-            r.scissor.extent.height = static_cast<uint32_t>(y1 - y0);
-            r.first = static_cast<int32_t>(pts.size() / 2);
-            r.count = n;
-            r.rgb = o.rgb;
-            pts.insert(pts.end(), poly, poly + 2 * n);
-            outlineDraws.push_back(r);
+            const int32_t first = static_cast<int32_t>(pts.size() / 2);
+            if (addShown(outlineDraws, k / outlines.size(), lo, hi, regionBorder + 1.0f, first, n,
+                         o.rgb))
+                pts.insert(pts.end(), poly, poly + 2 * n);
         }
     }
     if (m_regionPipeline && guides.mask != 0) {
@@ -983,8 +1004,6 @@ void EquirectViewportRenderer::startNextFrame()
                 cache.lines = guide::polylines(guides.mask, guides.flipH, guides.flipV, d.w, d.h);
             }
             const float ox = d.x - float(rectX), oy = d.y - float(rectY);
-            const VkRect2D ps = paneScissor(d);
-            const float pad = guideBorder + 1.0f;
             for (const guide::Polyline &line : cache.lines) {
                 if (line.size() < 2)
                     continue;
@@ -996,27 +1015,14 @@ void EquirectViewportRenderer::startNextFrame()
                     hi[0] = std::max(hi[0], ox + p.x);
                     hi[1] = std::max(hi[1], oy + p.y);
                 }
-                const int x0 = std::max(ps.offset.x - rectX, int(std::floor(lo[0] - pad)));
-                const int y0 = std::max(ps.offset.y - rectY, int(std::floor(lo[1] - pad)));
-                const int x1 = std::min(ps.offset.x - rectX + int(ps.extent.width),
-                                        int(std::ceil(hi[0] + pad)));
-                const int y1 = std::min(ps.offset.y - rectY + int(ps.extent.height),
-                                        int(std::ceil(hi[1] + pad)));
-                if (x1 <= x0 || y1 <= y0)
+                const int32_t first = static_cast<int32_t>(pts.size() / 2);
+                if (!addShown(guideDraws, i, lo, hi, guideBorder + 1.0f, first, int(line.size()),
+                              guides.color))
                     continue;
-                RegionDraw r{};
-                r.scissor.offset.x = rectX + x0;
-                r.scissor.offset.y = rectY + y0;
-                r.scissor.extent.width = static_cast<uint32_t>(x1 - x0);
-                r.scissor.extent.height = static_cast<uint32_t>(y1 - y0);
-                r.first = static_cast<int32_t>(pts.size() / 2);
-                r.count = static_cast<int32_t>(line.size());
-                r.rgb = guides.color;
                 for (const guide::Point &p : line) {
                     pts.push_back(ox + p.x);
                     pts.push_back(oy + p.y);
                 }
-                guideDraws.push_back(r);
             }
         }
     }

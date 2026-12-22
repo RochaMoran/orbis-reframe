@@ -516,6 +516,9 @@ void ReframePanel::showPaneRow()
     case pane::Layout::Grid:
         names = {tr("Top left"), tr("Top right"), tr("Bottom left"), tr("Bottom right")};
         break;
+    case pane::Layout::Inset:
+        names = {tr("Large"), tr("Small")};
+        break;
     }
     const int current = m_pane->currentIndex();
     if (names.size() != m_pane->count() ||

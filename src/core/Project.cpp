@@ -1883,6 +1883,7 @@ QByteArray Project::buildDocument(const QDir *projectDir) const
     bool anyLut = false;
     bool anyDirectionLock = false;
     bool anySplit = false;
+    bool anyInsetPane = false;  // a split with a small pane over a large one
     bool anyReframeKey = false; // keys hold the diagonal field of view
     bool anyKeyGroup = false;   // a clip has a keyframe group
     bool anyViewShape = false;  // a key's distortion past 1, Natural or Fisheye
@@ -1970,7 +1971,14 @@ QByteArray Project::buildDocument(const QDir *projectDir) const
                                          {"gap", c.split.gap},
                                          {"gapColor", colorToJson(c.split.gapRgb)},
                                          {"panes", std::move(jp)}};
+            const bool inset = c.split.layout == pane::Layout::Inset;
+            if (inset || c.split.insetSize != pane::Split::kDefaultInsetSize ||
+                c.split.insetCorner != pane::Corner::BottomRight) {
+                clips.back()["split"]["insetSize"] = c.split.insetSize;
+                clips.back()["split"]["insetCorner"] = pane::cornerName(c.split.insetCorner);
+            }
             anySplit = anySplit || c.split.isSplit();
+            anyInsetPane = anyInsetPane || inset;
         }
         anyLut = anyLut || !c.color.lut.isEmpty();
         anyDirectionLock = anyDirectionLock || c.stabilization.lockDirection ||
@@ -2147,7 +2155,8 @@ QByteArray Project::buildDocument(const QDir *projectDir) const
     }
     json doc = {
         {"format", kFormatTag},
-        {"version", anyKeyGroup                            ? kKeyGroupsFormatVersion
+        {"version", anyInsetPane                           ? kInsetPaneFormatVersion
+                    : anyKeyGroup                          ? kKeyGroupsFormatVersion
                     : anyMediaSettings                     ? kMediaSettingsFormatVersion
                     : anyEffect                            ? kEffectsFormatVersion
                     : anyViewShape                         ? kViewShapeFormatVersion
@@ -2299,6 +2308,9 @@ bool Project::applyDocument(const QByteArray &text, const QDir *projectDir, QStr
                 pc.split.layout = pane::layoutFromName(js.value("layout", std::string()).c_str());
                 pc.split.gap = js.value("gap", pc.split.gap);
                 pc.split.gapRgb = colorFromJson(js, "gapColor", pc.split.gapRgb);
+                pc.split.insetSize = js.value("insetSize", pc.split.insetSize);
+                pc.split.insetCorner =
+                    pane::cornerFromName(js.value("insetCorner", std::string()).c_str());
                 // A pane's keys are relative to its own aspect.
                 const std::vector<pane::Rect> rects =
                     pane::rects(pc.split, parsedOutput.width, parsedOutput.height);

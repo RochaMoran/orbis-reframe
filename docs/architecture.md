@@ -290,7 +290,11 @@ sharpens at its own size. A clip without a sharpen is drawn as before.
 
 A split clip's picture is several views, one per pane: where each pane
 goes, and so its aspect, comes from `pane::rects` (`src/core/PaneLayout.h`)
-in every one of them, computed at the output size.
+in every one of them, computed at the output size. The panes are drawn in
+their order, a later one over an earlier: the *Large + small* layout's small
+pane lies over the large one, so the GPU export puts a barrier between two
+views that overlap (`renderViewsVk`), and what the viewport draws on a pane
+afterwards keeps to what shows of it (`pane::visible`).
 
 Anything that changes how a pose becomes a picture (a new projection, a
 field-of-view limit, a new per-keyframe parameter) changes all of them in the

@@ -3740,6 +3740,42 @@ void testSplitJson()
         CHECK(q.load(file, &err));
         CHECK(q.timeline()->clipAt(0).split.layout == pane::Layout::Single);
     }
+    {
+        // Large + small: its size and corner, in a version of its own.
+        Project p;
+        const int id = p.timeline()->appendClip(video, 10000, 30.0, 7680, 3840, 0);
+        useOldStitcher(p);
+        pane::Split inset;
+        inset.layout = pane::Layout::Inset;
+        const std::vector<Timeline::PanePose> poses{{0, {0.1f, 0.0f, 0.0f, 1.0f}},
+                                                    {1, {0.2f, 0.1f, 0.0f, 1.1f}}};
+        p.timeline()->setClipSplit(id, inset, 2000, &poses);
+        inset.insetSize = 0.25f;
+        inset.insetCorner = pane::Corner::TopLeft;
+        p.timeline()->setClipSplit(id, inset);
+        CHECK(p.save(file, &err));
+        CHECK(document(file).value("version").toInt() == Project::kInsetPaneFormatVersion);
+        const QJsonObject js = firstClip(file).value("split").toObject();
+        CHECK(js.value("layout").toString() == "inset");
+        CHECK(js.value("insetCorner").toString() == "topLeft");
+        Project q;
+        CHECK(q.load(file, &err));
+        const ClipItem &c = q.timeline()->clipAt(0);
+        CHECK(c.split == inset && c.paneCount() == 2);
+        CHECK(c.panes[0].count() == 1 && c.panes[0].keys()[0].pose.yaw == 0.2f);
+
+        // Another layout keeps them for later, and the older version.
+        pane::Split side = inset;
+        side.layout = pane::Layout::SideBySide;
+        q.timeline()->setClipSplit(c.id, side);
+        CHECK(q.save(file, &err));
+        CHECK(document(file).value("version").toInt() == Project::kWideViewFormatVersion);
+        Project r;
+        CHECK(r.load(file, &err));
+        CHECK(r.timeline()->clipAt(0).split == side);
+        q.undo();
+        CHECK(q.timeline()->clipAt(0).split == inset);
+    }
 }
 
 // Version 17: keys hold the diagonal field of view and the distortion. An

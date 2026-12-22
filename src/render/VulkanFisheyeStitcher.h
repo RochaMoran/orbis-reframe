@@ -173,7 +173,8 @@ public:
     // stitchAndReframeVk with several views of the one equirect in one
     // canvasW x canvasH NV12 frame (the split screen's panes), filled with
     // `fillRgba` (R in the low byte) where no view goes. Each view's x and w
-    // multiples of 4, y and h of 2. Same stab and grade for all.
+    // multiples of 4, y and h of 2. Same stab and grade for all. Where views
+    // overlap, a later one covers an earlier (renderViewsVk's too).
     bool stitchAndReframeViewsVk(const VulkanLensInput &f0, const VulkanLensInput &f1,
                                  const orbiscore::StitchGpuParams &params, int eqW, int eqH,
                                  int canvasW, int canvasH, const std::vector<ViewRect> &views,

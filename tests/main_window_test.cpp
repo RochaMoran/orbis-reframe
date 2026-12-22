@@ -2860,6 +2860,28 @@ void testSplitScreen(const Ctx &c)
     CHECK(paneCombo->count() == 2 && paneCombo->itemText(1) == QLatin1String("Right"));
     CHECK(v->EffectiveActivePane() == 0);
 
+    // Large + small: a size and a corner in place of the divider.
+    auto *insetSize = find<QDoubleSpinBox>(c.w, "splitInsetSizeBox");
+    auto *insetCorner = find<QComboBox>(c.w, "splitInsetCornerCombo");
+    if (insetSize && insetCorner) {
+        CHECK(!insetSize->isVisibleTo(c.w) && !insetCorner->isVisibleTo(c.w));
+        settle(c);
+        const int inset = layout->findData(int(pane::Layout::Inset));
+        layout->setCurrentIndex(inset);
+        emit layout->activated(inset);
+        CHECK(insetSize->isVisibleTo(c.w) && insetCorner->isVisibleTo(c.w));
+        CHECK(!gap->isVisibleTo(c.w));
+        CHECK(paneCombo->count() == 2 && paneCombo->itemText(1) == QLatin1String("Small"));
+        insetSize->setValue(20.0);
+        const int topLeft = insetCorner->findData(int(pane::Corner::TopLeft));
+        insetCorner->setCurrentIndex(topLeft);
+        emit insetCorner->activated(topLeft);
+        const pane::Split now = c.timeline->clipById(a)->split;
+        CHECK(now.layout == pane::Layout::Inset && std::fabs(now.insetSize - 0.2f) < 1e-6f &&
+              now.insetCorner == pane::Corner::TopLeft);
+        CHECK(v->Split() == now);
+    }
+
     // Undo back to before the split (undo rebuilds the clips: new ids).
     settle(c);
     const auto unsplit = [&] {
@@ -2867,7 +2889,7 @@ void testSplitScreen(const Ctx &c)
         return first.split == before.split && first.panes[0].isEmpty() &&
                first.panes[1].isEmpty() && first.panes[2].isEmpty();
     };
-    for (int i = 0; i < 8 && !unsplit(); ++i)
+    for (int i = 0; i < 12 && !unsplit(); ++i)
         undo->trigger();
     CHECK(unsplit());
     CHECK(c.timeline->clipAt(0).reframe.keyTimes() == before.reframe.keyTimes());

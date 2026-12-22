@@ -145,8 +145,9 @@ no closed-source dependencies.
   groups its keyframes for you.
 - **Composition guides** over the viewport: rule of thirds, golden sections,
   spirals and more.
-- **Split screen**: a clip in two or four panes, each looking its own way
-  with its own keyframes, e.g. the road ahead and behind at once.
+- **Split screen**: a clip in two or four panes, or a small one over a
+  large one, each looking its own way with its own keyframes, e.g. the road
+  ahead and behind at once.
 
 **Timeline**
 - Multiple clips with trim in/out, split, duplicate and reorder, from the

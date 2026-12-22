@@ -535,12 +535,15 @@ lines, colour 0..100), new on every output frame. `--look ID|FILE.cube`
 adds a colour look after the grade, a built-in one by its id (`bw` Black &
 White, `deep-sky` Deep sky, `teal-orange` Teal & orange, `faded` Faded
 film) or a 3D LUT file, with `--look-strength PCT`.
-`--split side|stacked|grid` exports a split screen, as a clip split in the
+`--split side|stacked|grid|inset` exports a split screen, as a clip split in the
 app does: the `--keys` / fixed view is pane 1, `--pane-keys N FILE` gives
 pane N (2-4) its own keys, and a pane without them looks the way the app's
 Fill panes sets it (turned from pane 1's first view, 90° across).
 `--gap PCT` (of the output height, default 0.4) and `--gap-color RRGGBB`
-set the divider.
+set the divider. `inset` is the app's *Large + small*, a small pane over a
+large one, with no divider: `--small-size PCT` (of the output width, 10..50,
+default 30) and `--small-corner topLeft|topRight|bottomLeft|bottomRight`
+(the default) place it.
 
 **When:** testing export without the app, e.g. to script many renders or
 to replay keys from `track_subject`. With `--lut`, to check the GPU's LUT
@@ -564,6 +567,7 @@ build/reframe_export clip.insv out.mp4 --keys keys.txt --codec h264
 build/reframe_export clip.insv out10.mp4 --trim-out 3000 --bit-depth 10
 build/reframe_export clip.insv lut.mp4 --trim-in 1000 --trim-out 2000 --lut X5_I-Log_To_Rec.709_V1.0.cube
 build/reframe_export clip.insv grid.mp4 --trim-out 3000 --split grid --gap 1 --gap-color ffffff
+build/reframe_export clip.insv small.mp4 --trim-out 3000 --split inset --small-size 25 --small-corner topRight
 ```
 
 ## residual_stab

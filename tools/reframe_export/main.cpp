@@ -162,10 +162,15 @@ const char kUsage[] =
     "  --inset FILE[:START_MS]  a flat video overlaid from START_MS of the output\n"
     "  --inset-look CX,CY,W,OPACITY    its centre / width (fractions) and opacity\n"
     "  --inset-frame RADIUS,BORDER,RRGGBB  corner radius, border width (fractions)\n"
-    "  --split L              split screen: side | stacked | grid (default: one picture)\n"
+    "  --split L              split screen: side | stacked | grid | inset, a small pane\n"
+    "                        over a large one (default: one picture)\n"
     "  --gap PCT              the divider between the panes, % of the output height\n"
     "                        (default 0.4)\n"
     "  --gap-color RRGGBB     its colour (default 000000)\n"
+    "  --small-size PCT       inset: the small pane's width, 10..50 % of the output's\n"
+    "                        (default 30)\n"
+    "  --small-corner C       inset: topLeft | topRight | bottomLeft | bottomRight\n"
+    "                        (default bottomRight)\n"
     "  --pane-keys N FILE     keyframes of pane N (2-4), as --keys; a pane without\n"
     "                        them looks the way Fill panes sets it, from pane 1's view\n";
 
@@ -325,14 +330,23 @@ Args parseArgs(int argc, char **argv)
             a.split.layout = l == "side"      ? pane::Layout::SideBySide
                              : l == "stacked" ? pane::Layout::Stacked
                              : l == "grid"    ? pane::Layout::Grid
-                                              : (die("bad --split (want side, stacked or grid)"),
-                                                 pane::Layout::Single);
+                             : l == "inset"
+                                 ? pane::Layout::Inset
+                                 : (die("bad --split (want side, stacked, grid or inset)"),
+                                    pane::Layout::Single);
         } else if (k == "--gap")
             a.split.gap = static_cast<float>(std::atof(next("--gap").c_str()) / 100.0);
         else if (k == "--gap-color")
             a.split.gapRgb =
                 static_cast<uint32_t>(std::strtoul(next("--gap-color").c_str(), nullptr, 16));
-        else if (k == "--pane-keys") {
+        else if (k == "--small-size")
+            a.split.insetSize = static_cast<float>(std::atof(next("--small-size").c_str()) / 100.0);
+        else if (k == "--small-corner") {
+            const std::string c = next("--small-corner");
+            a.split.insetCorner = pane::cornerFromName(c.c_str());
+            if (c != pane::cornerName(a.split.insetCorner))
+                die("bad --small-corner (want topLeft, topRight, bottomLeft or bottomRight)");
+        } else if (k == "--pane-keys") {
             const int n = std::atoi(next("--pane-keys").c_str());
             if (n < 2 || n > pane::kMaxPanes)
                 die("bad --pane-keys pane (want 2-4)");
@@ -478,7 +492,10 @@ int main(int argc, char **argv)
                         v.fov / kDegToRad);
         }
     }
-    if (!rects.empty())
+    if (a.split.layout == pane::Layout::Inset)
+        std::printf("split:  %s, small pane %.0f%% %s\n", pane::layoutName(a.split.layout),
+                    a.split.insetSize * 100.0, pane::cornerName(a.split.insetCorner));
+    else if (!rects.empty())
         std::printf("split:  %s, %d panes, gap %.2f%% #%06x\n", pane::layoutName(a.split.layout),
                     static_cast<int>(rects.size()), a.split.gap * 100.0,
                     static_cast<unsigned>(a.split.gapRgb));

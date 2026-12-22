@@ -238,16 +238,16 @@ if [[ ${#appimages[@]} -gt 0 ]]; then
             | sed -n 's/.*SDR ch[0-9]*: \([^ ]*\) dB$/\1/p' | sort -g | head -1
     }
     upstream() { sed -E 's/^[0-9]+://; s/-[^-]*$//' <<< "$1"; } # 7:9.0.2-3+b1 -> 9.0.2
-    shopt -s nullglob
-    ffmpeg_src=("$DIST_DIR"/ffmpeg-*.tar.xz) # the bundled FFmpeg's source (package_appimage.sh)
-    shopt -u nullglob
+    # The bundled FFmpeg's source is in the sources archive (package_appimage.sh).
+    mapfile -t ffmpeg_src < <(tar -tf "$DIST_DIR/orbis-reframe-$version-appimage-sources.tar" 2> /dev/null \
+        | grep -E '/ffmpeg-[^/]*\.tar\.xz$')
     ours=
     [[ ${#ffmpeg_src[@]} -eq 1 ]] && { ours=$(basename "${ffmpeg_src[0]}" .tar.xz); ours=${ours#ffmpeg-}; }
     debians=$(upstream "$(sed -n 's/^ffmpeg=//p' "$refdir/install.txt" 2> /dev/null | tail -1)")
     if [[ ! -s $ref ]]; then
         check "export comparison" 0 "no ${ref#"$REPO_ROOT"/}: run release_test.sh for debian-testing first"
     elif [[ -z $ours ]]; then
-        check "export comparison" 0 "no single ffmpeg-*.tar.xz in ${DIST_DIR#"$REPO_ROOT"/}: which FFmpeg is bundled?"
+        check "export comparison" 0 "no single ffmpeg-*.tar.xz in the AppImage's sources archive: which FFmpeg is bundled?"
     elif [[ -z $debians ]]; then
         check "export comparison" 0 "${refdir#"$REPO_ROOT"/}/install.txt names no FFmpeg: run release_test.sh for debian-testing again"
     else

@@ -39,7 +39,8 @@ struct Picture {
 //
 // A cover (title::Cover) is a picture of the whole frame instead: `fontPx`
 // high and `aspect` times as wide, the frame's shape. `visible` is then how
-// far its window has opened, 0..kWindowSteps (-1: at its start).
+// far its window has opened, 0..kWindowSteps (-1: at its start), or for one
+// that is scenery the time since its start, in kSceneryStepMs.
 //
 // A title in a design (title::Design) is drawn by titledesign; `visible` is
 // then how far it has come on, 0..kWindowSteps (-1: all the way).
@@ -49,6 +50,7 @@ Picture render(const title::Style &style, int fontPx, int visible = -1, bool tab
 Picture cached(const title::Style &style, int fontPx, int visible = -1, bool tabularDigits = false,
                double aspect = 1.0);
 constexpr int kWindowSteps = 2000;
+constexpr int kSceneryStepMs = 16;
 
 // How many graphemes (letters as a reader counts them; spaces and line
 // breaks count too) `text` has.

@@ -574,6 +574,8 @@ if(FFMPEG_FOUND)
         src/ui/GaugeSource.cpp
         src/ui/GaugeSource.h
         resources/fonts/fonts.qrc
+        src/ui/Scenery.cpp
+        src/ui/Scenery.h
         src/ui/SongPreview.cpp
         src/ui/SongPreview.h
         src/ui/DesignPreview.cpp
@@ -1336,6 +1338,7 @@ if(TARGET camera AND Qt6Test_FOUND)
         src/ui/panels/OverlayPanel.cpp src/ui/panels/OverlayPanel.h
         src/ui/panels/TitleTextPanel.cpp src/ui/panels/TitleTextPanel.h
         src/ui/panels/TitleLookPanel.cpp src/ui/panels/TitleLookPanel.h
+        src/ui/Scenery.cpp src/ui/Scenery.h
         src/ui/TitleDesign.cpp src/ui/TitleDesign.h resources/fonts/fonts.qrc
         src/ui/panels/AnimationPanel.cpp src/ui/panels/AnimationPanel.h
         src/ui/panels/GaugePanel.cpp src/ui/panels/GaugePanel.h

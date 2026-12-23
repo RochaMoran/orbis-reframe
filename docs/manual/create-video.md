@@ -53,6 +53,8 @@ Rest the pointer on a style or a text design in its list to read what it does.
 | **Rapid Fire** | A new shot on nearly every beat, more of your clips than any other style |
 | **Colour Burst** | Fast shots in black and white that burst into full colour on the beat |
 | **Spin Out** | Planets, rolls and spins thrown in between racing shots |
+| **Night Lights** | For clips filmed in the dark: lamps, signs and headlights come out bright and race past in streaks, soft lights drift behind the title, *Night lights* |
+| **Christmas** | Snow falls over everything in a *Golden glow*, with a string of lights blinking on the beat and small planets like snow globes |
 | **Beat Drop** | Builds up behind the title's letters, cuts to black and bursts into fast cuts where the music gets going |
 | **Glitch Hype** | Huge words that jump apart in cyan and red, a shaking view, hard cuts, *Black & White*. Shows the song's words too |
 | **Year Recap** | Opens with your video inside the year (or your title), then goes through the clips in order, with the name of each new month |
@@ -92,6 +94,10 @@ alone, each style uses the one that suits it.
 | **Halves** | Very tall letters whose halves come in from either side |
 | **Swiss** | Heavy letters against a bar, with a square for a full stop |
 | **Retro** | Chrome capitals with a glint, and the last word in brush script over them |
+| **Light trails** | Written with a light in the dark, over streaks like a road's at night |
+| **Marquee** | A theatre's sign whose light bulbs come on one after the other |
+| **Festive** | Golden script under a string of coloured Christmas lights |
+| **Candy cane** | Fat letters in red and white stripes with snow on top, dropping in one by one |
 | **Poster** | Huge lines of one width that rise into place |
 | **Speed** | Slanted racing letters in two tones, with streaks, that shoot in |
 | **Bars** | Each line on a slanted coloured bar |
@@ -108,6 +114,14 @@ The numbers and words cut out of the opening of *Countdown*, *Lyric Ride*,
 *Beat Drop* and *Year Recap* stay; the design is for the titles after them.
 Short titles come out largest. Every one is an ordinary title: change its
 text, colours or design in the [Overlay tab](titles.md#designs).
+
+*Night Lights* and *Christmas* also take dark shots, as long as something
+shines in them or the sky still has some light; the other styles pass those over. Neither can tell a street of
+lamps from a lit room, so pick clips with lights in them.
+
+The snow, the string of lights and the soft lights are clips of their own on
+the **Scenery** tracks: delete, move or shorten them there. A project with
+them opens only in this version or later.
 
 Slow motion is used only on clips filmed at 50 frames a second or more; at 30
 it would stutter.

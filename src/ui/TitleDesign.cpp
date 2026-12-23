@@ -1,5 +1,7 @@
 #include "TitleDesign.h"
 
+#include "Scenery.h"
+
 #include <QCoreApplication>
 #include <QFont>
 #include <QFontDatabase>
@@ -1129,6 +1131,299 @@ Scene stencil(const title::Style &s)
             0.0};
 }
 
+// A theatre's sign: heavy letters with a row of light bulbs along the inside
+// of them, that light up one after the other.
+Scene marquee(const title::Style &s)
+{
+    constexpr double kWidth = 5.4, kInset = 0.105, kEvery = 0.15, kBulb = 0.036;
+    const Block b = stack(broken(s.text.toUpper(), 8), s, 0.3, 0.05,
+                          [](const Line &l) { return std::min(kWidth / l.box.width(), 1.7); });
+    QList<QPointF> bulbs;
+    for (const Laid &l : b.lines)
+        for (const Letter &letter : l.line.letters) {
+            const QPainterPath path = l.at().map(letter.path);
+            const qsizetype first = bulbs.size();
+            // Along each outline, a step to the inside of it; where a stroke is
+            // too thin for a row on either side, one is left.
+            for (const QPolygonF &round : path.toSubpathPolygons()) {
+                double next = 0.0, gone = 0.0;
+                for (qsizetype k = 1; k < round.size(); ++k) {
+                    const QPointF a = round[k - 1], d = round[k] - a;
+                    const double length = std::hypot(d.x(), d.y());
+                    for (; length > 0.0 && next <= gone + length; next += 0.02) {
+                        const QPointF on = a + d * ((next - gone) / length);
+                        const QPointF side = QPointF(-d.y(), d.x()) * (kInset / length);
+                        for (const QPointF &at : {on + side, on - side}) {
+                            const auto close = [&](const QPointF &o) {
+                                return std::hypot(o.x() - at.x(), o.y() - at.y()) < kEvery;
+                            };
+                            if (path.contains(at) &&
+                                std::none_of(bulbs.begin() + first, bulbs.end(), close))
+                                bulbs.push_back(at);
+                        }
+                    }
+                    gone += length;
+                }
+            }
+        }
+    // From left to right.
+    std::sort(bulbs.begin(), bulbs.end(),
+              [](const QPointF &a, const QPointF &c) { return a.x() < c.x(); });
+    return {b.w + 0.9, b.h + 0.9,
+            [=](QPainter &p, double q) {
+                p.setOpacity(part(q, 0.0, 0.2));
+                for (const Laid &l : b.lines) {
+                    const QPainterPath path = l.path();
+                    // Deep letters: their side below them.
+                    p.strokePath(path.translated(0.035, 0.05), roundPen(colour(0x12060a), 0.13));
+                    p.strokePath(path, roundPen(colour(s.rgb), 0.075));
+                    const QRectF r = l.rect();
+                    QLinearGradient face(0.0, r.top(), 0.0, r.bottom());
+                    const QColor c = colour(s.accent);
+                    face.setColorAt(0.0, c);
+                    face.setColorAt(1.0, c.darker(170));
+                    p.fillPath(path, face);
+                }
+                p.setPen(Qt::NoPen);
+                const int n = int(bulbs.size());
+                for (int i = 0; i < n; ++i) {
+                    const double t = part(q, 0.2 + 0.7 * i / n, 0.3 + 0.7 * i / n);
+                    p.setOpacity(part(q, 0.0, 0.2));
+                    p.setBrush(colour(0x3a1a12));
+                    p.drawEllipse(bulbs[i], kBulb, kBulb);
+                    if (t <= 0.0)
+                        continue;
+                    p.setOpacity(t);
+                    QRadialGradient glow(bulbs[i], 4.2 * kBulb);
+                    glow.setColorAt(0.0, colour(0xffd27a, 0.75));
+                    glow.setColorAt(0.4, colour(0xffb040, 0.28));
+                    glow.setColorAt(1.0, colour(0xff9020, 0.0));
+                    p.setBrush(glow);
+                    p.drawEllipse(bulbs[i], 4.2 * kBulb, 4.2 * kBulb);
+                    p.setBrush(colour(0xfffbe8));
+                    p.drawEllipse(bulbs[i], kBulb, kBulb);
+                }
+                p.setOpacity(1.0);
+            },
+            0.6};
+}
+
+// Written with a light in the dark, as a long exposure sees it: the words
+// from left to right, over streaks like a road's at night.
+Scene trails(const title::Style &s)
+{
+    const Block b = stack(broken(asWritten(s.text), 9), s, 0.12, 0.0,
+                          [](const Line &l) { return std::min(5.4 / l.box.width(), 2.2); });
+    const double w = b.w + 1.6, h = b.h + 1.6;
+    Scene scene{w, h, {}, 0.0};
+    scene.paint = [=](QPainter &p, double q) {
+        const double em = p.transform().m11();
+        constexpr int kStreaks = 7;
+        const double ahead = easeOut(part(q, 0.0, 0.7));
+        for (int i = 0; i < kStreaks; ++i) {
+            const double y = b.h * (0.02 + 0.075 * i), bend = 0.32 + 0.06 * i;
+            QPainterPath path(QPointF(-w / 2.0, y + bend));
+            path.cubicTo(-w * 0.2, y + bend, -w * 0.1, y - 0.35 * bend, w / 2.0, y - 0.5 * bend);
+            // Tail lights below, headlights above; clear at both ends.
+            const QColor c = i % 3 == 0   ? colour(0xff2a3c)
+                             : i % 3 == 1 ? colour(s.accent)
+                                          : colour(0xffe6bd);
+            const auto run = [&](double alpha) {
+                QColor none = c, full = c;
+                none.setAlphaF(0.0f);
+                full.setAlphaF(float(alpha));
+                QLinearGradient g(-w / 2.0, 0.0, w / 2.0, 0.0);
+                g.setColorAt(0.0, none);
+                g.setColorAt(std::max(0.001, 0.35 * ahead), full);
+                g.setColorAt(std::max(0.002, 0.8 * ahead), full);
+                g.setColorAt(std::max(0.003, ahead), none);
+                return g;
+            };
+            const double thick = 0.018 + 0.022 * noise(i, 3);
+            p.strokePath(path, QPen(run(0.22), thick * 5.0, Qt::SolidLine, Qt::FlatCap));
+            p.strokePath(path, QPen(run(0.95), thick, Qt::SolidLine, Qt::FlatCap));
+        }
+        const int n = int(b.lines.size());
+        QImage light(p.device()->width(), p.device()->height(),
+                     QImage::Format_RGBA8888_Premultiplied);
+        light.fill(Qt::transparent);
+        QPointF pen;
+        bool writing = false;
+        {
+            QPainter t(&light);
+            t.setRenderHint(QPainter::Antialiasing);
+            t.setTransform(p.transform());
+            for (int i = 0; i < n; ++i) {
+                const Laid &l = b.lines[i];
+                const double on = part(q, 0.1 + 0.85 * i / n, 0.1 + 0.85 * (i + 1) / n);
+                if (on <= 0.0)
+                    continue;
+                const QRectF r = l.rect().adjusted(-0.2, -0.3, 0.2, 0.3);
+                t.setClipRect(QRectF(r.left(), r.top(), r.width() * on, r.height()));
+                t.strokePath(l.path(), roundPen(colour(s.accent), 0.05));
+                t.fillPath(l.path(), colour(s.accent));
+                if (on < 1.0) {
+                    writing = true;
+                    pen = {r.left() + r.width() * on, l.y};
+                }
+            }
+        }
+        const QTransform toPx = p.transform();
+        p.save();
+        p.resetTransform();
+        p.setOpacity(0.6);
+        p.drawImage(0, 0, blurred(light, 0.45 * em, colour(0x080204)));
+        p.setOpacity(1.0);
+        p.drawImage(0, 0, blurred(light, 0.55 * em, colour(s.accent)));
+        p.drawImage(0, 0, blurred(light, 0.15 * em, colour(s.accent)));
+        p.drawImage(0, 0, light);
+        p.setTransform(toPx);
+        for (int i = 0; i < n; ++i) {
+            const Laid &l = b.lines[i];
+            const double on = part(q, 0.1 + 0.85 * i / n, 0.1 + 0.85 * (i + 1) / n);
+            const QRectF r = l.rect().adjusted(-0.2, -0.3, 0.2, 0.3);
+            p.setClipRect(QRectF(r.left(), r.top(), r.width() * on, r.height()));
+            p.fillPath(l.path(), colour(s.rgb));
+        }
+        p.restore();
+        if (writing) {
+            // The light itself.
+            QRadialGradient g(pen, 0.55);
+            g.setColorAt(0.0, colour(0xffffff));
+            g.setColorAt(0.15, colour(s.rgb, 0.9));
+            g.setColorAt(0.4, colour(s.accent, 0.4));
+            g.setColorAt(1.0, colour(s.accent, 0.0));
+            p.setPen(Qt::NoPen);
+            p.setBrush(g);
+            p.drawEllipse(pen, 0.55, 0.55);
+        }
+    };
+    return scene;
+}
+
+// Golden script under a string of coloured lights that come on one by one.
+Scene festive(const title::Style &s)
+{
+    constexpr double kDeep = 0.42, kAbove = 0.62;
+    const Block b = stack(broken(asWritten(s.text), 10), s, 0.16, 0.0,
+                          [](const Line &l) { return std::min(5.0 / l.box.width(), 1.8); });
+    const double w = std::max(b.w, 2.6) + 0.9, h = b.h + kDeep + kAbove + 0.2;
+    return {w, h,
+            [=](QPainter &p, double q) {
+                const int n = int(b.lines.size());
+                p.save();
+                p.translate(0.0, (kDeep + kAbove) / 2.0); // under the lights
+                for (int i = 0; i < n; ++i) {
+                    const Laid &l = b.lines[i];
+                    const double t = part(q, 0.35 * i / n, 0.35 * i / n + 0.6);
+                    if (t <= 0.0)
+                        continue;
+                    const QRectF r = l.rect().adjusted(-0.25, -0.3, 0.25, 0.3);
+                    const QPainterPath path = l.path();
+                    p.save();
+                    p.setClipRect(QRectF(r.left(), r.top(), r.width() * t, r.height()));
+                    p.strokePath(path.translated(0.02, 0.05), roundPen(colour(0x2a0508), 0.2));
+                    p.strokePath(path, roundPen(colour(s.accent), 0.15));
+                    QLinearGradient gold(0.0, l.rect().top(), 0.0, l.rect().bottom());
+                    const QColor c = colour(s.rgb);
+                    gold.setColorAt(0.0, c.lighter(108));
+                    gold.setColorAt(0.45, c);
+                    gold.setColorAt(0.62, c.darker(114));
+                    gold.setColorAt(1.0, c.lighter(104));
+                    p.fillPath(path, gold);
+                    p.restore();
+                }
+                p.restore();
+                // Two swags over it, or one over a short text.
+                const int swags = w > 4.0 ? 2 : 1;
+                const double each = w / swags, top = -h / 2.0 + 0.08;
+                const auto wire = [&](double x) {
+                    const double u = std::fmod((x + w / 2.0) / each, 1.0) * 2.0 - 1.0;
+                    return top + kDeep * (1.0 - u * u);
+                };
+                const double drawn = easeOut(part(q, 0.0, 0.5));
+                QPainterPath line(QPointF(-w / 2.0, top));
+                for (double x = -w / 2.0; x < -w / 2.0 + w * drawn - 0.02; x += 0.03)
+                    line.lineTo(x, wire(x));
+                p.strokePath(line, roundPen(colour(0x10301c), 0.045));
+                const int count = std::max(5, int(std::lround(w / 0.46)));
+                for (int i = 0; i < count; ++i) {
+                    const double at = (i + 0.5) / count;
+                    if (at > drawn)
+                        break;
+                    const double x = -w / 2.0 + at * w;
+                    scenery::bulb(p, {x, wire(x)}, 0.3, scenery::bulbColour(i),
+                                  0.15 + 0.85 * part(q, 0.35 + 0.5 * at, 0.45 + 0.5 * at));
+                }
+            },
+            0.6};
+}
+
+// Fat letters striped like candy canes, with snow lying on them; they drop
+// in one by one.
+Scene candy(const title::Style &s)
+{
+    const Block b = stack(broken(s.text.toUpper(), 8), s, 0.34, 0.06,
+                          [](const Line &l) { return std::min(5.2 / l.box.width(), 1.8); });
+    int count = 0;
+    for (const Laid &l : b.lines)
+        count += int(l.line.letters.size());
+    return {
+        b.w + 0.7, b.h + 0.8,
+        [=](QPainter &p, double q) {
+            int k = 0;
+            for (const Laid &l : b.lines)
+                for (const Letter &letter : l.line.letters) {
+                    const int i = k++;
+                    const double t = staggered(q, i, count, 0.5);
+                    if (t <= 0.0)
+                        continue;
+                    const QPainterPath path = l.at().map(letter.path);
+                    const QRectF r = path.boundingRect();
+                    p.save();
+                    p.setOpacity(std::min(1.0, 4.0 * t));
+                    p.translate(r.center() + QPointF(0.0, -1.1 * (1.0 - easeBack(t))));
+                    p.rotate((noise(i, 7) - 0.5) * 7.0 +
+                             (i % 2 ? 1.0 : -1.0) * 25.0 * (1.0 - easeBack(t)));
+                    p.translate(-r.center());
+                    p.strokePath(path.translated(0.03, 0.05), roundPen(colour(0x4a0a12), 0.22));
+                    p.strokePath(path, roundPen(colour(0xffffff), 0.17));
+                    p.strokePath(path, roundPen(colour(s.accent).darker(150), 0.05));
+                    p.fillPath(path, colour(s.rgb));
+                    p.save();
+                    p.setClipPath(path);
+                    constexpr double kStripe = 0.17;
+                    p.setPen(Qt::NoPen);
+                    p.setBrush(colour(s.accent));
+                    for (double x = r.left() - r.height(); x < r.right(); x += 2.0 * kStripe)
+                        p.drawPolygon(QPolygonF({QPointF(x, r.bottom() + 0.05),
+                                                 QPointF(x + kStripe, r.bottom() + 0.05),
+                                                 QPointF(x + kStripe + r.height(), r.top()),
+                                                 QPointF(x + r.height(), r.top())}));
+                    // Round, as a cane is.
+                    QLinearGradient light(0.0, r.top(), 0.0, r.bottom());
+                    light.setColorAt(0.0, colour(0xffffff, 0.25));
+                    light.setColorAt(0.5, colour(0xffffff, 0.0));
+                    light.setColorAt(1.0, colour(0x400010, 0.28));
+                    p.fillRect(r, light);
+                    p.restore();
+                    // Snow on what faces up, thicker here and there.
+                    const QPainterPath cap = path.subtracted(path.translated(0.0, 0.05 * l.size));
+                    QPainterPath onTop;
+                    for (const QPolygonF &piece : cap.toSubpathPolygons())
+                        if (piece.boundingRect().top() < r.top() + 0.3 * r.height())
+                            onTop.addPolygon(piece);
+                    QPainterPath above;
+                    above.addRect(r.adjusted(-0.2, -0.3, 0.2, -0.62 * r.height()));
+                    p.setClipPath(above);
+                    p.strokePath(onTop.translated(0.0, 0.025), roundPen(colour(0xb9d4ee), 0.13));
+                    p.strokePath(onTop.translated(0.0, -0.01), roundPen(colour(0xffffff), 0.13));
+                    p.restore();
+                }
+        },
+        0.6};
+}
+
 Scene sceneOf(const title::Style &s)
 {
     switch (s.design) {
@@ -1172,6 +1467,14 @@ Scene sceneOf(const title::Style &s)
         return stencil(s);
     case Design::Retro:
         return retro(s);
+    case Design::Marquee:
+        return marquee(s);
+    case Design::Trails:
+        return trails(s);
+    case Design::Festive:
+        return festive(s);
+    case Design::Candy:
+        return candy(s);
     case Design::None:
         break;
     }
@@ -1215,6 +1518,18 @@ QList<Info> make()
     add(Design::Retro, tr("Retro"),
         tr("Chrome capitals with a glint, and the last word in brush script over them."),
         "Michroma", 0xffffff, 0xff3fa4);
+    add(Design::Trails, tr("Light trails"),
+        tr("Written with a light in the dark, over streaks like a road's at night."), "Mr Dafoe",
+        0xfff6e0, 0xff8a1e);
+    add(Design::Marquee, tr("Marquee"),
+        tr("A theatre's sign: heavy letters whose light bulbs come on one after the other."),
+        "Archivo Black", 0xffe9b8, 0xc4162a);
+    add(Design::Festive, tr("Festive"),
+        tr("Golden script under a string of coloured Christmas lights."), "Pacifico", 0xffd873,
+        0xa3121f);
+    add(Design::Candy, tr("Candy cane"),
+        tr("Fat letters in red and white stripes with snow on top, dropping in one by one."),
+        "Lilita One", 0xffffff, 0xe0202e);
     add(Design::Poster, tr("Poster"),
         tr("Huge lines of one width, like a concert poster, rising into place."), "Anton", 0xffffff,
         0xffd400);

@@ -231,8 +231,12 @@ public:
     // written only for a title that has one: an older build would show plain
     // text. 29 added designs (those after "editorial") and a letters cover's
     // "move" ("through", ...), written only for a cover that has one: an older
-    // build would show plain text, and letters that stand still.
-    static constexpr int kFormatVersion = 29;
+    // build would show plain text, and letters that stand still. 30 added
+    // designs (those after "retro") and the covers that are scenery ("snow",
+    // "garland", "bokeh", with their "beatMs"): an older build would show
+    // plain text, and a black frame.
+    static constexpr int kFormatVersion = 30;
+    static constexpr int kLightsFormatVersion = 30;
     static constexpr int kMoreDesignsFormatVersion = 29;
     static constexpr int kDesignFormatVersion = 28;
     static constexpr int kCoverFormatVersion = 27;

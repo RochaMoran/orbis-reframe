@@ -79,9 +79,9 @@ void setFontOf(title::Style &style, const QString &design)
 {
     using title::Design;
     const titledesign::Info *i = titledesign::find(design);
-    constexpr Design kHeavy[] = {Design::Poster,  Design::Speed, Design::Bars,
-                                 Design::Sticker, Design::Comic, Design::Echo,
-                                 Design::Glitch,  Design::Swiss, Design::Stencil};
+    constexpr Design kHeavy[] = {Design::Poster,  Design::Speed,   Design::Bars,   Design::Sticker,
+                                 Design::Comic,   Design::Echo,    Design::Glitch, Design::Swiss,
+                                 Design::Stencil, Design::Marquee, Design::Candy};
     if (!i || std::ranges::find(kHeavy, i->design) == std::end(kHeavy))
         return;
     titledesign::registerFonts();
@@ -232,24 +232,28 @@ Media read(const Request &request, const ClipBackend &backend, const ReadMotion 
     return out;
 }
 
-bool worthSeeing(const QImage &picture)
+bool worthSeeing(const QImage &picture, bool lights)
 {
     if (picture.isNull())
         return true;
     const QImage grey = picture.convertToFormat(QImage::Format_Grayscale8);
     double sum = 0.0, squares = 0.0;
-    int dark = 0;
+    int dark = 0, bright = 0;
     for (int y = 0; y < grey.height(); ++y) {
         const uchar *row = grey.constScanLine(y);
         for (int x = 0; x < grey.width(); ++x) {
             sum += row[x];
             squares += double(row[x]) * row[x];
             dark += row[x] < 32;
+            bright += row[x] > 150;
         }
     }
     const double n = double(grey.width()) * grey.height();
     const double mean = sum / n;
     const double spread = std::sqrt(std::max(0.0, squares / n - mean * mean));
+    // A night: dark, with something shining in it, or a dusk's sky.
+    if (lights && spread > 12.0 && (mean > 26.0 || (mean > 5.0 && bright > 0.002 * n)))
+        return true;
     return mean > 52.0 && dark < 0.5 * n && spread > 20.0;
 }
 
@@ -416,6 +420,8 @@ bool review(Media &media, const Request &request, const Still &still,
                 return false;
     constexpr int kRounds = 12;
     const bool upright = request.output.height > request.output.width;
+    const montage::Style *style = montage::findStyle(request.options.style);
+    const bool lights = style && style->lights;
     const int width = upright ? 144 : 256, height = upright ? 256 : 144;
     QSet<QString> seen;
     QHash<QString, int> good;
@@ -473,7 +479,7 @@ bool review(Media &media, const Request &request, const Still &still,
                     continue;
                 seen.insert(key);
                 looked = true;
-                if (worthSeeing(still(c, atMs, width, height)))
+                if (worthSeeing(still(c, atMs, width, height), lights))
                     continue;
                 if (f != media.files.end())
                     f->source.duds.push_back({atMs, double(pose.yaw) * 180.0 / std::numbers::pi});
@@ -628,7 +634,9 @@ bool build(Project &project, const Media &media, const Request &request,
     // What covers the frame goes under every word: its tracks are made last,
     // and a new track is the lowest.
     QList<montage::Title> titles = plan.titles;
-    const auto layer = [](const montage::Title &t) { return t.cover.on() ? 2 : t.ghost ? 1 : 0; };
+    const auto layer = [](const montage::Title &t) {
+        return t.cover.scenery() ? 3 : t.cover.on() ? 2 : t.ghost ? 1 : 0;
+    };
     std::stable_sort(titles.begin(), titles.end(),
                      [&](const auto &a, const auto &b) { return layer(a) < layer(b); });
     const QString design = request.options.design.isEmpty() ? style.design : request.options.design;
@@ -727,9 +735,10 @@ bool build(Project &project, const Media &media, const Request &request,
             timeline->freeTrackFor(t.startMs, t.startMs + spanMs, true,
                                    [&](const Track &have) { return !above.contains(have.id); });
         if (!track)
-            track = timeline->addTrack(Track::Kind::Video, t.cover.on() ? tr("Effects")
-                                                           : t.ghost    ? tr("Glitch")
-                                                                        : tr("Titles"));
+            track = timeline->addTrack(Track::Kind::Video, t.cover.scenery() ? tr("Scenery")
+                                                           : t.cover.on()    ? tr("Effects")
+                                                           : t.ghost         ? tr("Glitch")
+                                                                             : tr("Titles"));
         const int id = timeline->addTitleClip(track, t.startMs, words, spanMs, look, motion);
         if (t.fadeInMs > 0 || t.fadeOutMs > 0)
             timeline->setTrackClipFades(id, t.fadeInMs, t.fadeOutMs);

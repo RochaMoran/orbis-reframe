@@ -3138,8 +3138,27 @@ void testTitleJson()
                 QFile f(other);
                 CHECK(f.open(QIODevice::ReadOnly) &&
                       QJsonDocument::fromJson(f.readAll()).object().value("version").toInt() ==
-                          (d > int(title::Design::Editorial) ? Project::kMoreDesignsFormatVersion
-                                                             : Project::kDesignFormatVersion));
+                          (d > int(title::Design::Retro)       ? Project::kLightsFormatVersion
+                           : d > int(title::Design::Editorial) ? Project::kMoreDesignsFormatVersion
+                                                               : Project::kDesignFormatVersion));
+            }
+            // Scenery in front of the video.
+            for (auto kind : {title::Cover::Kind::Snow, title::Cover::Kind::Garland,
+                              title::Cover::Kind::Bokeh}) {
+                title::Style covered = look;
+                covered.cover.kind = kind;
+                covered.cover.beatMs = 437.5f;
+                tl->setTrackClipTitle(id, covered);
+                QTemporaryDir dir;
+                const QString other = dir.filePath(QStringLiteral("scenery.orp"));
+                CHECK(p.save(other, &err));
+                Project q;
+                CHECK(q.load(other, &err));
+                CHECK(*q.timeline()->trackAt(0).clips.at(0).title == covered);
+                QFile f(other);
+                CHECK(f.open(QIODevice::ReadOnly) &&
+                      QJsonDocument::fromJson(f.readAll()).object().value("version").toInt() ==
+                          Project::kLightsFormatVersion);
             }
             // Letters that move.
             for (auto move :

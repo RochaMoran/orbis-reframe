@@ -47,6 +47,9 @@ float maxTitleSize(const TrackClip &c)
 constexpr int kViewFontCapPx = 360;
 // ... a cover's picture, which is the whole frame.
 constexpr int kViewCoverCapPx = 1080;
+// Scenery is soft and drawn anew for every frame of a long clip.
+constexpr int kViewSceneryCapPx = 540;
+constexpr int kExportSceneryCapPx = 1440;
 constexpr int kExportFontCapPx = 2048;
 
 // A title clip's pictures in an output of outW x outH, its text rendered at
@@ -555,8 +558,11 @@ std::vector<InsetFeed::Clip> insetFeed(const Timeline &timeline, int outW, int o
             std::shared_ptr<exportpipe::StillSource> drawn;
             exportpipe::Still pic;
             if (c.isTitle()) {
-                auto title = titleSource(
-                    c, outW, outH, c.title->cover.on() ? kViewCoverCapPx : kViewFontCapPx, clock);
+                auto title = titleSource(c, outW, outH,
+                                         c.title->cover.scenery() ? kViewSceneryCapPx
+                                         : c.title->cover.on()    ? kViewCoverCapPx
+                                                                  : kViewFontCapPx,
+                                         clock);
                 pic = title->full();
                 if (!showsTitle(c, pic) || outW <= 0)
                     continue; // no text
@@ -654,7 +660,10 @@ std::vector<exportpipe::InsetClipJob> insetJobs(const Timeline &timeline, int ou
             if (c.isTitle()) {
                 auto title =
                     titleSource(c, outW, outH,
-                                c.title->cover.on() ? std::max(outH, 8) : kExportFontCapPx, clock);
+                                c.title->cover.scenery() ? std::clamp(outH, 8, kExportSceneryCapPx)
+                                : c.title->cover.on()    ? std::max(outH, 8)
+                                                         : kExportFontCapPx,
+                                clock);
                 pic = title->full();
                 if (!showsTitle(c, pic) || outW <= 0)
                     continue; // no text

@@ -2,6 +2,7 @@
 
 #include "OverlayText.h"
 #include "PictureCache.h"
+#include "Scenery.h"
 #include "TitleDesign.h"
 
 #include <QFont>
@@ -473,8 +474,13 @@ Picture drawCover(const title::Style &style, int heightPx, int step, bool tabula
     const int h = heightPx;
     const int w = std::max(1, static_cast<int>(std::lround(h * aspect)));
     QImage img(w, h, QImage::Format_RGBA8888_Premultiplied);
-    img.fill(colorOf(cover.rgb));
-    if (cover.kind == Kind::Letters && cover.moves()) {
+    if (cover.scenery())
+        img = scenery::draw(cover, w, h, std::max(0, step) * kSceneryStepMs / 1000.0);
+    else
+        img.fill(colorOf(cover.rgb));
+    if (cover.scenery()) {
+        // (Its text is only its name.)
+    } else if (cover.kind == Kind::Letters && cover.moves()) {
         // (One that isn't asked for a moment: at its start.)
         if (!style.text.trimmed().isEmpty())
             cutMoving(img, style, double(std::max(0, step)) / kWindowSteps);

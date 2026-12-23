@@ -837,9 +837,12 @@ json titleToJson(const title::Style &t)
         using Kind = title::Cover::Kind;
         const title::Cover &c = t.cover;
         json &o = j["cover"];
-        o = {{"kind", c.kind == Kind::Letters  ? "letters"
-                      : c.kind == Kind::Window ? "window"
-                                               : "plain"},
+        o = {{"kind", c.kind == Kind::Letters   ? "letters"
+                      : c.kind == Kind::Window  ? "window"
+                      : c.kind == Kind::Snow    ? "snow"
+                      : c.kind == Kind::Garland ? "garland"
+                      : c.kind == Kind::Bokeh   ? "bokeh"
+                                                : "plain"},
              {"color", colorToJson(c.rgb)},
              {"x", c.centerX},
              {"y", c.centerY}};
@@ -849,6 +852,8 @@ json titleToJson(const title::Style &t)
         } else {
             o["textSize"] = c.textSize;
         }
+        if (c.scenery())
+            o["beatMs"] = c.beatMs;
         if (c.kind == Kind::Letters && c.move != title::Cover::Move::None)
             o["move"] = kCoverMoves[int(c.move)];
     }
@@ -973,7 +978,13 @@ title::Style titleFromJson(const json &j, int version)
         const json &o = j.at("cover");
         title::Cover &c = t.cover;
         const std::string kind = o.value("kind", std::string());
-        c.kind = kind == "letters" ? Kind::Letters : kind == "window" ? Kind::Window : Kind::Plain;
+        c.kind = kind == "letters"   ? Kind::Letters
+                 : kind == "window"  ? Kind::Window
+                 : kind == "snow"    ? Kind::Snow
+                 : kind == "garland" ? Kind::Garland
+                 : kind == "bokeh"   ? Kind::Bokeh
+                                     : Kind::Plain;
+        c.beatMs = o.value("beatMs", c.beatMs);
         c.rgb = colorFromJson(o, "color", c.rgb);
         c.centerX = o.value("x", c.centerX);
         c.centerY = o.value("y", c.centerY);
@@ -2083,6 +2094,7 @@ QByteArray Project::buildDocument(const QDir *projectDir) const
     bool anyMotion = false;
     bool anyBrace = false; // a clock field, or an escaped brace
     bool anyGauge = false;
+    bool anyLights = false;        // a design or a cover of version 30
     bool anyMotionOverlay = false; // a lean, G or route gauge, a lean or G field
     for (int i = 0; i < m_timeline->trackCount(); ++i) {
         const Track &t = m_timeline->trackAt(i);
@@ -2097,6 +2109,8 @@ QByteArray Project::buildDocument(const QDir *projectDir) const
                     c.isTitle() && (c.title->design > title::Design::Editorial ||
                                     (c.title->cover.kind == title::Cover::Kind::Letters &&
                                      c.title->cover.moves()));
+                anyLights |= c.isTitle() &&
+                             (c.title->design > title::Design::Retro || c.title->cover.scenery());
                 anyStyledTitle |= c.isTitle() && styledTitle(*c.title);
                 anyMotion |= !c.motion.isNone();
                 anyBrace |= c.isTitle() && c.title->text.contains(QLatin1Char('{'));
@@ -2215,7 +2229,8 @@ QByteArray Project::buildDocument(const QDir *projectDir) const
     }
     json doc = {
         {"format", kFormatTag},
-        {"version", anyNewDesign                           ? kMoreDesignsFormatVersion
+        {"version", anyLights                              ? kLightsFormatVersion
+                    : anyNewDesign                         ? kMoreDesignsFormatVersion
                     : anyDesign                            ? kDesignFormatVersion
                     : anyCover                             ? kCoverFormatVersion
                     : anyInsetPane                         ? kInsetPaneFormatVersion

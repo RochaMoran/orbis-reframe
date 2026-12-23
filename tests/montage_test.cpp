@@ -78,7 +78,7 @@ void checkPlan(const Plan &p, const QList<Source> &sources, const Song &song, co
 
 void testEveryStyle()
 {
-    CHECK(styles().size() == 22 && styles().first().id == QStringLiteral("lyric-ride"));
+    CHECK(styles().size() == 24 && styles().first().id == QStringLiteral("lyric-ride"));
     for (const Style &style : styles()) {
         CHECK(style.order != Style::Order::OneTake || style.pattern.size() == 1);
         for (const Step &s : style.opening + style.pattern + style.ending)
@@ -552,6 +552,32 @@ void testEnergy()
     CHECK(energyOf(MotionTelemetry(), 15000).isEmpty());
 }
 
+// The scenery in front of a style's video: the snow all through it, the lights
+// while the titles at both ends are up.
+void testScenery()
+{
+    using Kind = title::Cover::Kind;
+    Options o;
+    o.style = QStringLiteral("christmas");
+    o.title = QStringLiteral("FELIZ NAVIDAD");
+    o.endTitle = QStringLiteral("2026");
+    const Plan p = plan(clips(3), steadySong(500.0, 200), o);
+    int snow = 0, lights = 0;
+    qint64 lit = 0;
+    for (const Title &t : p.titles) {
+        if (t.cover.kind == Kind::Snow) {
+            ++snow;
+            CHECK(t.startMs == 0 && t.spanMs == p.lengthMs && !t.text.isEmpty());
+        }
+        if (t.cover.kind == Kind::Garland) {
+            ++lights;
+            lit += t.spanMs;
+            CHECK(std::abs(t.cover.beatMs - 500.0f) < 5.0f);
+        }
+    }
+    CHECK(snow == 1 && lights == 2 && lit < p.lengthMs * 3 / 4);
+}
+
 } // namespace
 
 int main()
@@ -565,5 +591,6 @@ int main()
     testEnergy();
     testDesigns();
     testTaste();
+    testScenery();
     return modeltest::finish("montage_test");
 }

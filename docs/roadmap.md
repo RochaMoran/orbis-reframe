@@ -331,7 +331,7 @@ each is in its document in [`formats/`](formats/README.md).
   in `src/core/ClipEffects.h`: at most one of each, in the pipeline's
   fixed order, saved per clip) and the first effects, a colour look (a
   creative LUT after the grade: one of the built-in looks (Black & White,
-  Deep sky, Teal & orange, Faded film; each a formula sampled into a LUT,
+  Deep sky, Teal & orange, Faded film, Night lights, Golden glow; each a formula sampled into a LUT,
   `src/core/LookPresets.*`), or a `.cube` of the user's,
   copied into the project's `looks/`), sharpen (an unsharp mask on the
   luma, its own pass, `sharpen.comp` and `src/core/Sharpen.h`, as it needs

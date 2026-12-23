@@ -183,6 +183,13 @@ struct Style {
     bool glitch = false;      // titles jump apart in cyan and red as they come
     bool largeTitles = false; // as large as fits, in a heavy font
     bool fadeToBlack = false; // over the last beats, under the end title
+    bool lights = false;      // made for the dark: shots with lamps or signs in it are fine
+    // What is in front of the picture (title::Cover::scenery).
+    struct Scenery {
+        title::Cover::Kind kind = title::Cover::Kind::Snow;
+        bool throughout = true; // else while the titles at the start and the end are up
+    };
+    QList<Scenery> scenery;
 };
 const QList<Style> &styles();
 const Style *findStyle(const QString &id);

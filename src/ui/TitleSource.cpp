@@ -55,6 +55,8 @@ exportpipe::Still TitleSource::full() { return still(0, -1, true); }
 
 int TitleSource::stateAt(int64_t localMs) const
 {
+    if (m_style.cover.scenery())
+        return static_cast<int>(std::max<int64_t>(localMs, 0) / titlerender::kSceneryStepMs);
     if (m_style.cover.on())
         return m_style.cover.moves() && m_spanMs > 0
                    ? static_cast<int>(

@@ -112,7 +112,11 @@ struct Cover {
         None,    // an ordinary title
         Plain,   // the colour, the text (if any) written on it
         Letters, // the text cut out of it
-        Window   // a rectangle cut out of it, `from` going to `to` over the clip
+        Window,  // a rectangle cut out of it, `from` going to `to` over the clip
+        // No colour, and something in front of the video (scenery()):
+        Snow,    // falling
+        Garland, // a string of coloured lights along the top, blinking on the beat
+        Bokeh    // large soft lights out of focus, drifting
     };
     // What a Letters cover does over the clip. Its lines are then all as wide
     // as each other and close together.
@@ -137,11 +141,17 @@ struct Cover {
     float textSize = 0.12f; // the font's size, a fraction of the frame's height
     Size from, to;
     Move move = Move::None;
+    float beatMs = 500.0f; // how often a Garland's lights change, a Bokeh's glimmer by it
 
     bool on() const { return kind != Kind::None; }
+    bool scenery() const
+    {
+        return kind == Kind::Snow || kind == Kind::Garland || kind == Kind::Bokeh;
+    }
     bool moves() const
     {
-        return kind == Kind::Window ? !(from == to) : kind == Kind::Letters && move != Move::None;
+        return scenery() ||
+               (kind == Kind::Window ? !(from == to) : kind == Kind::Letters && move != Move::None);
     }
     // The window `t` (0..1) of the way through the clip: it sets off and
     // arrives slowly. Its middle moves to the frame's as it opens, so a full
@@ -170,6 +180,7 @@ struct Cover {
         c.centerX = std::clamp(c.centerX, 0.0f, 1.0f);
         c.centerY = std::clamp(c.centerY, 0.0f, 1.0f);
         c.textSize = std::clamp(c.textSize, kMinTextSize, kMaxTextSize);
+        c.beatMs = std::clamp(c.beatMs, 100.0f, 5000.0f);
         for (Size *s : {&c.from, &c.to}) {
             s->w = std::clamp(s->w, 0.0f, 1.0f);
             s->h = std::clamp(s->h, 0.0f, 1.0f);
@@ -204,16 +215,21 @@ enum class Design {
     Fill,
     Halves,
     Stencil,
-    Retro
+    Retro,
+    Marquee,
+    Trails,
+    Festive,
+    Candy
 };
-constexpr Design kLastDesign = Design::Retro;
+constexpr Design kLastDesign = Design::Candy;
 // A design's name in project files; stays the same across versions.
 inline QString designId(Design d)
 {
-    constexpr const char *kIds[] = {
-        "",       "poster", "speed",  "bars",  "sticker",   "brush",    "neon",
-        "comic",  "echo",   "glitch", "badge", "editorial", "magazine", "signature",
-        "cinema", "swiss",  "frame",  "fill",  "halves",    "stencil",  "retro"};
+    constexpr const char *kIds[] = {"",      "poster",    "speed",    "bars",      "sticker",
+                                    "brush", "neon",      "comic",    "echo",      "glitch",
+                                    "badge", "editorial", "magazine", "signature", "cinema",
+                                    "swiss", "frame",     "fill",     "halves",    "stencil",
+                                    "retro", "marquee",   "trails",   "festive",   "candy"};
     return QString::fromLatin1(kIds[int(d)]);
 }
 // None for a name that isn't one's.

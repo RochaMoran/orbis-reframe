@@ -3209,11 +3209,13 @@ void testLooks(const Ctx &c)
     CHECK(choice && strength && remove && problem && looks && c.timeline->count() >= 2);
     if (!undo || !choice || !strength || !remove || !problem || !looks || c.timeline->count() < 2)
         return;
-    CHECK(looks->count() == 5 && looks->item(0)->text() == QStringLiteral("Black & White") &&
+    CHECK(looks->count() == 7 && looks->item(0)->text() == QStringLiteral("Black & White") &&
           looks->item(1)->text() == QStringLiteral("Deep sky") &&
           looks->item(2)->text() == QStringLiteral("Teal & orange") &&
           looks->item(3)->text() == QStringLiteral("Faded film") &&
-          looks->item(4)->text() == QStringLiteral("Custom LUT"));
+          looks->item(4)->text() == QStringLiteral("Night lights") &&
+          looks->item(5)->text() == QStringLiteral("Golden glow") &&
+          looks->item(6)->text() == QStringLiteral("Custom LUT"));
     settle(c);
     CHECK(seekTo(c, 1000));
     settle(c);
@@ -5724,6 +5726,13 @@ void testCreateVideo(const Ctx &c)
         for (int x = 0; x < 64; ++x)
             view.setPixelColor(x, y, QColor(60, 70, 60));
     CHECK(montageproject::worthSeeing(view) && montageproject::worthSeeing(QImage()));
+    // At night, only one with a light in it, and only for a style made for that.
+    view.fill(QColor(12, 12, 16));
+    CHECK(!montageproject::worthSeeing(view, true));
+    for (int y = 20; y < 24; ++y)
+        for (int x = 10; x < 18; ++x)
+            view.setPixelColor(x, y, QColor(255, 220, 150));
+    CHECK(montageproject::worthSeeing(view, true) && !montageproject::worthSeeing(view));
 
     // A folder's videos: its own, or those below it when it has none.
     const QDir card(QDir(c.dir).filePath(QStringLiteral("card")));

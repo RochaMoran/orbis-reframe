@@ -507,6 +507,33 @@ void testTypeOn()
           titlerender::render(style, 40).widthPerFontPx * (1080.0 / 1920.0));
 }
 
+// Scenery (title::Cover::scenery): at the frame's shape, clear between what it
+// draws, moving to the end however long the clip is.
+void testScenery()
+{
+    using Kind = title::Cover::Kind;
+    for (Kind kind : {Kind::Snow, Kind::Garland, Kind::Bokeh}) {
+        title::Style s;
+        s.text = QStringLiteral("x");
+        s.cover.kind = kind;
+        CHECK(s.cover.scenery() && s.cover.moves());
+        TitleSource source(s, {}, 60000, 90, 160, 90);
+        // At the frame's shape, moving to the end however long the clip is.
+        const auto a = source.at(50000), b = source.at(50400);
+        CHECK(a.rgba && b.rgba && a.width == 160 && a.height == 90);
+        if (!a.rgba || !b.rgba)
+            continue;
+        CHECK(*a.rgba != *b.rgba);
+        CHECK(source.nextChange(50000) > 50000);
+        int clear = 0, seen = 0;
+        for (std::size_t i = 3; i < a.rgba->size(); i += 4) {
+            clear += (*a.rgba)[i] == 0;
+            seen += (*a.rgba)[i] > 60;
+        }
+        CHECK(clear > 160 * 90 / 5 && seen > 20);
+    }
+}
+
 // Playback and the export show the same typed picture at the same moment,
 // placed the same: playback once its decoder thread has made it.
 // A cover (title::Cover): over the whole frame at its shape, open in its
@@ -2992,6 +3019,7 @@ int main(int argc, char **argv)
     testTitleMotion();
     testTypeOn();
     testCovers();
+    testScenery();
     testTypeOnFeedVsExport();
     testClockFields();
     testSourceTimeMap();

@@ -101,7 +101,9 @@ bool review(Media &media, const Request &request, const Still &still,
             const std::function<bool(const QString &label, double fraction)> &progress,
             const FindFace &face = {});
 // Whether `picture` is worth showing: not nearly all dark, nor all one tone.
-bool worthSeeing(const QImage &picture);
+// With `lights` (montage::Style::lights) a dark one is, if something shines
+// in it or there is at least a dusk's light.
+bool worthSeeing(const QImage &picture, bool lights = false);
 // The app's `still`, on the graphics card: steadied as the video will be, from
 // the files' IMU tracks (`tracks`), each file's stabilizer built once.
 Still stillRenderer(const renderjobs::Tracks &tracks);

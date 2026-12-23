@@ -15,7 +15,7 @@ For how the code works, see the other documents in [`docs/`](..).
 | [Stitching](stitching.md) | Joining the two lenses: lens guards, lens calibration, the stitcher, depth-aware seam, seam alignment, filming tips |
 | [Audio and noise reduction](audio.md) | The camera's sound, two microphones, music and other audio files, levels and fades, noise and wind reduction, lining up a separate recorder |
 | [Colour](colour.md) | Exposure, contrast, saturation and temperature for each clip, and LUTs (e.g. for I-Log footage) |
-| [Effects](effects.md) | Changing the look of a clip after its colour: putting an effect on, its settings, the colour look (Black & White, Deep sky, Teal & orange, Faded film, a LUT of your own), the sharpen, the vignette, the grain |
+| [Effects](effects.md) | Changing the look of a clip after its colour: putting an effect on, its settings, the colour look (Black & White, Deep sky, Teal & orange, Faded film, Night lights, Golden glow, a LUT of your own), the sharpen, the vignette, the grain |
 | [Create video](create-video.md) | A whole short video made from several clips and a song: the styles, how it picks the moments, music |
 | [Templates](templates.md) | Ready-made 360° edits and camera moves put on a clip in one go: tiny planets, spins, a look back at the rider |
 | [Picture in picture](picture-in-picture.md) | Flat videos in a small frame over the picture: adding, placing, keyframing, frame and border |

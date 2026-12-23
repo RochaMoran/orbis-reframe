@@ -21,6 +21,10 @@ inline QString name(const QString &presetId)
         return QCoreApplication::translate("looknames", "Teal & orange");
     if (presetId == QLatin1String(color::look::kFaded))
         return QCoreApplication::translate("looknames", "Faded film");
+    if (presetId == QLatin1String(color::look::kNightLights))
+        return QCoreApplication::translate("looknames", "Night lights");
+    if (presetId == QLatin1String(color::look::kGoldenGlow))
+        return QCoreApplication::translate("looknames", "Golden glow");
     return presetId;
 }
 

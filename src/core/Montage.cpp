@@ -324,6 +324,74 @@ QList<Style> makeStyles()
     }
     {
         Style s;
+        s.id = id("night-lights");
+        s.design = id("trails");
+        s.name = tr("Night Lights");
+        s.toolTip = tr("For the dark: street lamps, signs and headlights come out bright and "
+                       "race past in streaks, the title written with light.");
+        s.beatMs = 460.0;
+        s.opening = {{4, View::Road, id("push-in"), 1.0}};
+        s.pattern = {
+            hit({4, View::Road, {}, 1.0, Cut::Hard, true}),
+            {1, View::Side, {}, 4.0},
+            {1, View::Road, {}, 6.0},
+            {2, View::Rider, {}, 1.0},
+            {4, View::Road, id("planet-spin"), 4.0, Cut::Punch},
+            {4, View::Side, {}, 1.0, Cut::Whip, true},
+            {2, View::Road, {}, 6.0, Cut::Punch},
+            hit({2, View::Road, id("crash-zoom"), 1.0}),
+            {1, View::Side, {}, 4.0},
+            {1, View::Rider, {}, 1.0},
+            {2, View::Road, {}, 4.0},
+        };
+        s.ending = {hit({6, View::Road, id("planet-close"), 1.0})};
+        s.look = id(color::look::kNightLights);
+        s.titlePreset = id("heading-pop");
+        s.largeTitles = true;
+        s.words = Style::Words::Stacked;
+        s.accent = 0xff8a1e;
+        s.pulse = 0.035;
+        s.followsSong = true;
+        s.lights = true;
+        s.scenery = {{title::Cover::Kind::Bokeh, false}};
+        s.fadeToBlack = true;
+        list.push_back(s);
+    }
+    {
+        Style s;
+        s.id = id("christmas");
+        s.design = id("festive");
+        s.name = tr("Christmas");
+        s.toolTip = tr("Snow falls over everything in a golden glow, with a string of lights that "
+                       "blinks on the beat and small planets like snow globes.");
+        s.beatMs = 500.0;
+        s.opening = {{6, View::Road, id("planet-open"), 1.0}};
+        s.pattern = {
+            {4, View::Rider, id("push-in"), 1.0, Cut::Fade},
+            {2, View::Side, {}, 1.0},
+            {2, View::Road, {}, 2.0},
+            flash({4, View::Road, {}, 1.0, Cut::Hard, true}),
+            {4, View::Side, id("sweep"), 1.0, Cut::Fade},
+            {2, View::Rider, {}, 1.0},
+            {4, View::Road, id("planet-spin"), 2.0, Cut::Punch},
+            {2, View::Side, {}, 1.0},
+            {2, View::Road, {}, 1.0},
+        };
+        s.ending = {{8, View::Road, id("planet-close"), 1.0, Cut::Punch}};
+        s.look = id(color::look::kGoldenGlow);
+        s.titlePreset = id("heading");
+        s.largeTitles = true;
+        s.words = Style::Words::Stacked;
+        s.accent = 0xffc83d;
+        s.pulse = 0.02;
+        s.pulseEvery = 2;
+        s.followsSong = true;
+        s.lights = true;
+        s.scenery = {{title::Cover::Kind::Snow, true}, {title::Cover::Kind::Garland, false}};
+        list.push_back(s);
+    }
+    {
+        Style s;
         s.id = id("beat-drop");
         s.design = id("fill");
         s.pulse = 0.045;
@@ -2122,6 +2190,32 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
         const double from = ms(std::max(0, allBeats - 2));
         Title &t = cover(from, ms(allBeats), title::Cover::Kind::Plain);
         t.fadeInMs = t.spanMs * 3 / 4;
+    }
+    // The first title's end, and where the last shot starts.
+    double firstEnd = ms(std::max(drop, std::min(4, allBeats)));
+    for (const Title &t : out.titles)
+        if (!t.cover.on() && !t.sung && double(t.startMs) < firstEnd + 1.0)
+            firstEnd = std::max(firstEnd, double(t.startMs + t.spanMs));
+    const double lastFrom = std::max(firstEnd, ms(placed.last().from));
+    for (const Style::Scenery &s : style.scenery) {
+        const auto show = [&](double from, double to) {
+            if (to - from < 500.0)
+                return;
+            Title &t = cover(from, to, s.kind);
+            // What it is called on the timeline.
+            t.text = s.kind == title::Cover::Kind::Snow      ? tr("Snow")
+                     : s.kind == title::Cover::Kind::Garland ? tr("String of lights")
+                                                             : tr("Soft lights");
+            t.cover.beatMs = float(ms(allBeats) / allBeats);
+            if (!s.throughout)
+                t.fadeInMs = t.fadeOutMs = 350;
+        };
+        if (s.throughout) {
+            show(0.0, ms(allBeats));
+        } else {
+            show(0.0, firstEnd);
+            show(lastFrom, ms(allBeats));
+        }
     }
     return out;
 }

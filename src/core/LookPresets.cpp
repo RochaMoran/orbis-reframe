@@ -64,6 +64,17 @@ constexpr float kToKnee = 0.95f;
 constexpr float kFadeBlack = 0.06f, kFadeWhite = 0.94f, kFadeBow = 0.2f;
 constexpr float kFadeSaturation = 0.8f, kFadeWarm = 0.012f;
 
+// Night lights (on the encoded picture's brightest channel, so a coloured
+// lamp counts as bright): how far down the toe pulls the noise, how much the
+// lights are lifted, and the saturation the dark loses (its colour is noise)
+// and the lights gain; the blue in the shadows.
+constexpr float kNightToe = 0.022f, kNightLift = 0.95f, kNightLiftFrom = 0.09f;
+constexpr float kNightDull = 0.45f, kNightRich = 0.45f, kNightBlue = 0.16f;
+
+// Golden glow: the warm tint (more of it the brighter), what reds and greens
+// gain in saturation, the lift of the middles and of black.
+constexpr float kGlowWarm = 0.17f, kGlowRich = 0.4f, kGlowBow = 0.16f, kGlowBlack = 0.015f;
+
 float smoothstep(float e0, float e1, float x)
 {
     const float t = std::clamp((x - e0) / (e1 - e0), 0.0f, 1.0f);
@@ -168,6 +179,19 @@ std::array<float, 3> tint(float r, float g, float b)
     return t;
 }
 
+// Eases a colour's brightest channel toward 1 from `knee` on instead of
+// clipping it, the colour scaled with it so it keeps its hue.
+void rollOff(float lin[3], float knee)
+{
+    const float m = std::max({lin[0], lin[1], lin[2]});
+    if (m <= knee)
+        return;
+    const float room = 1.0f - knee;
+    const float soft = knee + room * (1.0f - std::exp(-(m - knee) / room));
+    for (int c = 0; c < 3; ++c)
+        lin[c] *= soft / m;
+}
+
 std::shared_ptr<const Lut3D> sample(const char *title, void (*formula)(const float *, float *))
 {
     auto lut = std::make_shared<Lut3D>();
@@ -193,10 +217,9 @@ struct Preset {
 };
 
 const Preset kTable[] = {
-    {kBlackWhite, "Black & White", blackWhite},
-    {kDeepSky, "Deep sky", deepSky},
-    {kTealOrange, "Teal & orange", tealOrange},
-    {kFaded, "Faded film", faded},
+    {kBlackWhite, "Black & White", blackWhite},  {kDeepSky, "Deep sky", deepSky},
+    {kTealOrange, "Teal & orange", tealOrange},  {kFaded, "Faded film", faded},
+    {kNightLights, "Night lights", nightLights}, {kGoldenGlow, "Golden glow", goldenGlow},
 };
 static_assert(std::size(kTable) == kPresets.size());
 
@@ -261,13 +284,7 @@ void tealOrange(const float in[3], float out[3])
     // The warm highlights and the curve take a bright colour past white; ease
     // its brightest channel toward 1 instead of clipping it (a bright ramp
     // keeps its gradation), the colour scaled with it so it keeps its hue.
-    const float m = std::max({lin[0], lin[1], lin[2]});
-    if (m > kToKnee) {
-        const float room = 1.0f - kToKnee;
-        const float soft = kToKnee + room * (1.0f - std::exp(-(m - kToKnee) / room));
-        for (float &c : lin)
-            c *= soft / m;
-    }
+    rollOff(lin, kToKnee);
     toEncoded(lin, out);
 }
 
@@ -285,6 +302,53 @@ void faded(const float in[3], float out[3])
         out[c] = std::clamp(kFadeBlack + (kFadeWhite - kFadeBlack) * e + kFadeWarm * sh * warm[c],
                             0.0f, 1.0f);
     }
+}
+
+void nightLights(const float in[3], float out[3])
+{
+    float enc[3], h, s, v;
+    for (int c = 0; c < 3; ++c)
+        enc[c] = std::clamp(in[c], 0.0f, 1.0f);
+    toHsv(enc, h, s, v);
+    const float light = smoothstep(0.2f, 0.6f, v);
+    s = moreSaturated(s * (1.0f - kNightDull * (1.0f - smoothstep(0.05f, 0.35f, v))),
+                      1.0f + kNightRich * light);
+    // The toe, then the lift: nothing at black and white, down a little below
+    // kNightLiftFrom and up above it.
+    v = v * v / (v + kNightToe) * (1.0f + kNightToe);
+    v += kNightLift * v * (1.0f - v) * (v - kNightLiftFrom);
+    float lin[3];
+    fromHsv(h, s, std::clamp(v, 0.0f, 1.0f), enc);
+    toLinear(enc, lin);
+    static const std::array<float, 3> blue = tint(0.0f, 0.35f, 1.0f);
+    const float dark = (1.0f - v) * (1.0f - v);
+    for (int c = 0; c < 3; ++c)
+        lin[c] *= 1.0f + kNightBlue * dark * blue[c];
+    toEncoded(lin, out);
+}
+
+void goldenGlow(const float in[3], float out[3])
+{
+    float enc[3], h, s, v;
+    for (int c = 0; c < 3; ++c)
+        enc[c] = std::clamp(in[c], 0.0f, 1.0f);
+    toHsv(enc, h, s, v);
+    const float colourful = smoothstep(0.1f, 0.4f, s);
+    const float festive =
+        colourful * std::max(hueWindow(h, 0.0f, 12.0f, 25.0f), hueWindow(h, 125.0f, 30.0f, 35.0f));
+    s = moreSaturated(s, 1.0f + kGlowRich * festive);
+    v += kGlowBow * v * (1.0f - v);
+    float lin[3];
+    fromHsv(h, s, v, enc);
+    toLinear(enc, lin);
+    static const std::array<float, 3> gold = tint(1.0f, 0.55f, 0.0f);
+    const float warm = kGlowWarm * (0.5f + 0.5f * v);
+    for (int c = 0; c < 3; ++c)
+        lin[c] *= 1.0f + warm * gold[c];
+    rollOff(lin, 0.9f);
+    toEncoded(lin, out);
+    for (int c = 0; c < 3; ++c)
+        out[c] = kGlowBlack + (1.0f - kGlowBlack) * out[c];
 }
 
 std::shared_ptr<const Lut3D> presetLut(std::string_view id)

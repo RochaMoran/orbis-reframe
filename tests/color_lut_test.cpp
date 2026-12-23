@@ -271,12 +271,12 @@ float luma709(const float c[3]) { return 0.2126f * c[0] + 0.7152f * c[1] + 0.072
 void testPresets()
 {
     using namespace color::look;
-    CHECK(kPresets.size() == 4);
+    CHECK(kPresets.size() == 6);
     const struct {
         const char *id;
         void (*formula)(const float *, float *);
-    } looks[] = {
-        {kBlackWhite, blackWhite}, {kDeepSky, deepSky}, {kTealOrange, tealOrange}, {kFaded, faded}};
+    } looks[] = {{kBlackWhite, blackWhite}, {kDeepSky, deepSky},         {kTealOrange, tealOrange},
+                 {kFaded, faded},           {kNightLights, nightLights}, {kGoldenGlow, goldenGlow}};
     for (const auto &l : looks) {
         CHECK(isPreset(l.id));
         const auto lut = presetLut(l.id);
@@ -403,6 +403,41 @@ void testFaded()
     CHECK(s1 < s0 - 0.1f && hueDistance(h0, h1) < 6.0f);
 }
 
+// Night lights: noise sinks, a lamp comes out brighter and richer in its own
+// hue, black and white stay. Golden glow: greys turn warm, reds and greens
+// richer in theirs.
+void testLights()
+{
+    using color::look::goldenGlow;
+    using color::look::nightLights;
+    float out[3], h0, s0, h1, s1;
+    const float black[3] = {0, 0, 0}, white[3] = {1, 1, 1}, noise[3] = {0.08f, 0.07f, 0.09f};
+    nightLights(black, out);
+    CHECK(near(luma709(out), 0.0f, 1e-3f));
+    nightLights(white, out);
+    CHECK(luma709(out) > 0.98f);
+    nightLights(noise, out);
+    CHECK(luma709(out) < 0.9f * luma709(noise));
+    const float lamps[][3] = {{0.8f, 0.55f, 0.3f}, {0.75f, 0.25f, 0.25f}, {0.3f, 0.45f, 0.7f}};
+    for (const auto &lamp : lamps) {
+        nightLights(lamp, out);
+        hueSat(lamp, h0, s0);
+        hueSat(out, h1, s1);
+        CHECK(*std::max_element(out, out + 3) > *std::max_element(lamp, lamp + 3) && s1 > s0 &&
+              hueDistance(h0, h1) < 6.0f);
+    }
+    const float grey[3] = {0.5f, 0.5f, 0.5f};
+    goldenGlow(grey, out);
+    CHECK(out[0] > out[1] && out[1] > out[2] && luma709(out) > 0.5f);
+    const float festive[][3] = {{0.6f, 0.2f, 0.2f}, {0.2f, 0.5f, 0.25f}};
+    for (const auto &c : festive) {
+        goldenGlow(c, out);
+        hueSat(c, h0, s0);
+        hueSat(out, h1, s1);
+        CHECK(s1 > s0 && hueDistance(h0, h1) < 12.0f);
+    }
+}
+
 // A clip's look in what the renderers get: a built-in one or a file, its
 // strength as the mix, none when off; a later version's look or a missing
 // file left out with why.
@@ -464,6 +499,7 @@ int main()
     testDeepSky();
     testTealOrange();
     testFaded();
+    testLights();
     testLookGrade();
     return modeltest::finish("color_lut_test");
 }

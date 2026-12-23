@@ -40,6 +40,9 @@ struct Picture {
 // A cover (title::Cover) is a picture of the whole frame instead: `fontPx`
 // high and `aspect` times as wide, the frame's shape. `visible` is then how
 // far its window has opened, 0..kWindowSteps (-1: at its start).
+//
+// A title in a design (title::Design) is drawn by titledesign; `visible` is
+// then how far it has come on, 0..kWindowSteps (-1: all the way).
 Picture render(const title::Style &style, int fontPx, int visible = -1, bool tabularDigits = false,
                double aspect = 1.0);
 // The same if it has been made and is still kept, else an empty picture.
@@ -54,6 +57,11 @@ int graphemeCount(const QString &text);
 // of a clip `spanMs` long with `motion`: all (-1) but while it types on or
 // off (inset::Motion::Kind::Type), spread over that part's length.
 int visibleAt(int count, const inset::Motion &motion, int64_t localMs, int64_t spanMs);
+
+// `visible` for `style` (its fields filled in) at `localMs`: visibleAt, or for
+// a design how far on it is, a step a frame. -1: at rest.
+int stateAt(const title::Style &style, const inset::Motion &motion, int64_t localMs,
+            int64_t spanMs);
 
 // The font size to render a title at: its largest text size (`maxSize`, a
 // fraction of `outH`) in pixels, at most `capPx`.

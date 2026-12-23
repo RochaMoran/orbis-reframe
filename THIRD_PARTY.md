@@ -27,6 +27,7 @@ models' licenses are next to each model, in
 | [DeepFilterNet 3](https://github.com/Rikorose/DeepFilterNet) model (Hendrik Schröter and contributors) | repository commit `84d57ec` | MIT OR Apache-2.0 | The "Voice only" / "Voice + ambience" noise modes | `resources/models/deepfilternet3/LICENSE-MIT`, `LICENSE-APACHE` |
 | [VitTrack](https://github.com/opencv/opencv_zoo) model (OpenCV Zoo) | `object_tracking_vittrack_2023sep` | Apache-2.0 | Checks that subject tracking still follows the same subject | `resources/models/vittrack/LICENSE-APACHE` |
 | [YuNet](https://github.com/opencv/opencv_zoo) model (OpenCV Zoo) | `face_detection_yunet_2023mar` | MIT | Finds the faces Create video turns its shots to | `resources/models/yunet/LICENSE-MIT` |
+| Fonts from [Google Fonts](https://github.com/google/fonts): Anton, Archivo Black, Bangers, Bebas Neue, DM Serif Display Italic, Knewave, Lilita One, Pacifico, Racing Sans One (each by its authors, named in its license) | December 2026 | OFL-1.1 | The title designs, compiled into the binary | `resources/fonts/*-OFL.txt` |
 | YOLOv9-s licence-plate model from [open-image-models](https://github.com/ankandrew/open-image-models) (ankandrew) | `yolo-v9-s-608-license-plates-end2end`, converted for ncnn | MIT | Finds number plates for the privacy blur | `resources/models/plates/LICENSE-MIT` |
 
 Each model folder also has a `README.md` with its source, checksums and any

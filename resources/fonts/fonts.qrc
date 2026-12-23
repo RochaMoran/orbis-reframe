@@ -1,0 +1,13 @@
+<RCC>
+    <qresource prefix="/fonts">
+        <file>Anton-Regular.ttf</file>
+        <file>ArchivoBlack-Regular.ttf</file>
+        <file>Bangers-Regular.ttf</file>
+        <file>BebasNeue-Regular.ttf</file>
+        <file>DMSerifDisplay-Italic.ttf</file>
+        <file>Knewave-Regular.ttf</file>
+        <file>LilitaOne-Regular.ttf</file>
+        <file>Pacifico-Regular.ttf</file>
+        <file>RacingSansOne-Regular.ttf</file>
+    </qresource>
+</RCC>

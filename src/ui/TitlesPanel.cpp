@@ -125,11 +125,14 @@ QIcon presetTile(const titlepresets::Preset &preset, const QSize &size, qreal dp
     const bool clock = title::hasFields(style.text);
     style.text = title::withFields(style.text, now, QLocale(), style.hours, sampleRide(),
                                    style.units, sampleMotion());
-    const double fontPx = std::max(preset.look.width * H * kScale, kMinFontPx);
+    double fontPx = std::max(preset.look.width * H * kScale, kMinFontPx);
+    if (style.design != title::Design::None)
+        // As large as the tile takes.
+        if (const titlerender::Picture whole = titlerender::render(style, 60); !whole.empty())
+            fontPx = std::min(W, H * whole.width / whole.height) / whole.widthPerFontPx;
     // Typing on or off: the picture changes as the frame's would.
-    const int visible = spanMs > 0 ? titlerender::visibleAt(titlerender::graphemeCount(style.text),
-                                                            preset.motion, localMs, spanMs)
-                                   : -1;
+    const int visible =
+        spanMs > 0 ? titlerender::stateAt(style, preset.motion, localMs, spanMs) : -1;
     const titlerender::Picture pic =
         titlerender::render(style, qRound(fontPx * dpr), visible, clock);
     if (pic.empty())

@@ -4,7 +4,9 @@
 #include "PrivacyBlur.h"
 #include "ReframeExportController.h"
 #include "RenderJobs.h"
+#include "TitleDesign.h"
 #include "TitlePresets.h"
+#include "TitleRender.h"
 #include "../core/MotionTelemetry.h"
 #ifdef ORBIS_REFRAME_HAVE_FACES
 #include "../export/ReframeRenderer.h"
@@ -69,6 +71,37 @@ void setHeavyFont(title::Style &style)
         style.font = family;
         style.bold = false; // it is already
     }
+}
+
+// The words sung or cut out go with the titles where their design's font is
+// one of heavy capitals.
+void setFontOf(title::Style &style, const QString &design)
+{
+    using title::Design;
+    const titledesign::Info *i = titledesign::find(design);
+    if (!i || i->design == Design::Neon || i->design == Design::Editorial ||
+        i->design == Design::Brush || i->design == Design::Badge)
+        return;
+    titledesign::registerFonts();
+    style.font = i->font;
+    style.bold = false;
+}
+
+// The size and height a title in a design gets: across nearly all of the
+// frame, less where that would be too tall, and on an upright frame clear of
+// what the apps lay over its foot.
+void placeDesigned(inset::Look &look, const title::Style &style, double aspect, float y)
+{
+    constexpr int kPx = 60;
+    const titlerender::Picture pic = titlerender::render(style, kPx);
+    if (pic.empty())
+        return;
+    const double tall = pic.widthPerFontPx * pic.height / pic.width; // ems
+    const double most = aspect < 1.0 ? 0.36 : 0.5;
+    look.width = float(std::min({0.95 * aspect / pic.widthPerFontPx, most / tall, 0.2}));
+    const double half = look.width * tall / 2.0;
+    look.centerX = 0.5f;
+    look.centerY = float(std::clamp(double(y), half, (aspect < 1.0 ? 0.88 : 0.98) - half));
 }
 
 montage::Plan planOf(const Media &media, const Request &request)
@@ -607,9 +640,18 @@ bool build(Project &project, const Media &media, const Request &request,
         // A date's field is written out in about twenty letters.
         const QString shown =
             t.text.contains(QLatin1Char('{')) ? QString(26, QLatin1Char('0')) : t.text;
-        const bool heavy = t.cover.on() || t.sung || t.large;
+        const bool heavy = !t.designed && (t.cover.on() || t.sung || t.large);
+        if (t.preset == QLatin1String("caption")) {
+            // The date and time: a small sign in narrow capitals.
+            titledesign::registerFonts();
+            words.font = QStringLiteral("Bebas Neue");
+            words.letterSpacing = 0.08f;
+        }
         if (heavy)
             setHeavyFont(words);
+        if (t.sung)
+            setFontOf(words,
+                      request.options.design.isEmpty() ? style.design : request.options.design);
         // The heavy fonts are wider.
         const float fits = fittingSize(shown, words, aspect) * (heavy ? 0.88f : 1.0f);
         look.width =
@@ -618,6 +660,8 @@ bool build(Project &project, const Media &media, const Request &request,
                               : look.width * (t.preset == QLatin1String("caption") ? 0.75f : 1.6f),
                      fits);
         inset::Motion motion = preset->motion;
+        if (t.designed)
+            placeDesigned(look, words, aspect, t.y);
         if (t.sung) {
             motion = t.motion;
             look.centerY = t.y > 0.0f ? t.y : kSungY;
@@ -635,13 +679,29 @@ bool build(Project &project, const Media &media, const Request &request,
             words.shadow.on = words.outline.on = words.box.on = false;
             words.cover = t.cover;
             words.cover.textSize = std::min(0.3f, fits);
+            if (request.options.design == QLatin1String(montage::kCutoutDesign) &&
+                !t.text.isEmpty()) {
+                // Tall narrow letters: more of the video in them.
+                titledesign::registerFonts();
+                words.font = QStringLiteral("Anton");
+                words.bold = false;
+                title::Style bare = words;
+                bare.cover = {};
+                constexpr int kPx = 60;
+                if (const titlerender::Picture pic = titlerender::render(bare, kPx); !pic.empty())
+                    words.cover.textSize = float(
+                        std::min({0.96 * aspect / pic.widthPerFontPx,
+                                  0.6 * pic.width / (pic.widthPerFontPx * pic.height), 0.45}));
+            }
             look = title::coverLook();
             look.opacity = t.opacity;
             motion = {};
         }
         // A word on screen for one beat has no time for more.
-        motion.in.ms = std::min<int64_t>(motion.in.ms, spanMs / 3);
+        motion.in.ms = std::min<int64_t>(motion.in.ms, t.designed ? spanMs * 9 / 20 : spanMs / 3);
         motion.out.ms = std::min<int64_t>(motion.out.ms, spanMs / 4);
+        if (t.designed && t.startMs + spanMs >= totalMs - 50)
+            motion.out = {}; // the last thing seen stays up
         int track =
             timeline->freeTrackFor(t.startMs, t.startMs + spanMs, true,
                                    [&](const Track &have) { return !above.contains(have.id); });

@@ -2,6 +2,7 @@
 
 #include "OverlayText.h"
 #include "PictureCache.h"
+#include "TitleDesign.h"
 
 #include <QFont>
 #include <QFontMetricsF>
@@ -113,8 +114,23 @@ Picture draw(const title::Style &style, int fontPx, int visible, bool tabularDig
     Picture pic;
     if (style.text.trimmed().isEmpty() || fontPx <= 0)
         return pic;
+    if (style.design != title::Design::None && !style.cover.on()) {
+        const QImage img =
+            titledesign::draw(style, fontPx, visible < 0 ? 1.0 : double(visible) / kWindowSteps);
+        if (img.isNull())
+            return pic;
+        pic.width = img.width();
+        pic.height = img.height();
+        auto rgba = std::make_shared<std::vector<uint8_t>>(size_t(pic.width) * pic.height * 4);
+        for (int y = 0; y < pic.height; ++y)
+            std::memcpy(rgba->data() + size_t(y) * pic.width * 4, img.constScanLine(y),
+                        size_t(pic.width) * 4);
+        pic.rgba = std::move(rgba);
+        pic.widthPerFontPx = double(pic.width) / fontPx;
+        return pic;
+    }
     const double em = fontPx;
-    QFont font(style.font);
+    QFont font(titledesign::familyFor(style.font));
     font.setPixelSize(fontPx);
     font.setBold(style.bold);
     font.setItalic(style.italic);
@@ -366,13 +382,35 @@ int visibleAt(int count, const inset::Motion &motion, int64_t localMs, int64_t s
     return k >= count ? -1 : std::max(0, k);
 }
 
+int stateAt(const title::Style &style, const inset::Motion &motion, int64_t localMs, int64_t spanMs)
+{
+    if (style.design == title::Design::None || style.cover.on())
+        return visibleAt(graphemeCount(style.text), motion, localMs, spanMs);
+    constexpr int64_t kStepMs = 16;
+    const inset::MotionPhase phase =
+        inset::motionPhase(motion, localMs / kStepMs * kStepMs, spanMs);
+    if (!phase.part || phase.part->kind != inset::Motion::Kind::Type || phase.q >= 1.0)
+        return -1;
+    return static_cast<int>(std::lround(phase.q * kWindowSteps));
+}
+
+namespace {
+// Typed letters past the text's end are all of it; a design's steps aren't
+// letters.
+int shownState(const title::Style &style, int visible)
+{
+    const bool all = style.design == title::Design::None ? visible >= graphemeCount(style.text)
+                                                         : visible >= kWindowSteps;
+    return visible >= 0 && all ? -1 : visible;
+}
+} // namespace
+
 Picture cached(const title::Style &style, int fontPx, int visible, bool tabularDigits,
                double aspect)
 {
     if (style.cover.on())
         return cache().find({style, fontPx, visible, tabularDigits, aspect});
-    if (visible >= 0 && visible >= graphemeCount(style.text))
-        visible = -1; // all of it
+    visible = shownState(style, visible);
     return cache().find({style, fontPx, visible, tabularDigits});
 }
 
@@ -386,8 +424,7 @@ Picture render(const title::Style &style, int fontPx, int visible, bool tabularD
             [&] { return drawCover(style, fontPx, visible, tabularDigits, aspect); });
         return cache().insert({style, fontPx, visible, tabularDigits, aspect}, std::move(pic));
     }
-    if (visible >= 0 && visible >= graphemeCount(style.text))
-        visible = -1; // all of it
+    visible = shownState(style, visible);
     if (Picture hit = cached(style, fontPx, visible, tabularDigits); !hit.empty())
         return hit;
     Picture pic =

@@ -227,7 +227,11 @@ public:
     // would show the large pane alone. 27 added a title's "cover" (it fills
     // the frame, the video showing through its letters or a window), written
     // only for a title that is one: an older build would show plain text.
-    static constexpr int kFormatVersion = 27;
+    // 28 added a title's "design" (title::designId) and its "accent" colour,
+    // written only for a title that has one: an older build would show plain
+    // text.
+    static constexpr int kFormatVersion = 28;
+    static constexpr int kDesignFormatVersion = 28;
     static constexpr int kCoverFormatVersion = 27;
     static constexpr int kInsetPaneFormatVersion = 26;
     static constexpr int kKeyGroupsFormatVersion = 25;

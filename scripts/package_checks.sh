@@ -58,6 +58,7 @@ check_install_tree() {
              doc/orbis-reframe/licenses/ncnn-glslang-LICENSE.txt \
              doc/orbis-reframe/licenses/nlohmann-json-LICENSE.MIT doc/orbis-reframe/licenses/miniaudio-LICENSE \
              doc/orbis-reframe/licenses/orbis-core-LICENSE-MIT \
+             doc/orbis-reframe/licenses/fonts/anton-OFL.txt \
              doc/orbis-reframe/licenses/orbis-core-LICENSE-APACHE \
              orbis-reframe/models/deepfilternet3/LICENSE-MIT orbis-reframe/models/deepfilternet3/LICENSE-APACHE \
              orbis-reframe/models/vittrack/LICENSE-APACHE orbis-reframe/models/yunet/LICENSE-MIT \

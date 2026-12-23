@@ -44,6 +44,8 @@ lands in the picture. An animated one plays its animation while the mouse is ove
 | **Speed and altitude** | The speed and, below it, the altitude, in the lower left. |
 | **Direction** | The direction of travel at the top in the middle, as a compass point and in degrees, on a rounded box. |
 
+| **Poster** to **Editorial** | Your text in a graphic design; see [Designs](#designs). |
+
 Under them, **Gauges** draw a value from the GPS or the camera's motion
 as an instrument (see [Gauges](#gauges)):
 
@@ -108,6 +110,28 @@ itself (and back again when you select a PiP). The **Text** section:
 | **Align** | **Left**, **Centre** or **Right**: how the lines line up under each other, and which point of the title its position is. A left-aligned title's position is its left edge, so the text keeps its start where you put it as you type more, as a caption in a corner should; a right-aligned one keeps its right edge. Changing the alignment doesn't move the text. |
 
 On the timeline, a title is labelled with its first line.
+
+## Designs
+
+A design draws the title as a piece of graphic design instead of plain text:
+it breaks the text into lines, sizes and colours them, and adds what goes round
+them. Pick one in the **Look** section's **Design**, or start from one of the
+tiles **Poster**, **Speed**, **Bars**, **Sticker**, **Brush**, **Neon**,
+**Comic**, **Echo**, **Glitch**, **Badge** and **Editorial**; the
+[Create video](create-video.md#text-designs) chapter says what each looks like.
+
+- **Second colour** is the design's other colour; the first is the text's
+  **Colour**.
+- A design breaks the lines itself. Press `Enter` in the text to break them
+  where you want.
+- Short texts of one to four words look best.
+- With **Type** in the [Animation](#sliding-popping-and-typing-in-and-out) section, a design comes on in
+  its own way: bars are drawn, letters pop up, a neon sign flickers on.
+- Alignment, spacing, outline, shadow and box are for a title without a design.
+- Emoji aren't drawn in a design.
+
+The designs' fonts come with orbis-reframe and are in the **Font** list for any
+title. A project with a design opens only in this version or later.
 
 ## The recording time as a clock
 

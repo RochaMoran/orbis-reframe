@@ -3,6 +3,8 @@
 
 #include "PanelFields.h"
 
+#include "../TitleDesign.h"
+
 #include <QButtonGroup>
 #include <QColorDialog>
 #include <QComboBox>
@@ -31,6 +33,7 @@ const QString kRecentKey = QStringLiteral("titles/recentFonts");
 QStringList installedFamilies()
 {
     QStringList out;
+    titledesign::registerFonts(); // the bundled ones are for any title
     for (const QString &f : QFontDatabase::families())
         if (!QFontDatabase::isPrivateFamily(f))
             out << f;

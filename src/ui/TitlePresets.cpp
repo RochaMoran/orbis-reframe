@@ -1,5 +1,7 @@
 #include "TitlePresets.h"
 
+#include "TitleDesign.h"
+
 #include "../core/TitleClock.h"
 
 #include <QCoreApplication>
@@ -45,6 +47,8 @@ title::Box box(uint32_t rgb, float opacity, float padding, float cornerRadius)
     b.cornerRadius = cornerRadius;
     return b;
 }
+
+constexpr float kDesignSize = 0.11f;
 
 QList<Preset> make()
 {
@@ -212,10 +216,25 @@ QList<Preset> make()
     direction.look = at(0.5f, 0.07f, 0.04f);
     list.push_back(direction);
 
+    // The graphic designs (titledesign), each coming on its own way.
+    for (const titledesign::Info &d : titledesign::all()) {
+        Preset p{designPreset(d.design), d.name, d.toolTip + QLatin1Char(' ') + hint};
+        p.style = titledesign::styled({}, d.design);
+        p.style.text = tr("Your title");
+        p.look = at(0.5f, 0.5f, kDesignSize);
+        p.motion.in = part(inset::Motion::Kind::Type, 700);
+        p.motion.out = part(inset::Motion::Kind::Type, 350);
+        list.push_back(p);
+    }
     return list;
 }
 
 } // namespace
+
+QString designPreset(title::Design design)
+{
+    return QStringLiteral("design-") + title::designId(design);
+}
 
 const QList<Preset> &all()
 {
@@ -234,7 +253,8 @@ const Preset *find(const QString &id)
 title::Style styleFor(const Preset &p)
 {
     title::Style s = p.style;
-    s.font = QFontDatabase::systemFont(QFontDatabase::GeneralFont).family();
+    if (s.design == title::Design::None)
+        s.font = QFontDatabase::systemFont(QFontDatabase::GeneralFont).family();
     s.units = title::defaultUnits();
     return s;
 }

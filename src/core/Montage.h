@@ -7,6 +7,8 @@
 // keyframes, transitions and titles, so all of it is edited by hand after.
 //
 // The same input gives the same plan; Options::seed asks for another one.
+// Each style has a taste of its own among the good moments, so two styles
+// made from the same clips don't show the same ones throughout.
 
 #include "Lyrics.h"
 #include "OutputSettings.h"
@@ -80,6 +82,11 @@ struct Song {
     int downbeat = 0;      // the first beat of a bar
 };
 
+// Options::design besides the graphic ones (title::designId): the text as an
+// ordinary heading, and the video showing through its words.
+inline constexpr const char *kPlainDesign = "plain";
+inline constexpr const char *kCutoutDesign = "cutout";
+
 // What a shot looks at.
 enum class View {
     Road,  // the way ahead
@@ -131,6 +138,7 @@ struct Style {
     QString look;                   // a built-in colour look's id (LookPresets.h)
     std::optional<double> cameraDb; // the clips' own sound under a song; none: off
     QString titlePreset;            // TitlePresets.h
+    QString design;                 // Options::design, when none is asked for
     bool wordByWord = false;        // the title's words one a beat, then all of it
     QString dateText;               // over each clip's first shot; empty: none
     // Opens black: the title's words cut out of it one by one, the video
@@ -173,6 +181,7 @@ struct Options {
     unsigned seed = 0; // 0: the best moments; others trade some for variety
     QString title;     // empty: none
     QString endTitle;
+    QString design; // how the titles are drawn; empty: the style's way
     // The words for a style that sings. Without times: one a beat.
     lyrics::Lyrics words;
     double aspect = 9.0 / 16.0; // the frame's, for how large words can be
@@ -210,6 +219,9 @@ struct Title {
     title::Cover cover; // over the whole frame, `preset` unused but for its font
     bool sung = false;  // comes and goes at once, in the upper part of the frame
     bool large = false; // as large as fits
+    // In a graphic design (`preset` is its), as large as suits it, `y` down
+    // the frame; it breaks its own lines.
+    bool designed = false;
     qint64 fadeInMs = 0;
     qint64 fadeOutMs = 0;
     float opacity = 1.0f;

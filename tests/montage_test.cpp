@@ -183,7 +183,8 @@ void testWordsAndCovers()
                     // The opening's title is gone when the words come.
                     if (!a.sung && !a.ghost && !a.cover.on() && a.text.contains(u"SUNDAY"))
                         CHECK(a.startMs + a.spanMs <= sungFrom + 1);
-                    text += a.sung || a.cover.kind == Kind::Letters;
+                    text += a.sung || a.cover.kind == Kind::Letters ||
+                            (a.designed && !a.text.contains(u"SUNDAY") && !a.text.contains(u"BYE"));
                     for (int k = i + 1; k < made.titles.size(); ++k) {
                         const Title &b = made.titles[k];
                         CHECK(!a.sung || !b.sung || a.ghost || b.ghost || a.y != b.y ||
@@ -411,6 +412,92 @@ void testOrder()
     CHECK(plan({}, {}, o).shots.isEmpty());
 }
 
+// The titles in a design, whichever the style or the caller asks for, and the
+// words of one cut out of black.
+void testDesigns()
+{
+    for (const Style &style : styles()) {
+        CHECK(title::designFromId(style.design) != title::Design::None);
+        for (const char *design : {"", "neon", kCutoutDesign, kPlainDesign}) {
+            Options o;
+            o.style = style.id;
+            o.title = QStringLiteral("SUNDAY RIDE");
+            o.endTitle = QStringLiteral("THE END");
+            o.design = QString::fromLatin1(design);
+            const Song song = steadySong(468.75, 400);
+            const Plan p = plan(clips(4), song, o);
+            checkPlan(p, clips(4), song, qPrintable(style.id + o.design));
+            const QString wanted = o.design.isEmpty() ? style.design : o.design;
+            bool end = false, word = false;
+            for (const Title &t : p.titles) {
+                const bool cut = t.cover.kind == title::Cover::Kind::Letters;
+                CHECK(!t.designed || t.preset == QStringLiteral("design-") + wanted);
+                end |= t.text.contains(QStringLiteral("END")) &&
+                       (wanted == QLatin1String(kCutoutDesign)  ? cut
+                        : wanted == QLatin1String(kPlainDesign) ? !t.designed && !cut
+                                                                : t.designed);
+                word |= cut && t.text == QStringLiteral("SUNDAY");
+            }
+            CHECK(end);
+            if (wanted == QLatin1String(kCutoutDesign) && style.words != Style::Words::Lines &&
+                style.openingWords.isEmpty())
+                CHECK(word);
+        }
+    }
+}
+
+// Two styles made from the same clips: much of what they show differs, and
+// what each shows is still the busy part of the clips.
+void testTaste()
+{
+    QList<Source> some = clips(5, 300000);
+    unsigned n = 7;
+    double all = 0.0;
+    for (Source &s : some) {
+        double level = 0.4;
+        for (int i = 0; i < int(s.durationMs / kSliceMs); ++i) {
+            n = n * 1103515245u + 12345u;
+            level = 0.9 * level + 0.1 * (double((n >> 16) & 0x7fff) / 32767.0 * 1.6 - 0.2);
+            s.energy.push_back(float(level));
+            all += level;
+        }
+    }
+    all /= 5.0 * 600.0;
+    const Song song = steadySong(468.75, 400);
+    QList<QSet<int>> shown; // the slices of each style's video
+    double picked = 0.0;
+    int slices = 0;
+    for (const Style &style : styles()) {
+        Options o;
+        o.style = style.id;
+        const Plan p = plan(some, song, o);
+        QSet<int> have;
+        qint64 from = 0;
+        for (const Shot &s : p.shots) {
+            const qint64 to = s.inMs + qint64(double(s.endMs - from) * s.speed);
+            for (qint64 at = s.inMs / kSliceMs; at <= to / kSliceMs; ++at)
+                if (at < some[s.source].energy.size()) {
+                    have.insert(s.source * 100000 + int(at));
+                    picked += some[s.source].energy[at];
+                    ++slices;
+                }
+            from = s.endMs;
+        }
+        shown.push_back(have);
+    }
+    double shared = 0.0;
+    int pairs = 0;
+    for (int i = 0; i < shown.size(); ++i)
+        for (int j = i + 1; j < shown.size(); ++j, ++pairs)
+            shared += double((shown[i] & shown[j]).size()) /
+                      double(std::min(shown[i].size(), shown[j].size()));
+    shared /= pairs;
+    std::printf("two styles share %.0f%% of what they show; activity %.2f of the clips' %.2f\n",
+                100.0 * shared, picked / slices, all);
+    CHECK(shared < 0.25);
+    CHECK(picked / slices > all);
+}
+
 void testEnergy()
 {
     orbiscore::MotionTrack t;
@@ -439,5 +526,7 @@ int main()
     testVersions();
     testOrder();
     testEnergy();
+    testDesigns();
+    testTaste();
     return modeltest::finish("montage_test");
 }

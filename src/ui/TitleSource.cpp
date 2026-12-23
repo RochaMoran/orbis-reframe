@@ -61,9 +61,11 @@ int TitleSource::stateAt(int64_t localMs) const
                          std::clamp<int64_t>(localMs * titlerender::kWindowSteps / m_spanMs, 0,
                                              titlerender::kWindowSteps))
                    : -1;
-    return m_types ? titlerender::visibleAt(titlerender::graphemeCount(textAt(localMs)), m_motion,
-                                            localMs, m_spanMs)
-                   : -1;
+    if (!m_types)
+        return -1;
+    title::Style shown = m_style;
+    shown.text = textAt(localMs);
+    return titlerender::stateAt(shown, m_motion, localMs, m_spanMs);
 }
 
 exportpipe::Still TitleSource::at(int64_t localMs)

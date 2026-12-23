@@ -165,6 +165,40 @@ struct Cover {
     bool operator==(const Cover &) const = default;
 };
 
+// A graphic design the text is drawn in instead of plainly (titledesign::draw):
+// it lays the lines out itself, in the style's font, `rgb` and `accent`, and
+// has its own way of coming on, which Motion::Kind::Type plays. The outline,
+// shadow, box, alignment and spacing are a plain title's and aren't used.
+enum class Design {
+    None,
+    Poster,
+    Speed,
+    Bars,
+    Sticker,
+    Brush,
+    Neon,
+    Comic,
+    Echo,
+    Glitch,
+    Badge,
+    Editorial
+};
+// A design's name in project files; stays the same across versions.
+inline QString designId(Design d)
+{
+    constexpr const char *kIds[] = {"",     "poster", "speed", "bars",   "sticker", "brush",
+                                    "neon", "comic",  "echo",  "glitch", "badge",   "editorial"};
+    return QString::fromLatin1(kIds[int(d)]);
+}
+// None for a name that isn't one's.
+inline Design designFromId(const QString &id)
+{
+    for (int i = 1; i <= int(Design::Editorial); ++i)
+        if (designId(Design(i)) == id)
+            return Design(i);
+    return Design::None;
+}
+
 struct Style {
     QString text;
     QString font = QStringLiteral("Sans Serif"); // family
@@ -180,6 +214,8 @@ struct Style {
     Hours hours = Hours::System;
     Units units;
     Cover cover;
+    Design design = Design::None;
+    uint32_t accent = 0xffd400; // a design's second colour
 
     static constexpr float kMinLineSpacing = 0.5f;
     static constexpr float kMaxLineSpacing = 3.0f;
@@ -190,6 +226,7 @@ struct Style {
     {
         Style s = *this;
         s.rgb &= 0xffffff;
+        s.accent &= 0xffffff;
         s.lineSpacing = std::clamp(s.lineSpacing, kMinLineSpacing, kMaxLineSpacing);
         s.letterSpacing = std::clamp(s.letterSpacing, kMinLetterSpacing, kMaxLetterSpacing);
         s.outline.width = std::clamp(s.outline.width, 0.0f, Outline::kMaxWidth);

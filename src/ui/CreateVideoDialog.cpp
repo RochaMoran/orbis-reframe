@@ -1,5 +1,8 @@
 #include "CreateVideoDialog.h"
 
+#include "DesignPreview.h"
+#include "TitleDesign.h"
+
 #include "../core/MediaPool.h"
 
 #include <QComboBox>
@@ -150,6 +153,25 @@ CreateVideoDialog::CreateVideoDialog(const QStringList &clips, const QString &so
     m_endTitle->setObjectName(QStringLiteral("montageEndTitle"));
     m_endTitle->setPlaceholderText(tr("e.g. @yourname"));
 
+    m_design = new QComboBox(this);
+    m_design->setObjectName(QStringLiteral("montageDesign"));
+    m_design->addItem(QString(), QString()); // the style's: styleChanged()
+    for (const titledesign::Info &d : titledesign::all()) {
+        m_design->addItem(d.name, d.id);
+        m_design->setItemData(m_design->count() - 1, d.toolTip, Qt::ToolTipRole);
+    }
+    m_design->addItem(tr("Video in the letters"), id(montage::kCutoutDesign));
+    m_design->setItemData(m_design->count() - 1,
+                          tr("Black, with the video showing through the words, one after the "
+                             "other on the beat."),
+                          Qt::ToolTipRole);
+    m_design->addItem(tr("Plain"), id(montage::kPlainDesign));
+    m_design->setToolTip(tr("How the title, the end title and the style's other text are drawn "
+                            "and come on. Every title can be changed afterwards."));
+    m_preview = new DesignPreview(this);
+    connect(m_design, &QComboBox::currentIndexChanged, this, &CreateVideoDialog::showDesign);
+    connect(m_title, &QLineEdit::textChanged, this, &CreateVideoDialog::showDesign);
+
     m_words = new QPlainTextEdit(this);
     m_words->setObjectName(QStringLiteral("montageWords"));
     m_words->setMaximumHeight(90);
@@ -186,6 +208,8 @@ CreateVideoDialog::CreateVideoDialog(const QStringList &clips, const QString &so
     form->addRow(tr("S&hape"), m_shape);
     form->addRow(tr("&Title"), m_title);
     form->addRow(tr("&End title"), m_endTitle);
+    form->addRow(tr("Text &design"), m_design);
+    form->addRow(QString(), m_preview);
     form->addRow(m_wordsLabel, m_wordsRow);
     form->addRow(tr("&Camera"), m_facing);
     auto *layout = new QVBoxLayout(this);
@@ -223,7 +247,20 @@ void CreateVideoDialog::styleChanged()
                        "just as they are sung. Without times they come one a beat."));
         m_title->setPlaceholderText(s->yearTitle ? tr("The year, if left empty")
                                                  : tr("e.g. SUNDAY RIDE"));
+        const titledesign::Info *d = titledesign::find(s->design);
+        m_design->setItemText(0, d ? tr("The style's: %1").arg(d->name) : tr("The style's"));
     }
+    showDesign();
+}
+
+void CreateVideoDialog::showDesign()
+{
+    QString design = m_design->currentData().toString();
+    if (const montage::Style *s = montage::findStyle(m_style->currentData().toString());
+        s && design.isEmpty())
+        design = s->design;
+    const QString text = m_title->text().trimmed();
+    m_preview->setTitle(design, text.isEmpty() ? tr("SUNDAY RIDE") : text);
 }
 
 namespace {
@@ -395,6 +432,7 @@ montageproject::Request CreateVideoDialog::request() const
     r.options.songFromMs = songFromMs().value_or(-1);
     r.options.title = m_title->text();
     r.options.endTitle = m_endTitle->text();
+    r.options.design = m_design->currentData().toString();
     r.words = m_words->toPlainText();
     r.options.words = lyrics::parse(r.words);
     return r;
@@ -426,5 +464,6 @@ void CreateVideoDialog::setRequest(const montageproject::Request &r)
     pick(m_length, int(r.options.lengthMs));
     m_title->setText(r.options.title);
     m_endTitle->setText(r.options.endTitle);
+    pick(m_design, r.options.design);
     m_words->setPlainText(r.words);
 }

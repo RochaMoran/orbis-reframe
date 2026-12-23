@@ -3122,6 +3122,24 @@ void testTitleJson()
                       QJsonDocument::fromJson(f.readAll()).object().value("version").toInt() ==
                           Project::kCoverFormatVersion);
             }
+            // In a design: a version of its own too.
+            for (int d = 1; d <= int(title::Design::Editorial); ++d) {
+                CHECK(title::designFromId(title::designId(title::Design(d))) == title::Design(d));
+                title::Style designed = look;
+                designed.design = title::Design(d);
+                designed.accent = 0x123456;
+                tl->setTrackClipTitle(id, designed);
+                QTemporaryDir dir;
+                const QString other = dir.filePath(QStringLiteral("design.orp"));
+                CHECK(p.save(other, &err));
+                Project q;
+                CHECK(q.load(other, &err));
+                CHECK(*q.timeline()->trackAt(0).clips.at(0).title == designed);
+                QFile f(other);
+                CHECK(f.open(QIODevice::ReadOnly) &&
+                      QJsonDocument::fromJson(f.readAll()).object().value("version").toInt() ==
+                          Project::kDesignFormatVersion);
+            }
             tl->setTrackClipTitle(id, look);
             CHECK(p.save(file, &err));
         }

@@ -36,6 +36,9 @@ void usage()
                 "  --length SEC      default 30\n"
                 "  --seed N          another version\n"
                 "  --title T         --end-title T\n"
+                "  --design ID       how the titles are drawn: poster, speed, bars,\n"
+                "                    sticker, brush, neon, comic, echo, glitch, badge,\n"
+                "                    editorial, cutout, plain; default: the style's\n"
                 "  --facing X        auto, road, rider\n"
                 "  --size WxH        default 1080x1920\n"
                 "  --export F.mp4    render it too\n"
@@ -89,6 +92,8 @@ int main(int argc, char **argv)
             r.options.title = v;
         else if (k == QLatin1String("--end-title"))
             r.options.endTitle = v;
+        else if (k == QLatin1String("--design"))
+            r.options.design = v;
         else if (k == QLatin1String("--facing"))
             r.facing = v == QLatin1String("road")    ? montageproject::Facing::Road
                        : v == QLatin1String("rider") ? montageproject::Facing::Rider
@@ -126,9 +131,9 @@ int main(int argc, char **argv)
             last = label;
             return true;
         });
-    montageproject::review(media, r, montageproject::stillRenderer({}),
-                           [](const QString &, double) { return true; },
-                           montageproject::faceFinder({}));
+    montageproject::review(
+        media, r, montageproject::stillRenderer({}), [](const QString &, double) { return true; },
+        montageproject::faceFinder({}));
     for (const montageproject::Media::File &f : media.files) {
         std::printf("faces %s:", qPrintable(QFileInfo(f.item.path).fileName()));
         for (const montage::Source::Face &l : f.source.faces)

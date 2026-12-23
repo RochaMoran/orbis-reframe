@@ -5811,6 +5811,25 @@ void testCreateVideo(const Ctx &c)
         const montageproject::Request got = dialog->request();
         CHECK(got.files.size() == 3 && got.song == song && got.options.lengthMs == 15000);
         CHECK(got.output.width == 1080 && got.output.height == 1920);
+        // The text's design: the style's unless one is picked, which is shown.
+        auto *design = dialog->findChild<QComboBox *>(QStringLiteral("montageDesign"));
+        auto *preview = dialog->findChild<QWidget *>(QStringLiteral("montageDesignPreview"));
+        CHECK(design && preview && got.options.design.isEmpty());
+        if (!design || !preview)
+            return dialog->reject();
+        for (int i = 0; i < design->count(); ++i) {
+            design->setCurrentIndex(i);
+            CHECK(dialog->request().options.design == design->currentData().toString());
+            const QImage shown = preview->grab().toImage();
+            CHECK(!shown.isNull());
+            montageproject::Request with = r;
+            with.options.design = design->currentData().toString();
+            design->setCurrentIndex(0);
+            dialog->setRequest(with);
+            CHECK(design->currentIndex() == i);
+        }
+        dialog->setRequest(r);
+        CHECK(design->currentIndex() == 0);
         // The song start: a time or nothing, and gone with the song.
         auto *from = dialog->findChild<QLineEdit *>(QStringLiteral("montageSongFrom"));
         auto *songs = dialog->findChild<QComboBox *>(QStringLiteral("montageSong"));

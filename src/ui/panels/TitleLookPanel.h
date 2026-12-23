@@ -5,6 +5,7 @@
 #include "../../core/Title.h"
 
 class QCheckBox;
+class QComboBox;
 class QDoubleSpinBox;
 class QLabel;
 class QPushButton;
@@ -12,9 +13,9 @@ class QSlider;
 class QWidget;
 
 // The Overlay tab's Look section: how the selected title's text is drawn
-// beyond its font -- line and letter spacing, an outline, a drop shadow and a
-// box behind it (title::Style). Lengths are shown as a share of the text
-// size, as the style keeps them.
+// beyond its font -- a graphic design (title::Design), or line and letter spacing, an outline, a
+// drop shadow and a box behind it (title::Style). Lengths are shown as a share of the text size, as
+// the style keeps them.
 //
 // Pure view like the other panels: edits go back to MainWindow as signals.
 class TitleLookPanel : public SettingsPanel {
@@ -38,6 +39,8 @@ private:
     void updateEnabled();
     void pickColor(QPushButton *button, uint32_t *rgb, const QString &caption);
 
+    QComboBox *m_design = nullptr;
+    QPushButton *m_accent = nullptr;
     QDoubleSpinBox *m_lineSpacing = nullptr;
     QDoubleSpinBox *m_letterSpacing = nullptr;
     QCheckBox *m_outline = nullptr;

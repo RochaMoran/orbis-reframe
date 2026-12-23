@@ -7,6 +7,7 @@
 
 #include <optional>
 
+class DesignPreview;
 class QComboBox;
 class QDialogButtonBox;
 class QLabel;
@@ -54,6 +55,8 @@ private:
     // isn't a time.
     std::optional<qint64> songFromMs() const;
     void styleChanged();
+    // The preview shows the design chosen, with the title as typed.
+    void showDesign();
     void validate();
 
     ClipPickList *m_clips = nullptr;
@@ -67,6 +70,8 @@ private:
     QComboBox *m_shape = nullptr;
     QComboBox *m_facing = nullptr;
     QLineEdit *m_title = nullptr;
+    QComboBox *m_design = nullptr;
+    DesignPreview *m_preview = nullptr;
     QLineEdit *m_endTitle = nullptr;
     QLabel *m_wordsLabel = nullptr;
     QWidget *m_wordsRow = nullptr;

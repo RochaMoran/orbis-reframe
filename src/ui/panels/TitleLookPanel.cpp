@@ -2,8 +2,12 @@
 
 #include "PanelFields.h"
 
+#include "../TitleDesign.h"
+
 #include <QCheckBox>
 #include <QColorDialog>
+#include <QComboBox>
+#include <QFontDatabase>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
 #include <QFrame>
@@ -34,6 +38,22 @@ TitleLookPanel::TitleLookPanel(QWidget *parent)
     : SettingsPanel(tr("Look"), parent)
 {
     const QString ofSize = QStringLiteral(" %");
+    m_design = new QComboBox(this);
+    m_design->setObjectName(QStringLiteral("titleDesign"));
+    m_design->addItem(tr("None"), int(title::Design::None));
+    for (const titledesign::Info &d : titledesign::all()) {
+        m_design->addItem(d.name, int(d.design));
+        m_design->setItemData(m_design->count() - 1, d.toolTip, Qt::ToolTipRole);
+    }
+    m_design->setToolTip(tr("A graphic design for the text: its own font, layout and colours, "
+                            "and its own way of coming on, played by the Animation section's "
+                            "Type. The fields below are for a title without one."));
+    form()->addRow(tr("Design"), m_design);
+    m_accent = new QPushButton(this);
+    m_accent->setObjectName(QStringLiteral("titleAccent"));
+    m_accent->setToolTip(tr("The design's second colour. The first is the text's, in the Text "
+                            "section."));
+    form()->addRow(tr("Second colour"), m_accent);
     m_lineSpacing = numberBox(this, title::Style::kMinLineSpacing * 100.0,
                               title::Style::kMaxLineSpacing * 100.0, 0, 5.0, ofSize);
     m_lineSpacing->setObjectName(QStringLiteral("titleLineSpacing"));
@@ -104,15 +124,31 @@ TitleLookPanel::TitleLookPanel(QWidget *parent)
     m_boxCorners->setToolTip(tr("How round the box's corners are: 50 % makes its ends round."));
     form()->addRow(tr("Corners"), cornersRow);
 
-    m_fields = {m_lineSpacing, m_letterSpacing, m_outline,        m_outlineColor,   m_outlineWidth,
-                m_shadow,      m_shadowColor,   shadowOpacityRow, m_shadowDistance, m_shadowBlur,
-                m_box,         m_boxColor,      boxOpacityRow,    m_boxPadding,     cornersRow};
+    m_fields = {m_design,         m_accent,       m_lineSpacing, m_letterSpacing, m_outline,
+                m_outlineColor,   m_outlineWidth, m_shadow,      m_shadowColor,   shadowOpacityRow,
+                m_shadowDistance, m_shadowBlur,   m_box,         m_boxColor,      boxOpacityRow,
+                m_boxPadding,     cornersRow};
 
     auto edited = [this] {
         updateEnabled();
         if (!m_updating)
             emit titleEdited(current());
     };
+    connect(m_design, &QComboBox::currentIndexChanged, this, [this, edited] {
+        if (m_updating)
+            return;
+        const auto d = title::Design(m_design->currentData().toInt());
+        m_style = titledesign::styled(m_style, d);
+        if (d == title::Design::None)
+            // The design's font went with it.
+            m_style.font = QFontDatabase::systemFont(QFontDatabase::GeneralFont).family();
+        panelfields::showColor(m_accent, m_style.accent);
+        edited();
+    });
+    connect(m_accent, &QPushButton::clicked, this, [this, edited] {
+        pickColor(m_accent, &m_style.accent, tr("Second colour"));
+        edited();
+    });
     for (QDoubleSpinBox *b : {m_lineSpacing, m_letterSpacing, m_outlineWidth, m_shadowDistance,
                               m_shadowBlur, m_boxPadding})
         connect(b, &QDoubleSpinBox::valueChanged, this, edited);
@@ -174,6 +210,12 @@ void TitleLookPanel::updateEnabled()
         w->setEnabled(m_enabled);
     if (!m_enabled)
         return;
+    if (m_style.design != title::Design::None) {
+        for (QWidget *w : m_fields)
+            w->setEnabled(w == m_design || w == m_accent);
+        return;
+    }
+    m_accent->setEnabled(false);
     for (QWidget *w :
          {static_cast<QWidget *>(m_outlineColor), static_cast<QWidget *>(m_outlineWidth)})
         w->setEnabled(m_outline->isChecked());
@@ -191,6 +233,8 @@ void TitleLookPanel::setTitle(const title::Style &s)
     m_updating = true;
     m_style = s;
     m_enabled = true;
+    m_design->setCurrentIndex(m_design->findData(int(s.design)));
+    panelfields::showColor(m_accent, s.accent);
     m_lineSpacing->setValue(s.lineSpacing * 100.0);
     m_letterSpacing->setValue(s.letterSpacing * 100.0);
     m_outline->setChecked(s.outline.on);
@@ -218,7 +262,7 @@ void TitleLookPanel::setNoTitle(const QString &hint)
 {
     m_updating = true;
     m_enabled = false;
-    for (QPushButton *b : {m_outlineColor, m_shadowColor, m_boxColor})
+    for (QPushButton *b : {m_accent, m_outlineColor, m_shadowColor, m_boxColor})
         panelfields::clearColor(b);
     updateEnabled();
     setHint(hint.isEmpty() ? tr("Select a title to change how its text is drawn.") : hint);

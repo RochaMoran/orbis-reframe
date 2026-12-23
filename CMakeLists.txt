@@ -573,6 +573,11 @@ if(FFMPEG_FOUND)
         src/ui/PictureCache.h
         src/ui/GaugeSource.cpp
         src/ui/GaugeSource.h
+        resources/fonts/fonts.qrc
+        src/ui/DesignPreview.cpp
+        src/ui/DesignPreview.h
+        src/ui/TitleDesign.cpp
+        src/ui/TitleDesign.h
         src/ui/TitlePresets.cpp
         src/ui/TitlePresets.h
         src/ui/TitleRender.cpp
@@ -709,7 +714,7 @@ if(FFMPEG_FOUND)
         src/ui/GpuSetting.cpp
         src/ui/GpuSetting.h
     )
-    set_target_properties(orbis_app PROPERTIES AUTOMOC ON)
+    set_target_properties(orbis_app PROPERTIES AUTOMOC ON AUTORCC ON)
     target_include_directories(orbis_app PUBLIC src/ui)
     # reframe_flatten pulls system FFmpeg into orbis-reframe for the export's
     # decode/reproject/encode half.
@@ -759,6 +764,8 @@ if(FFMPEG_FOUND)
     # own come with resources/models/. ncnn's is installed with ncnn, below.
     install(FILES packaging/licenses/nlohmann-json-LICENSE.MIT
         DESTINATION share/doc/orbis-reframe/licenses)
+    install(DIRECTORY resources/fonts/ DESTINATION share/doc/orbis-reframe/licenses/fonts
+        FILES_MATCHING PATTERN "*-OFL.txt")
     install(FILES external/miniaudio/LICENSE DESTINATION share/doc/orbis-reframe/licenses
         RENAME miniaudio-LICENSE)
     install(FILES lib/orbis-core/LICENSE-MIT DESTINATION share/doc/orbis-reframe/licenses
@@ -1327,6 +1334,7 @@ if(TARGET camera AND Qt6Test_FOUND)
         src/ui/panels/OverlayPanel.cpp src/ui/panels/OverlayPanel.h
         src/ui/panels/TitleTextPanel.cpp src/ui/panels/TitleTextPanel.h
         src/ui/panels/TitleLookPanel.cpp src/ui/panels/TitleLookPanel.h
+        src/ui/TitleDesign.cpp src/ui/TitleDesign.h resources/fonts/fonts.qrc
         src/ui/panels/AnimationPanel.cpp src/ui/panels/AnimationPanel.h
         src/ui/panels/GaugePanel.cpp src/ui/panels/GaugePanel.h
         src/ui/panels/TransitionPanel.cpp src/ui/panels/TransitionPanel.h

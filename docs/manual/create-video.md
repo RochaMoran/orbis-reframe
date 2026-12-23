@@ -8,6 +8,7 @@ clips and the project you had open stay as they are.
 
 - [Making one](#making-one)
 - [The styles](#the-styles)
+- [Text designs](#text-designs)
 - [How it picks the moments](#how-it-picks-the-moments)
 - [Faces](#faces)
 - [Music](#music)
@@ -59,6 +60,33 @@ until you close orbis-reframe.
 | **Rider POV** | The road and the rider by turns, and both at once with a small pane |
 | **Day Recap** | One moment of each clip, in order, with the date and time |
 
+## Text designs
+
+**Text design** sets how the title, the end title and the style's other text
+look and come on. The picture under it plays the design with your title. Left
+alone, each style uses the one that suits it.
+
+| Design | What it looks like |
+|---|---|
+| **Poster** | Huge lines of one width that rise into place |
+| **Speed** | Slanted racing letters in two tones, with streaks, that shoot in |
+| **Bars** | Each line on a slanted coloured bar |
+| **Sticker** | Fat, playful letters with a thick white edge, popping up one by one |
+| **Brush** | Brush letters over a stroke of paint |
+| **Neon** | A neon sign that flickers on |
+| **Comic** | Solid letters slamming into a burst |
+| **Echo** | The text with hollow copies running up and down from it |
+| **Glitch** | Torn into slices of cyan and red that settle |
+| **Badge** | A patch with a double frame and stars |
+| **Editorial** | A magazine's italic serifs between thin rules |
+| **Video in the letters** | Black, with the video showing through the words, one after the other on the beat |
+| **Plain** | An ordinary heading |
+
+The numbers and words cut out of the opening of *Countdown*, *Lyric Ride*,
+*Beat Drop* and *Year Recap* stay; the design is for the titles after them.
+Short titles come out largest. Every one is an ordinary title: change its
+text, colours or design in the [Overlay tab](titles.md#designs).
+
 Slow motion is used only on clips filmed at 50 frames a second or more; at 30
 it would stutter.
 
@@ -88,7 +116,13 @@ the file's own date. Pick clips from every month you want in it.
 
 ## How it picks the moments
 
-By the camera's motion sensor: corners, braking and accelerating count, and
+Each style takes its own from the good moments of your clips, and looks at them
+its own way, so two styles made from the same clips show mostly different
+footage. With few or short clips there is less to choose from, and they share
+more. The same style with the same choices gives the same video; **Another
+version** gives another.
+
+It goes by the camera's motion sensor: corners, braking and accelerating count, and
 standing still doesn't. A [highlight mark](timeline.md) set on the camera
 while filming counts most. It then looks at each shot it chose, and takes
 another where the picture is dark or the lens was covered. It doesn't know what is in the picture -- a view

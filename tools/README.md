@@ -717,7 +717,8 @@ build/make_hlg_lut --check "resources/luts/HLG to Rec.709.cube"
 clips and a song, and with `--export` the video too. It prints which way each
 clip travels, the song's tempo, and every shot with its source time and speed.
 Also where it saw faces in each clip: time, yaw, pitch and size.
-`--song-start S` plays the song from there instead of where it picks up.
+`--song-start S` plays the song from there instead of where it picks up, and
+`--design ID` draws the titles in that design (`src/ui/TitleDesign.cpp`).
 
 **When:** changing a style, the planner (`src/core/Montage.cpp`) or the beat
 finder. Look at the video on real clips; the tests only check that the cuts

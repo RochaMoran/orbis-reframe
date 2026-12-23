@@ -825,6 +825,10 @@ json titleToJson(const title::Style &t)
         j["speedUnit"] = "mph";
     if (t.units.altitude != plain.units.altitude)
         j["altitudeUnit"] = "ft";
+    if (t.design != title::Design::None) {
+        j["design"] = title::designId(t.design).toStdString();
+        j["accent"] = colorToJson(t.accent);
+    }
     if (t.cover.on()) {
         using Kind = title::Cover::Kind;
         const title::Cover &c = t.cover;
@@ -956,6 +960,8 @@ title::Style titleFromJson(const json &j, int version)
         t.box.padding = o.value("padding", t.box.padding);
         t.box.cornerRadius = o.value("cornerRadius", t.box.cornerRadius);
     }
+    t.design = title::designFromId(QString::fromStdString(j.value("design", std::string())));
+    t.accent = colorFromJson(j, "accent", t.accent);
     if (j.contains("cover") && j.at("cover").is_object()) {
         using Kind = title::Cover::Kind;
         const json &o = j.at("cover");
@@ -2060,6 +2066,7 @@ QByteArray Project::buildDocument(const QDir *projectDir) const
 
     json tracks = json::array();
     bool anyTitle = false;
+    bool anyDesign = false;      // a title in a design (title::Design)
     bool anyCover = false;       // a title covering the frame (title::Cover)
     bool anyStyledTitle = false; // outline, shadow, box, alignment or spacing
     bool anyMotion = false;
@@ -2073,6 +2080,7 @@ QByteArray Project::buildDocument(const QDir *projectDir) const
         for (const TrackClip &c : t.clips) {
             if (video) {
                 anyTitle |= c.isTitle();
+                anyDesign |= c.isTitle() && c.title->design != title::Design::None;
                 anyCover |= c.isTitle() && c.title->cover.on();
                 anyStyledTitle |= c.isTitle() && styledTitle(*c.title);
                 anyMotion |= !c.motion.isNone();
@@ -2192,7 +2200,8 @@ QByteArray Project::buildDocument(const QDir *projectDir) const
     }
     json doc = {
         {"format", kFormatTag},
-        {"version", anyCover                               ? kCoverFormatVersion
+        {"version", anyDesign                              ? kDesignFormatVersion
+                    : anyCover                             ? kCoverFormatVersion
                     : anyInsetPane                         ? kInsetPaneFormatVersion
                     : anyKeyGroup                          ? kKeyGroupsFormatVersion
                     : anyMediaSettings                     ? kMediaSettingsFormatVersion

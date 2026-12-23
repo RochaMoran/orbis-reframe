@@ -12,6 +12,7 @@
 #include "PrivacyBlur.h"
 #include "ReframeExportController.h"
 #include "StabilizerCache.h"
+#include "TitleDesign.h"
 #include "TitleRender.h"
 #include "GaugeRender.h"
 #include "GaugeSource.h"
@@ -23,6 +24,7 @@
 #include "../core/ProjectFolder.h"
 #include "../core/Timeline.h"
 
+#include <QFontDatabase>
 #include <QGuiApplication>
 #include <QDir>
 #include <QFile>
@@ -462,6 +464,39 @@ void testTypeOn()
                 break;
             }
         CHECK(src.nextChange(t) == expect);
+    }
+    // The graphic designs: one size however far on they are, more to see at
+    // rest than at the start, and a step a frame while they come on.
+    const auto ink = [](const titlerender::Picture &p) {
+        qint64 sum = 0;
+        for (size_t i = 3; p.rgba && i < p.rgba->size(); i += 4)
+            sum += (*p.rgba)[i];
+        return sum;
+    };
+    // A font that isn't installed never comes out as one of theirs.
+    for (const char *missing : {"Sans Serif", "No Such Font"}) {
+        const QString used = titledesign::familyFor(QString::fromLatin1(missing));
+        for (const titledesign::Info &d : titledesign::all())
+            CHECK(used != d.font);
+    }
+    for (const titledesign::Info &d : titledesign::all()) {
+        title::Style s = titledesign::styled({}, d.design);
+        CHECK(QFontDatabase::families().contains(d.font) && s.font == d.font);
+        CHECK(titlerender::render(s, 40).empty()); // no text
+        for (const char *text : {"GO", "RUTA AL VOLC\xc3\x81N\ncon los panas", "@name"}) {
+            s.text = QString::fromUtf8(text);
+            const titlerender::Picture rest = titlerender::render(s, 40);
+            CHECK(!rest.empty() && ink(rest) > 0);
+            for (int step : {0, 300, 1000, 1700}) {
+                const titlerender::Picture p = titlerender::render(s, 40, step);
+                CHECK(p.width == rest.width && p.height == rest.height);
+                CHECK(step > 0 || ink(p) < ink(rest) / 3);
+            }
+            CHECK(titlerender::render(s, 40, titlerender::kWindowSteps).rgba == rest.rgba);
+        }
+        TitleSource on(s, m, 3000, 40, 1920, 1080);
+        CHECK(on.stateAt(0) == 0 && on.stateAt(1500) == -1 && on.nextChange(1200) > 1200);
+        CHECK(on.nextChange(0) == 16);
     }
     // A title that doesn't type: one picture, today's.
     TitleSource still(style, slide, 3000, 40, 1920, 1080);

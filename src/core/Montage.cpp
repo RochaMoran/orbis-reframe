@@ -70,6 +70,7 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("lyric-ride");
+        s.design = id("neon");
         s.pulse = 0.03;
         s.pulseEvery = 4;
         s.followsSong = true;
@@ -94,6 +95,7 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("velocity");
+        s.design = id("speed");
         s.words = Style::Words::Stacked;
         s.pulse = 0.035;
         s.followsSong = true;
@@ -123,6 +125,7 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("beat-drop");
+        s.design = id("comic");
         s.pulse = 0.045;
         s.followsSong = true;
         s.ridesFirst = true;
@@ -153,6 +156,7 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("glitch-hype");
+        s.design = id("glitch");
         s.pulse = 0.045;
         s.followsSong = true;
         s.ridesFirst = true;
@@ -183,6 +187,7 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("year-recap");
+        s.design = id("echo");
         s.largeTitles = true;
         s.name = tr("Year Recap");
         s.toolTip = tr("Your year in one video: opens with the video inside the year, then goes "
@@ -209,6 +214,7 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("kinetic-type");
+        s.design = id("poster");
         s.name = tr("Kinetic Type");
         s.toolTip = tr("The song's words build up line by line in white and yellow over fast "
                        "riding shots that jump on the beat.");
@@ -236,6 +242,7 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("sing-along");
+        s.design = id("sticker");
         s.name = tr("Sing Along");
         s.toolTip = tr("One clip without a cut and the song's words a few at a time, each lit up "
                        "as it is sung.");
@@ -260,6 +267,7 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("freeze-frame");
+        s.design = id("brush");
         s.name = tr("Freeze Frame");
         s.toolTip = tr("The picture stops in black and white and your text slides in, then the "
                        "ride goes on. One line of text for each stop.");
@@ -293,6 +301,7 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("countdown");
+        s.design = id("bars");
         s.name = tr("Countdown");
         s.toolTip = tr("3, 2, 1 with the video inside the numbers, and off into fast cuts on the "
                        "beat.");
@@ -328,6 +337,7 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("trailer");
+        s.design = id("editorial");
         s.name = tr("Movie Trailer");
         s.toolTip = tr("Slow shots between black bars, cards with the video inside your lines of "
                        "text, and a faster end before the title.");
@@ -363,6 +373,7 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("dual-cam");
+        s.design = id("badge");
         s.name = tr("Dual Cam");
         s.toolTip = tr("The road and the rider at once, half the frame each, broken up by full "
                        "shots on the beat.");
@@ -392,6 +403,7 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("moto-hype");
+        s.design = id("speed");
         s.name = tr("Moto Hype");
         s.toolTip = tr("Fast cuts on the beat, whips from one clip to the next, stretches that "
                        "race and drop to real time, and a big title.");
@@ -421,6 +433,7 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("road-trip");
+        s.design = id("brush");
         s.name = tr("Road Trip");
         s.toolTip = tr("The places you passed, in the order you did: planets, slow sweeps, "
                        "crossfades, and the date over each clip.");
@@ -446,6 +459,7 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("cinematic");
+        s.design = id("editorial");
         s.name = tr("Cinematic");
         s.toolTip = tr("Long takes, slow moves, faded film colours and a quiet title, with dips "
                        "to black.");
@@ -468,6 +482,7 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("rider-pov");
+        s.design = id("bars");
         s.name = tr("Rider POV");
         s.toolTip = tr("The road and the rider by turns, and both at once with a small pane in "
                        "the corner.");
@@ -489,6 +504,7 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("day-recap");
+        s.design = id("badge");
         s.name = tr("Day Recap");
         s.toolTip = tr("The best moment of each clip, in the order you filmed them, with the time "
                        "of day.");
@@ -511,8 +527,10 @@ QList<Style> makeStyles()
 // Random numbers that come out the same with every standard library.
 class Dice {
 public:
-    explicit Dice(unsigned seed)
-        : m_engine(seed * 7919u + 17u)
+    // Another run of numbers for each seed and each `of` (a style's id).
+    Dice(unsigned seed, const QString &of)
+        : m_engine(std::accumulate(of.begin(), of.end(), seed * 7919u + 17u,
+                                   [](unsigned h, QChar c) { return h * 31u + c.unicode(); }))
     {
     }
     double unit() { return double(m_engine()) / 4294967296.0; }
@@ -732,6 +750,12 @@ double faceYaw(const Source &s)
     return std::atan2(y, x) * 180.0 / std::numbers::pi;
 }
 
+// More than a clear bend counts no more: the wildest motion in a clip is
+// often the camera or the parked bike being handled, and would win every time.
+constexpr float kMostEnergy = 0.7f;
+// Getting going and pulling up: this much at either end of a long clip.
+constexpr qint64 kEndsMs = 25000;
+
 // How much is worth seeing in [from, from + span] of `s`.
 class Scores {
 public:
@@ -740,7 +764,7 @@ public:
         , m_sum(1, 0.0)
     {
         for (float e : s.energy)
-            m_sum.push_back(m_sum.back() + e);
+            m_sum.push_back(m_sum.back() + std::min(e, kMostEnergy));
     }
     double of(qint64 fromMs, qint64 spanMs, double yawDeg, bool face) const
     {
@@ -771,6 +795,9 @@ public:
         // Hands on the camera at either end of a clip.
         if (m_source.durationMs > 15000 && (fromMs < 3000 || toMs > m_source.durationMs - 3000))
             score -= 1.0;
+        else if (m_source.durationMs > 6 * kEndsMs &&
+                 (fromMs < kEndsMs || toMs > m_source.durationMs - kEndsMs))
+            score -= 0.5;
         return score;
     }
 
@@ -778,6 +805,14 @@ private:
     const Source &m_source;
     QList<double> m_sum;
 };
+
+// How far chance goes in choosing a moment: as much as a gentle bend is worth
+// over a straight, so that each style (Dice) takes other good moments of the
+// same clips, and none a poor one. It leans to whole stretches of a clip: by
+// chance each moment on its own, the same peaks would win with their neighbours.
+constexpr double kStyleTaste = 0.7;
+constexpr double kSeedTaste = 0.9; // another version's
+constexpr qint64 kTasteMs = 10000;
 
 // What a shot needs of its source.
 struct Wanted {
@@ -804,10 +839,13 @@ QList<qint64> moments(const Source &s, const QList<Wanted> &shots, bool inOrder,
             qint64 at;
             double score;
         };
+        QList<double> taste;
+        for (qint64 at = 0; at <= to; at += kTasteMs)
+            taste.push_back((best ? kStyleTaste : kSeedTaste) * dice.unit());
         QList<Candidate> all;
         for (qint64 at = from; at <= to; at += kSliceMs)
             all.push_back({at, scores.of(at, span, shots[k].yawDeg, shots[k].face) +
-                                   (best ? 0.05 : 0.7) * dice.unit()});
+                                   taste[at / kTasteMs] + 0.05 * dice.unit()});
         // Apart from the others by a share of the clip, by less if that
         // leaves nothing, at last not at all.
         double apart = inOrder ? 0.0 : double(s.durationMs) / (2.5 * count);
@@ -1106,7 +1144,7 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
         if (rides.size() >= (style.order == Style::Order::OneTake ? 1 : 2))
             usable = rides;
     }
-    Dice dice(options.seed);
+    Dice dice(options.seed, style.id);
     const bool best = options.seed == 0;
 
     const bool oneTake = style.order == Style::Order::OneTake;
@@ -1368,6 +1406,20 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
         out.titles.push_back(t);
         return out.titles.last();
     };
+    // The design titles are drawn in: the one asked for, or the style's.
+    const QString design = options.design.isEmpty() ? style.design : options.design;
+    const bool cutWords = design == id(kCutoutDesign);
+    const bool designed = !cutWords && design != id(kPlainDesign) && !design.isEmpty();
+    const QString titlePreset = designed ? id("design-") + design : style.titlePreset;
+    // One in the design, `y` down the frame.
+    const auto dress = [&](Title &t, float y) {
+        t.large = style.largeTitles;
+        t.designed = designed;
+        if (designed)
+            t.y = y;
+    };
+    // On an upright frame the middle is where the faces are.
+    const float titleY = options.aspect < 1.0 ? 0.66f : 0.6f;
     const auto flashAt = [&](double atMs) {
         const double end = std::min(atMs + kFlashMs, ms(allBeats));
         if (end - atMs < 100.0)
@@ -1432,7 +1484,8 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
             if (!title.isEmpty()) {
                 const double to = ms(std::min(drop + 4, allBeats));
                 out.titles.push_back({qint64(std::llround(endMs)), qint64(std::llround(to - endMs)),
-                                      style.titlePreset, title});
+                                      titlePreset, title});
+                dress(out.titles.last(), titleY);
                 out.titles.last().large = true;
             }
         } else {
@@ -1483,7 +1536,8 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
             const bool last = cards && k + 1 == at.size();
             if (last ? false : cards && lines.size() == 1 && !title.isEmpty())
                 continue;
-            const QString text = wrapped(last ? lines.takeLast() : lines.takeFirst(), lineLetters);
+            const QString line = last ? lines.takeLast() : lines.takeFirst();
+            const QString text = wrapped(line, lineLetters);
             if (cards) {
                 Title &t = cover(ms(p.from), ms(p.to), title::Cover::Kind::Letters);
                 t.text = text;
@@ -1494,6 +1548,13 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
             Title t;
             t.startMs = std::llround(fromMs);
             t.spanMs = std::llround(ms(p.to)) - t.startMs;
+            if (designed) {
+                t.preset = titlePreset;
+                t.text = line;
+                dress(t, 0.7f);
+                out.titles.push_back(t);
+                continue;
+            }
             t.preset = style.titlePreset;
             t.text = text;
             t.sung = t.coloured = true;
@@ -1527,12 +1588,13 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
             Title t;
             t.startMs = std::llround(ms(placed[i].from));
             t.spanMs = std::llround(ms(std::min(placed[i].from + 3, allBeats))) - t.startMs;
-            t.preset = id("heading-pop");
+            t.preset = designed ? titlePreset : id("heading-pop");
             t.text = QLocale().standaloneMonthName(s.month).toUpper();
+            dress(t, titleY);
             t.large = true;
             // Not over the one before, where a month is a shot or two.
             for (Title &o : out.titles)
-                if (o.large && o.startMs + o.spanMs > t.startMs)
+                if ((o.large || o.designed) && o.startMs + o.spanMs > t.startMs)
                     o.spanMs = t.startMs - o.startMs;
             out.titles.push_back(t);
         }
@@ -1661,17 +1723,29 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
         const int end = titleEnd;
         const QStringList words = title.split(QLatin1Char(' '), Qt::SkipEmptyParts);
         int at = 0;
-        if (style.wordByWord && words.size() >= 2 && words.size() <= 4 && end > words.size() + 1)
+        if (cutWords) {
+            // The video inside its words, one after the other, on the beat.
+            const int shown = std::min<int>(int(words.size()), std::max(1, end));
+            const int each = std::clamp(end / shown, 1, 2);
+            for (int i = 0; i < shown; ++i, at += each) {
+                Title &t = cover(ms(at), ms(at + each), title::Cover::Kind::Letters);
+                t.text = i + 1 < shown ? words[i] : words.mid(i).join(QLatin1Char('\n'));
+            }
+            flashAt(ms(at));
+        }
+        if (!cutWords && style.wordByWord && words.size() >= 2 && words.size() <= 4 &&
+            end > words.size() + 1)
             for (const QString &w : words) {
                 out.titles.push_back({qint64(std::llround(ms(at))),
-                                      qint64(std::llround(ms(at + 1) - ms(at))), style.titlePreset,
-                                      w});
-                out.titles.last().large = style.largeTitles;
+                                      qint64(std::llround(ms(at + 1) - ms(at))), titlePreset, w});
+                dress(out.titles.last(), titleY);
                 ++at;
             }
-        out.titles.push_back({qint64(std::llround(ms(at))), qint64(std::llround(ms(end) - ms(at))),
-                              style.titlePreset, title});
-        out.titles.last().large = style.largeTitles;
+        if (!cutWords) {
+            out.titles.push_back({qint64(std::llround(ms(at))),
+                                  qint64(std::llround(ms(end) - ms(at))), titlePreset, title});
+            dress(out.titles.last(), titleY);
+        }
     }
     if (const QString endTitle = title::escapeBraces(options.endTitle.trimmed());
         !endTitle.isEmpty()) {
@@ -1683,18 +1757,25 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
             if (t.sung)
                 t.spanMs = std::min(t.spanMs, qint64(std::llround(from)) - t.startMs);
         out.titles.removeIf([](const Title &t) { return t.sung && t.spanMs < 100; });
-        out.titles.push_back({qint64(std::llround(from)), qint64(std::llround(ms(last.to) - from)),
-                              style.titlePreset, endTitle});
-        out.titles.last().large = style.largeTitles;
+        if (cutWords) {
+            Title &t = cover(from, ms(last.to), title::Cover::Kind::Letters);
+            t.text = wrapped(endTitle, lineLetters);
+            t.fadeInMs = std::min<qint64>(250, t.spanMs / 4);
+        } else {
+            out.titles.push_back({qint64(std::llround(from)),
+                                  qint64(std::llround(ms(last.to) - from)), titlePreset, endTitle});
+            // Clear of the face it ends on.
+            dress(out.titles.last(), out.shots.last().face ? titleY + 0.08f : 0.5f);
+        }
     }
     for (Title &t : out.titles)
-        if (t.large)
+        if (t.large && !t.designed) // (a design breaks its own lines)
             t.text = wrapped(t.text, lineLetters);
     if (style.glitch) {
         // Two copies in cyan and red, jumping out from under it as it comes.
         const QList<Title> plain = out.titles;
         for (const Title &t : plain) {
-            if (t.cover.on() || t.text.isEmpty())
+            if (t.cover.on() || t.designed || t.text.isEmpty())
                 continue;
             constexpr float kJumps[] = {0.022f, -0.014f, 0.008f};
             for (int j = 0; j < 3 && (j + 1) * 100 <= t.spanMs; ++j)

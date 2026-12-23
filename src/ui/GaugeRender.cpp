@@ -2,6 +2,7 @@
 
 #include "OverlayText.h"
 #include "PictureCache.h"
+#include "TitleDesign.h"
 
 #include <QFont>
 #include <QFontMetricsF>
@@ -111,7 +112,7 @@ QColor rgbColor(uint32_t rgb, double alpha = 1.0)
 
 QFont fontAt(const gauge::Style &s, double px, bool bold)
 {
-    QFont f(s.font);
+    QFont f(titledesign::familyFor(s.font));
     f.setPixelSize(std::max(1, int(std::lround(px))));
     f.setBold(bold);
     // Every digit as wide: the number doesn't shift as it changes.

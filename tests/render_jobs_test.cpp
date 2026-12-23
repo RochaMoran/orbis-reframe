@@ -1932,6 +1932,11 @@ void testTransitions()
     t.setTransition(a, Transition::Type::Crossfade, 1000); // the cut at 8 s
     t.setTransition(b, Transition::Type::Crossfade, 2000); // the cut at 13 s
 
+    // The export cuts into a crossfade at its exact time.
+    const PrivacyBlur noBlur;
+    CHECK(!renderjobs::clipJob(t.clipAt(0), t, noBlur).crossfadeIn);
+    CHECK(renderjobs::clipJob(t.clipAt(1), t, noBlur).crossfadeIn);
+
     const std::vector<renderjobs::TransitionLayer> layers = renderjobs::transitionLayers(t);
     CHECK(layers.size() == 4);
     if (layers.size() != 4)

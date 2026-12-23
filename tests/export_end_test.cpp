@@ -9,7 +9,8 @@
 //
 // And its start: an in-point between two frames, or a split there, shows each
 // source frame once, from the one nearest the in-point; with the privacy blur,
-// none from before the in-point. Needs a hardware encoder (77, skipped,
+// none from before its plates were looked for. And the cuts: each clip shows
+// its own frames only, all of them. Needs a hardware encoder (77, skipped,
 // without).
 
 #include "PrivacyBlur.h"
@@ -33,6 +34,7 @@ extern "C" {
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -53,11 +55,12 @@ constexpr int kFps = 25;
 
 // A lens's file: an MP4 under the camera's name. Frame f is a flat picture of
 // luma 40 + 3 f, so the brightness of an exported frame tells which it shows.
-bool writeLens(const std::string &path, int frames)
+bool writeLens(const std::string &path, int frames, int fps, int fpsDen)
 {
     testmedia::VideoSpec spec;
     spec.width = spec.height = 64;
-    spec.fps = kFps;
+    spec.fps = fps;
+    spec.fpsDen = fpsDen;
     spec.frames = frames;
     spec.luma = [](int f, int, int) { return uint8_t(40 + 3 * f); };
     spec.h264 = true; // for the GPU's decoder, which the all-GPU path needs
@@ -72,12 +75,13 @@ bool writeLens(const std::string &path, int frames)
 
 // A ONE X2 take (the smallest a reader takes as a 360 clip): lens 0 with a
 // cut-down trailer, lens 1 a frame shorter, as the camera writes them.
-std::string writeTake(const std::filesystem::path &dir)
+std::string writeTake(const std::filesystem::path &dir, int fps = kFps, int fpsDen = 1)
 {
+    std::filesystem::create_directories(dir);
     const std::string lead = (dir / "VID_20250816_103807_00_001.insv").string();
     const std::string second = (dir / "VID_20250816_103807_10_001.insv").string();
-    CHECK(writeLens(lead, 50));
-    CHECK(writeLens(second, 49));
+    CHECK(writeLens(lead, 50, fps, fpsDen));
+    CHECK(writeLens(second, 49, fps, fpsDen));
     testtrailer::Bytes meta;
     meta.pbString(1, "IXSE0000000001").pbString(2, "Insta360 ONE X2").pbString(3, "v1.0.92_build1");
     meta.pbVarint(24, 4407);
@@ -166,7 +170,8 @@ struct Result {
 // `tl` exported at `fps`, `width` x 160: all of it, or [fromMs, toMs).
 // `blur`: with the privacy blur on, without a plate anywhere.
 Result exportTimeline(const Timeline &tl, double fps, int width, const QString &out,
-                      qint64 fromMs = 0, qint64 toMs = 0, bool blur = false)
+                      qint64 fromMs = 0, qint64 toMs = 0, bool blur = false,
+                      std::optional<qint64> blurFromMs = std::nullopt)
 {
     const PrivacyBlur privacy;
     ReframeExportController::Request req;
@@ -178,8 +183,10 @@ Result exportTimeline(const Timeline &tl, double fps, int width, const QString &
     req.bitrateKbps = 4000;
     for (int i = 0; i < tl.count(); ++i) {
         req.clips.push_back(renderjobs::clipJob(tl.clipAt(i), tl, privacy));
-        if (blur)
+        if (blur) {
             req.clips.back().blur = [](int64_t, std::vector<orbiscore::BlurQuad> &) { };
+            req.clips.back().blurFromMs = blurFromMs;
+        }
     }
     req.outPath = out;
     req.fromMs = fromMs;
@@ -208,18 +215,20 @@ Result exportTake(const std::string &take, qint64 timelineMs, double fps, int wi
 }
 
 // The source frame each output frame shows, for the take cut into `parts`
-// (in and out, ms, as a saved project has them) one after the other, at the take's own rate.
-// `lumas`: the whole take's export, frame by frame.
+// (in and out, ms, as a saved project has them) one after the other, at the
+// take's own rate. `lumas`: the whole take's export, frame by frame.
 std::vector<int> shownFrames(const std::string &take, const std::vector<double> &lumas,
                              const std::vector<std::pair<qint64, qint64>> &parts, int width,
-                             const QString &out, bool blur = false)
+                             const QString &out, bool blur = false,
+                             std::optional<qint64> blurFromMs = std::nullopt, double fps = kFps)
 {
     Timeline tl;
     for (const auto &[in, end] : parts) {
-        const int id = tl.insertClip(tl.count(), QString::fromStdString(take), 1960, kFps, 128, 64);
+        const int id = tl.insertClip(tl.count(), QString::fromStdString(take),
+                                     std::llround(49000.0 / fps), fps, 128, 64);
         tl.setClipTrims(id, in, end);
     }
-    CHECK(exportTimeline(tl, kFps, width, out, 0, 0, blur).ok);
+    CHECK(exportTimeline(tl, fps, width, out, 0, 0, blur, blurFromMs).ok);
     std::vector<int> shown;
     for (const double l : frameLumas(out)) {
         const auto closest = std::min_element(lumas.begin(), lumas.end(), [l](double a, double b) {
@@ -264,6 +273,7 @@ int main(int argc, char **argv)
     QTemporaryDir tmp;
     CHECK(tmp.isValid());
     const std::string take = writeTake(tmp.path().toStdString());
+    const std::string ntscTake = writeTake(tmp.path().toStdString() + "/ntsc", 30000, 1001);
     stitch::ClipProbe probe;
     std::string err;
     CHECK(stitch::ProbeClip(take, probe, err));
@@ -337,6 +347,29 @@ int main(int argc, char **argv)
         const std::vector<int> blurred = shown({{404, 804}}, true);
         CHECK(blurred.size() == 10 && blurred[0] == 11);
         CHECK(shown({{400, 800}}, true) == run(10, 10));
+        // Unless they were looked for a frame earlier.
+        CHECK(shownFrames(take, lumas, {{404, 804}}, width, out, true, 364) == run(10, 10));
+
+        // Cuts at 29.97 fps, where a frame's time isn't a whole ms and the
+        // clips' starts drift off the output's frames: each clip still shows
+        // its own frames, none from its out-point on and none missing.
+        constexpr double kNtsc = 30000.0 / 1001.0;
+        Timeline whole;
+        whole.insertClip(0, QString::fromStdString(ntscTake), 1635, kNtsc, 128, 64);
+        CHECK(exportTimeline(whole, kNtsc, width, out).ok);
+        const std::vector<double> ntscLumas = frameLumas(out);
+        CHECK(ntscLumas.size() == 49);
+        const auto frameMs = [](int f) { return qint64(std::llround(f * 1000.0 / kNtsc)); };
+        std::vector<std::pair<qint64, qint64>> cuts;
+        std::vector<int> want;
+        for (const auto &[from, to] : std::vector<std::pair<int, int>>{
+                 {1, 9}, {4, 13}, {13, 20}, {20, 27}, {7, 16}, {31, 39}, {2, 12}, {28, 41}}) {
+            cuts.emplace_back(frameMs(from), frameMs(to));
+            const std::vector<int> frames = run(from, to - from);
+            want.insert(want.end(), frames.begin(), frames.end());
+        }
+        CHECK(shownFrames(ntscTake, ntscLumas, cuts, width, out, false, std::nullopt, kNtsc) ==
+              want);
     }
 
     std::printf(g_failures ? "export_end_test: %d FAILED\n" : "export_end_test: all passed\n",

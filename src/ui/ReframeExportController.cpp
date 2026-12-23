@@ -269,8 +269,16 @@ void ReframeExportController::run(const Request &req)
     // frame apart, one clip would show at full strength in the middle of a
     // crossfade -- and it doesn't drift by rounding each clip's length on
     // its own. Also each clip's weight for the one progress bar.
+    //
+    // The clips' places on the timeline are in whole ms, so a clip can start
+    // a few ms after the output frame it was cut for. It takes that frame all
+    // the same, up to a quarter of a frame early: left to the clip before,
+    // that one would run on to the frame at its out-point, and this one lose
+    // its first. Not into a crossfade, for the reason above, nor into a flat
+    // clip, whose picture isn't drawn before its time.
     const double outFrameMs = 1000.0 / req.fps;
-    const auto frameAtOrAfter = [outFrameMs](int64_t ms) {
+    const double earlyMs = outFrameMs / 4.0;
+    const auto frameAtOrAfter = [outFrameMs](double ms) {
         int64_t k = std::max<int64_t>(0, static_cast<int64_t>(std::ceil(ms / outFrameMs)));
         while (k > 0 && std::llround((k - 1) * outFrameMs) >= ms)
             --k;
@@ -287,16 +295,23 @@ void ReframeExportController::run(const Request &req)
         // Its span on the timeline, at its speed (ClipItem::timelineDurationMs).
         const int64_t endMs = startMs + std::llround((c.trimOutMs - c.trimInMs) / c.speed);
         clipStartMs[i] = startMs;
-        firstFrame[i] = frameAtOrAfter(startMs);
-        frames[i] = std::max<int64_t>(0, frameAtOrAfter(endMs) - firstFrame[i]);
+        firstFrame[i] = i > 0 ? firstFrame[i - 1] + frames[i - 1] : 0;
+        const bool exactEnd = i + 1 < n && (req.clips[i + 1].flat || req.clips[i + 1].crossfadeIn);
+        const double untilMs = double(endMs) - (exactEnd ? 0.0 : earlyMs);
+        frames[i] = std::max<int64_t>(0, frameAtOrAfter(untilMs) - firstFrame[i]);
         startMs = endMs;
     }
     // The window (Request::fromMs / toMs) on the timeline's frames: output
     // frame k is timeline frame k0 + k. Each clip writes its frames
     // [skip, limit) of the ones it fills; one outside the window none.
-    const int64_t k0 = req.fromMs > 0 ? frameAtOrAfter(req.fromMs) : 0;
-    const int64_t kEnd =
-        req.toMs > 0 ? frameAtOrAfter(req.toMs) : std::numeric_limits<int64_t>::max();
+    // One that starts or ends at a cut does so on the cut's frame.
+    const auto windowFrame = [&](int64_t ms) {
+        const auto cut = std::find(clipStartMs.begin(), clipStartMs.end(), ms);
+        return cut != clipStartMs.end() ? firstFrame[size_t(cut - clipStartMs.begin())]
+                                        : frameAtOrAfter(double(ms));
+    };
+    const int64_t k0 = req.fromMs > 0 ? windowFrame(req.fromMs) : 0;
+    const int64_t kEnd = req.toMs > 0 ? windowFrame(req.toMs) : std::numeric_limits<int64_t>::max();
     std::vector<int64_t> skip(n), limit(n);
     for (int i = 0; i < n; ++i) {
         skip[i] = std::clamp<int64_t>(k0 - firstFrame[i], 0, frames[i]);
@@ -529,7 +544,8 @@ void ReframeExportController::run(const Request &req)
         const double srcHalfMs = 500.0 / probe.fps;
         auto targetSrcUs = [&](int64_t k) {
             const double ms = (firstFrame[i] + k) * outFrameMs;
-            return (c.trimInMs + (ms - clipStartMs[i]) * c.speed) * 1000.0;
+            // (Its first frame can come a little before its start: earlyMs.)
+            return (c.trimInMs + std::max(0.0, ms - clipStartMs[i]) * c.speed) * 1000.0;
         };
         eqW &= ~1;
         stitch::PreviewStitchConfig sc;

@@ -704,6 +704,9 @@ ReframeExportController::ClipJob clipJob(const ClipItem &c, const Timeline &time
     job.colorGrade = c.renderGrade();
     job.blur = privacy.blurFor(c);
     job.blurFromMs = privacy.blurredFromMs(c);
+    if (const int i = timeline.indexOfId(c.id); i > 0)
+        if (const Transition *t = timeline.transitionAfter(timeline.clipAt(i - 1).id))
+            job.crossfadeIn = t->usesHandles();
     job.lensGuard = c.sourceStitch.lensGuard;
     job.lensCalibration = c.sourceStitch.lensCalibration;
     job.stitchMethod = c.sourceStitch.stitchMethod;

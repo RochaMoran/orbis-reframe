@@ -38,6 +38,15 @@ StitchingPanel::StitchingPanel(QWidget *parent)
     m_cameraStitched->hide();
     form()->addRow(m_cameraStitched);
 
+    m_applyToAll = new QPushButton(tr("Apply to all clips"), this);
+    m_applyToAll->setObjectName(QStringLiteral("stitchApplyToAll"));
+    m_applyToAll->setToolTip(tr("Give every 360° video in the project these stitching settings, "
+                                "on the timeline or not: for footage all filmed with the same "
+                                "lens guards."));
+    form()->addRow(m_applyToAll);
+    connect(m_applyToAll, &QPushButton::clicked, this, &StitchingPanel::applyToAllRequested);
+
+    addMoreOptions();
     // Order matches stitch::PreviewStitchConfig::Method.
     m_method = new QComboBox(this);
     m_method->setObjectName(QStringLiteral("stitchMethod"));
@@ -106,29 +115,17 @@ StitchingPanel::StitchingPanel(QWidget *parent)
 
     m_seamStatus = new QLabel(this);
     m_seamStatus->setWordWrap(true);
-    m_seamStatus->hide();
     form()->addRow(m_seamStatus);
+    setRowShown(m_seamStatus, false);
 
-    auto *buttonRow = new QWidget(this);
-    auto *buttons = new QHBoxLayout(buttonRow);
-    buttons->setContentsMargins(0, 0, 0, 0);
-    m_applyToAll = new QPushButton(tr("Apply to all clips"), buttonRow);
-    m_applyToAll->setObjectName(QStringLiteral("stitchApplyToAll"));
-    m_applyToAll->setToolTip(tr("Give every 360° video in the project these stitching settings, "
-                                "on the timeline or not: for footage all filmed with the same "
-                                "lens guards."));
-    buttons->addWidget(m_applyToAll);
-    m_calibrate = new QPushButton(tr("Calibrate lenses…"), buttonRow);
+    m_calibrate = new QPushButton(tr("Calibrate lenses…"), this);
     m_calibrate->setObjectName(QStringLiteral("stitchCalibrate"));
     m_calibrate->setToolTip(tr("Measure your camera's lenses with a chart on your monitor, so "
                                "the two pictures line up better than with the lens model the "
                                "camera records."));
     m_calibrateTip = m_calibrate->toolTip();
-    buttons->addWidget(m_calibrate);
-    buttons->addStretch(1);
+    form()->addRow(m_calibrate);
     connect(m_calibrate, &QPushButton::clicked, this, &StitchingPanel::calibrateRequested);
-    form()->addRow(buttonRow);
-    connect(m_applyToAll, &QPushButton::clicked, this, &StitchingPanel::applyToAllRequested);
 
     setHint(tr("How this clip's two lens pictures are joined into the 360° view, in playback, "
                "screenshots and export. Every clip cut from the same file shares them. The "
@@ -248,7 +245,7 @@ void StitchingPanel::setSeamStatus(const QString &text, const QString &details)
                              "background.");
     m_seamStatus->setText(text);
     m_seamStatus->setToolTip(details.isEmpty() ? about : about + QStringLiteral("\n\n") + details);
-    m_seamStatus->setVisible(!text.isEmpty());
+    setRowShown(m_seamStatus, !text.isEmpty());
 }
 
 void StitchingPanel::emitIfEdited()

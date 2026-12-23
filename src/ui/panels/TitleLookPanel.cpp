@@ -10,7 +10,6 @@
 #include <QFontDatabase>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
-#include <QFrame>
 #include <QLabel>
 #include <QPushButton>
 #include <QSlider>
@@ -21,14 +20,6 @@ using panelfields::numberBox;
 using panelfields::sliderRow;
 
 namespace {
-
-QFrame *separator(QWidget *parent)
-{
-    auto *sep = new QFrame(parent);
-    sep->setFrameShape(QFrame::HLine);
-    sep->setFrameShadow(QFrame::Sunken);
-    return sep;
-}
 
 QString percent(int v) { return QStringLiteral("%1%").arg(v); }
 
@@ -54,20 +45,6 @@ TitleLookPanel::TitleLookPanel(QWidget *parent)
     m_accent->setToolTip(tr("The design's second colour. The first is the text's, in the Text "
                             "section."));
     form()->addRow(tr("Second colour"), m_accent);
-    m_lineSpacing = numberBox(this, title::Style::kMinLineSpacing * 100.0,
-                              title::Style::kMaxLineSpacing * 100.0, 0, 5.0, ofSize);
-    m_lineSpacing->setObjectName(QStringLiteral("titleLineSpacing"));
-    m_lineSpacing->setToolTip(tr("The space from one line to the next, as a share of the "
-                                 "font's own: 100 % is the font's usual spacing."));
-    form()->addRow(tr("Line spacing"), m_lineSpacing);
-    m_letterSpacing = numberBox(this, title::Style::kMinLetterSpacing * 100.0,
-                                title::Style::kMaxLetterSpacing * 100.0, 0, 1.0, ofSize);
-    m_letterSpacing->setObjectName(QStringLiteral("titleLetterSpacing"));
-    m_letterSpacing->setToolTip(tr("Space added between the letters, as a share of the text "
-                                   "size. Below 0 brings them closer."));
-    form()->addRow(tr("Letter spacing"), m_letterSpacing);
-
-    form()->addRow(separator(this));
     m_outline = new QCheckBox(tr("Outline"), this);
     m_outline->setObjectName(QStringLiteral("titleOutline"));
     m_outline->setToolTip(tr("A line round each letter: keeps light text readable over a "
@@ -81,7 +58,6 @@ TitleLookPanel::TitleLookPanel(QWidget *parent)
     m_outlineWidth->setToolTip(tr("How thick the outline is, as a share of the text size."));
     form()->addRow(tr("Width"), m_outlineWidth);
 
-    form()->addRow(separator(this));
     m_shadow = new QCheckBox(tr("Shadow"), this);
     m_shadow->setObjectName(QStringLiteral("titleShadow"));
     m_shadow->setToolTip(tr("A soft shadow below and to the right of the text."));
@@ -103,7 +79,6 @@ TitleLookPanel::TitleLookPanel(QWidget *parent)
                                 "0 is sharp."));
     form()->addRow(tr("Blur"), m_shadowBlur);
 
-    form()->addRow(separator(this));
     m_box = new QCheckBox(tr("Box"), this);
     m_box->setObjectName(QStringLiteral("titleBox"));
     m_box->setToolTip(tr("A filled box behind the text."));
@@ -123,6 +98,20 @@ TitleLookPanel::TitleLookPanel(QWidget *parent)
     m_boxCorners->setObjectName(QStringLiteral("titleBoxCorners"));
     m_boxCorners->setToolTip(tr("How round the box's corners are: 50 % makes its ends round."));
     form()->addRow(tr("Corners"), cornersRow);
+
+    addMoreOptions();
+    m_lineSpacing = numberBox(this, title::Style::kMinLineSpacing * 100.0,
+                              title::Style::kMaxLineSpacing * 100.0, 0, 5.0, ofSize);
+    m_lineSpacing->setObjectName(QStringLiteral("titleLineSpacing"));
+    m_lineSpacing->setToolTip(tr("The space from one line to the next, as a share of the "
+                                 "font's own: 100 % is the font's usual spacing."));
+    form()->addRow(tr("Line spacing"), m_lineSpacing);
+    m_letterSpacing = numberBox(this, title::Style::kMinLetterSpacing * 100.0,
+                                title::Style::kMaxLetterSpacing * 100.0, 0, 1.0, ofSize);
+    m_letterSpacing->setObjectName(QStringLiteral("titleLetterSpacing"));
+    m_letterSpacing->setToolTip(tr("Space added between the letters, as a share of the text "
+                                   "size. Below 0 brings them closer."));
+    form()->addRow(tr("Letter spacing"), m_letterSpacing);
 
     m_fields = {m_design,         m_accent,       m_lineSpacing, m_letterSpacing, m_outline,
                 m_outlineColor,   m_outlineWidth, m_shadow,      m_shadowColor,   shadowOpacityRow,
@@ -206,6 +195,7 @@ title::Style TitleLookPanel::current() const
 
 void TitleLookPanel::updateEnabled()
 {
+    showRows();
     for (QWidget *w : m_fields)
         w->setEnabled(m_enabled);
     if (!m_enabled)
@@ -226,6 +216,33 @@ void TitleLookPanel::updateEnabled()
     for (QWidget *w : {static_cast<QWidget *>(m_boxColor), m_boxOpacity->parentWidget(),
                        static_cast<QWidget *>(m_boxPadding), m_boxCorners->parentWidget()})
         w->setEnabled(m_box->isChecked());
+}
+
+// Only the settings of what is on: a design has its own of all but the
+// second colour.
+void TitleLookPanel::showRows()
+{
+    const bool plain = m_style.design == title::Design::None;
+    setRowShown(m_accent, !plain);
+    for (QWidget *w :
+         {static_cast<QWidget *>(m_lineSpacing), static_cast<QWidget *>(m_letterSpacing),
+          static_cast<QWidget *>(m_outlineColor), static_cast<QWidget *>(m_shadowColor),
+          static_cast<QWidget *>(m_boxColor)})
+        setRowShown(w, plain);
+    const bool outline = plain && m_outline->isChecked();
+    const bool shadow = plain && m_shadow->isChecked();
+    const bool box = plain && m_box->isChecked();
+    setRowShown(m_outlineWidth, outline);
+    setRowShown(m_shadowOpacity->parentWidget(), shadow);
+    setRowShown(m_shadowDistance, shadow);
+    setRowShown(m_shadowBlur, shadow);
+    setRowShown(m_boxOpacity->parentWidget(), box);
+    setRowShown(m_boxPadding, box);
+    setRowShown(m_boxCorners->parentWidget(), box);
+    // (The colour is in the tick's own row.)
+    m_outlineColor->setVisible(outline);
+    m_shadowColor->setVisible(shadow);
+    m_boxColor->setVisible(box);
 }
 
 void TitleLookPanel::setTitle(const title::Style &s)
@@ -265,6 +282,6 @@ void TitleLookPanel::setNoTitle(const QString &hint)
     for (QPushButton *b : {m_accent, m_outlineColor, m_shadowColor, m_boxColor})
         panelfields::clearColor(b);
     updateEnabled();
-    setHint(hint.isEmpty() ? tr("Select a title to change how its text is drawn.") : hint);
+    setEmpty(hint.isEmpty() ? tr("Select a title to change how its text is drawn.") : hint);
     m_updating = false;
 }

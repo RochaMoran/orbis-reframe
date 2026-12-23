@@ -1,7 +1,10 @@
 #include "CreateVideoDialog.h"
 
 #include "DesignPreview.h"
+#include "DoubleClickToAddList.h"
+#include "InfoTip.h"
 #include "SongPreview.h"
+#include "Theme.h"
 #include "TitleDesign.h"
 
 #include "../core/MediaPool.h"
@@ -12,15 +15,18 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QScreen>
 #include <QStandardPaths>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -28,7 +34,9 @@
 
 namespace {
 // The window opens this big, or as big as the screen lets it.
-constexpr QSize kOpening(680, 940);
+constexpr QSize kOpening(1250, 760);
+constexpr int kSideWidth = 335; // the videos' and the music's columns; the style takes the rest
+constexpr QSize kStyleTile(130, 73);
 
 // What the song filter shows.
 enum class Songs {
@@ -39,17 +47,26 @@ enum class Songs {
 
 QString id(const char *text) { return QString::fromLatin1(text); }
 
+// (Rich text breaks into lines; plain text would run across the screen.)
+QString explained(const QString &name, const QString &what)
+{
+    return QStringLiteral("<p><b>%1</b><br>%2</p>").arg(name.toHtmlEscaped(), what.toHtmlEscaped());
+}
+
 // A list's entry with what it is, for when the pointer rests on it.
 void addExplained(QComboBox *box, const QString &name, const QString &data, const QString &what)
 {
     box->addItem(name, data);
-    // (Rich text breaks into lines; plain text would run across the screen.)
-    box->setItemData(
-        box->count() - 1,
-        QStringLiteral("<p><b>%1</b><br>%2</p>").arg(name.toHtmlEscaped(), what.toHtmlEscaped()),
-        Qt::ToolTipRole);
+    box->setItemData(box->count() - 1, explained(name, what), Qt::ToolTipRole);
 }
 // The box itself explains the entry it is on.
+QLabel *headingOf(const QString &text, QWidget *parent)
+{
+    auto *heading = new QLabel(text, parent);
+    heading->setObjectName(QStringLiteral("createVideoHeading"));
+    return heading;
+}
+
 void explainCurrent(QComboBox *box, const QString &otherwise = {})
 {
     const QString what = box->currentData(Qt::ToolTipRole).toString();
@@ -70,13 +87,6 @@ CreateVideoDialog::CreateVideoDialog(const QStringList &clips, const QString &so
 {
     setObjectName(QStringLiteral("createVideoDialog"));
     setWindowTitle(tr("Create video"));
-
-    auto *hint = new QLabel(tr("Makes a short video from several clips, cut to a song, as a new "
-                               "project you can change in every detail. Your clips and the project "
-                               "that is open stay as they are."),
-                            this);
-    hint->setObjectName(QStringLiteral("dialogHint"));
-    hint->setWordWrap(true);
 
     m_clips = new ClipPickList(std::move(probe), std::move(thumbnail), this);
     auto *add = new QPushButton(tr("&Add clips…"), this);
@@ -101,10 +111,27 @@ CreateVideoDialog::CreateVideoDialog(const QStringList &clips, const QString &so
     clipButtons->addWidget(remove);
     clipButtons->addStretch(1);
 
-    m_style = new QComboBox(this);
+    // Each style by a picture: its name in its own text design and colours.
+    m_style = new QListWidget(this);
     m_style->setObjectName(QStringLiteral("montageStyle"));
-    for (const montage::Style &s : montage::styles())
-        addExplained(m_style, s.name, s.id, s.toolTip);
+    m_style->setAccessibleName(tr("Style"));
+    m_style->setViewMode(QListView::IconMode);
+    m_style->setMovement(QListView::Static);
+    m_style->setResizeMode(QListView::Adjust);
+    m_style->setDragDropMode(QAbstractItemView::NoDragDrop);
+    m_style->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    m_style->setItemDelegate(new TileDelegate(m_style));
+    m_style->setSpacing(4);
+    m_style->setIconSize(kStyleTile);
+    m_style->setMinimumSize(2 * (kStyleTile.width() + 16) + 24, 200);
+    for (const montage::Style &s : montage::styles()) {
+        auto *item = new QListWidgetItem(
+            DesignPreview::still(s.design, s.name, s.look, kStyleTile, devicePixelRatioF()), s.name,
+            m_style);
+        item->setData(Qt::UserRole, s.id);
+        item->setToolTip(explained(s.name, s.toolTip));
+    }
+    m_style->setCurrentRow(0);
     m_styleHint = new QLabel(this);
     m_styleHint->setObjectName(QStringLiteral("dialogHint"));
     m_styleHint->setWordWrap(true);
@@ -112,7 +139,7 @@ CreateVideoDialog::CreateVideoDialog(const QStringList &clips, const QString &so
     m_song = new QComboBox(this);
     m_song->setObjectName(QStringLiteral("montageSong"));
     m_song->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    m_song->setMinimumContentsLength(30);
+    m_song->setMinimumContentsLength(16);
     m_song->setToolTip(tr("The songs in %1").arg(QDir::toNativeSeparators(songsFolder)));
     for (const QString &path : {songsFolder, songsFolder + QLatin1Char('/') + id(kFreeFolder)}) {
         const QDir folder(path);
@@ -135,13 +162,12 @@ CreateVideoDialog::CreateVideoDialog(const QStringList &clips, const QString &so
     browse->setAutoDefault(false);
     connect(browse, &QPushButton::clicked, this, &CreateVideoDialog::pickSong);
     auto *songRow = new QHBoxLayout;
-    songRow->addWidget(m_songFilter);
     songRow->addWidget(m_song, 1);
     songRow->addWidget(browse);
 
     m_songFrom = new QLineEdit(this);
     m_songFrom->setObjectName(QStringLiteral("montageSongFrom"));
-    m_songFrom->setPlaceholderText(tr("Automatic, or a time in the song like 1:05"));
+    m_songFrom->setPlaceholderText(tr("Automatic, or a time like 1:05"));
     m_songFrom->setToolTip(tr("Which part of the song the video starts with. Automatic picks a "
                               "place where the music gets going."));
     connect(m_songFrom, &QLineEdit::textChanged, this, &CreateVideoDialog::validate);
@@ -186,12 +212,13 @@ CreateVideoDialog::CreateVideoDialog(const QStringList &clips, const QString &so
     addExplained(m_design, tr("Plain"), id(montage::kPlainDesign),
                  tr("An ordinary heading, without a design."));
     m_preview = new DesignPreview(this);
+    m_preview->setMinimumHeight(96);
     connect(m_design, &QComboBox::currentIndexChanged, this, &CreateVideoDialog::showDesign);
     connect(m_title, &QLineEdit::textChanged, this, &CreateVideoDialog::showDesign);
 
     m_words = new QPlainTextEdit(this);
     m_words->setObjectName(QStringLiteral("montageWords"));
-    m_words->setMaximumHeight(90);
+    m_words->setFixedHeight(84);
     m_words->setTabChangesFocus(true);
     auto *openWords = new QPushButton(tr("&Open…"), this);
     openWords->setObjectName(QStringLiteral("montageOpenWords"));
@@ -213,34 +240,95 @@ CreateVideoDialog::CreateVideoDialog(const QStringList &clips, const QString &so
     connect(m_buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(m_buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
-    auto *form = new QFormLayout;
-    form->addRow(tr("&Style"), m_style);
-    form->addRow(QString(), m_styleHint);
-    // A row whose field is a layout gets no buddy from addRow.
-    auto *songLabel = new QLabel(tr("&Music"), this);
-    songLabel->setBuddy(m_song);
-    form->addRow(songLabel, songRow);
-    form->addRow(QString(), m_listen);
-    form->addRow(tr("Song sta&rt"), m_songFrom);
-    form->addRow(tr("&Length"), m_length);
-    form->addRow(tr("S&hape"), m_shape);
-    form->addRow(tr("&Title"), m_title);
-    form->addRow(tr("&End title"), m_endTitle);
-    form->addRow(tr("Text &design"), m_design);
-    form->addRow(QString(), m_preview);
-    form->addRow(m_wordsLabel, m_wordsRow);
-    form->addRow(tr("&Camera"), m_facing);
+    // Three parts side by side, in the order they are decided: the videos, the
+    // style and its text, the music and how long. What a first video doesn't
+    // need is under each part's "More options".
+    const auto formOf = [this](QWidget *of) {
+        auto *form = new QFormLayout(of);
+        form->setContentsMargins(0, 0, 0, 0);
+        form->setHorizontalSpacing(12);
+        form->setVerticalSpacing(9);
+        form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+        return form;
+    };
+    const auto column = [this] {
+        auto *of = new QWidget(this);
+        auto *c = new QVBoxLayout(of);
+        c->setContentsMargins(0, 0, 0, 0);
+        c->setSpacing(10);
+        return c;
+    };
+
+    auto *videos = column();
+    auto *videosHeading = new QHBoxLayout;
+    videosHeading->addWidget(headingOf(tr("Videos"), this));
+    videosHeading->addWidget(
+        infotip::make(this, tr("Makes a short video from several clips, cut to a song, as a new "
+                               "project you can change in every detail. Your clips and the project "
+                               "that is open stay as they are.")));
+    videosHeading->addStretch(1);
+    videos->addLayout(videosHeading);
+    videos->addWidget(m_clips, 1);
+    videos->addLayout(clipButtons);
+
+    auto *style = column();
+    style->addWidget(headingOf(tr("Style"), this));
+    style->addWidget(m_style, 1);
+    style->addWidget(m_styleHint);
+    style->addWidget(m_preview);
+    auto *text = new QWidget(this);
+    m_textForm = formOf(text);
+    m_textForm->addRow(tr("&Title"), m_title);
+    m_textForm->addRow(m_wordsLabel, m_wordsRow);
+    m_moreText = moreButton(QStringLiteral("montageMoreText"));
+    m_textForm->addRow(m_moreText);
+    m_textForm->addRow(tr("&End title"), m_endTitle);
+    m_textForm->addRow(tr("Text &design"), m_design);
+    style->addWidget(text);
+
+    auto *music = column();
+    music->addWidget(headingOf(tr("Music"), this));
+    music->addWidget(m_songFilter);
+    music->addLayout(songRow);
+    music->addWidget(m_listen);
+    music->addSpacing(12);
+    auto *length = new QWidget(this);
+    m_lengthForm = formOf(length);
+    m_lengthForm->addRow(tr("&Length"), m_length);
+    m_lengthForm->addRow(tr("S&hape"), m_shape);
+    m_moreLength = moreButton(QStringLiteral("montageMoreLength"));
+    m_lengthForm->addRow(m_moreLength);
+    m_lengthForm->addRow(tr("Song sta&rt"), m_songFrom);
+    m_lengthForm->addRow(tr("&Camera"), m_facing);
+    music->addWidget(length);
+    music->addStretch(1);
+
+    const auto rule = [this] {
+        auto *line = new QFrame(this);
+        line->setObjectName(QStringLiteral("createVideoRule"));
+        line->setFixedWidth(1);
+        return line;
+    };
+    auto *parts = new QHBoxLayout;
+    parts->setSpacing(20);
+    videos->parentWidget()->setFixedWidth(kSideWidth);
+    music->parentWidget()->setFixedWidth(kSideWidth);
+    parts->addWidget(videos->parentWidget());
+    parts->addWidget(rule());
+    parts->addWidget(style->parentWidget(), 1);
+    parts->addWidget(rule());
+    parts->addWidget(music->parentWidget());
+    auto *bottom = new QHBoxLayout;
+    bottom->addWidget(m_problem, 1);
+    bottom->addWidget(m_buttons);
     auto *layout = new QVBoxLayout(this);
-    layout->addWidget(hint);
-    layout->addWidget(m_clips, 1);
-    layout->addLayout(clipButtons);
-    layout->addLayout(form);
-    layout->addWidget(m_problem);
-    layout->addWidget(m_buttons);
-    setMinimumWidth(560);
+    layout->setContentsMargins(20, 18, 20, 16);
+    layout->setSpacing(16);
+    layout->addLayout(parts, 1);
+    layout->addLayout(bottom);
     resize(kOpening.boundedTo(screen()->availableSize() * 0.9));
 
-    connect(m_style, &QComboBox::currentIndexChanged, this, &CreateVideoDialog::styleChanged);
+    connect(m_style, &QListWidget::currentRowChanged, this, &CreateVideoDialog::styleChanged);
     styleChanged();
     listSongs();
     if (m_song->count() > 1)
@@ -255,9 +343,8 @@ CreateVideoDialog::CreateVideoDialog(const QStringList &clips, const QString &so
 
 void CreateVideoDialog::styleChanged()
 {
-    if (const montage::Style *s = montage::findStyle(m_style->currentData().toString())) {
+    if (const montage::Style *s = montage::findStyle(styleId())) {
         m_styleHint->setText(s->toolTip);
-        explainCurrent(m_style);
         const bool lines = s->words == montage::Style::Words::Lines;
         const bool rush = s->words == montage::Style::Words::Rush;
         m_wordsLabel->setText(lines ? tr("Te&xt") : tr("Lyri&cs"));
@@ -282,13 +369,53 @@ void CreateVideoDialog::styleChanged()
             Qt::ToolTipRole);
     }
     showDesign();
+    showMore();
+}
+
+QString CreateVideoDialog::styleId() const
+{
+    const QListWidgetItem *item = m_style->currentItem();
+    return item ? item->data(Qt::UserRole).toString() : QString();
+}
+
+QToolButton *CreateVideoDialog::moreButton(const QString &name)
+{
+    auto *more = new QToolButton(this);
+    more->setObjectName(name);
+    more->setProperty("settingsPart", "more");
+    more->setText(tr("More options"));
+    more->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    more->setIconSize(QSize(12, 12));
+    connect(more, &QToolButton::clicked, this, [this, more] {
+        more->setProperty("open", !more->property("open").toBool());
+        showMore();
+    });
+    return more;
+}
+
+// The rows that show: the usual ones, and the others where "More options" is
+// open. The words also for a style that is about them.
+void CreateVideoDialog::showMore()
+{
+    const auto isOpen = [](QToolButton *more) {
+        const bool open = more->property("open").toBool();
+        more->setIcon(
+            theme::icon(open ? QStringLiteral("chevron-down") : QStringLiteral("chevron-right")));
+        return open;
+    };
+    const bool text = isOpen(m_moreText), length = isOpen(m_moreLength);
+    const montage::Style *s = montage::findStyle(styleId());
+    m_textForm->setRowVisible(m_wordsRow, text || (s && s->words != montage::Style::Words::Single));
+    m_textForm->setRowVisible(m_endTitle, text);
+    m_textForm->setRowVisible(m_design, text);
+    m_lengthForm->setRowVisible(m_songFrom, length);
+    m_lengthForm->setRowVisible(m_facing, length);
 }
 
 void CreateVideoDialog::showDesign()
 {
     QString design = m_design->currentData().toString();
-    if (const montage::Style *s = montage::findStyle(m_style->currentData().toString());
-        s && design.isEmpty())
+    if (const montage::Style *s = montage::findStyle(styleId()); s && design.isEmpty())
         design = s->design;
     const QString text = m_title->text().trimmed();
     explainCurrent(m_design);
@@ -446,6 +573,10 @@ void CreateVideoDialog::validate()
         : !songFromMs() ? tr("Write the song start as minutes and seconds, like 1:05, or leave it "
                              "empty.")
                         : QString();
+    if (!songFromMs() && !m_moreLength->property("open").toBool()) {
+        m_moreLength->setProperty("open", true);
+        showMore();
+    }
     m_problem->setText(problem);
     m_problem->setVisible(!problem.isEmpty());
     m_buttons->button(QDialogButtonBox::Ok)->setEnabled(problem.isEmpty());
@@ -462,7 +593,7 @@ montageproject::Request CreateVideoDialog::request() const
         OutputSettings::presets(r.output.aspect)[OutputSettings::defaultPresetIndex()];
     r.output.width = size.w;
     r.output.height = size.h;
-    r.options.style = m_style->currentData().toString();
+    r.options.style = styleId();
     r.options.lengthMs = m_length->currentData().toInt();
     r.options.songFromMs = songFromMs().value_or(-1);
     r.options.title = m_title->text();
@@ -495,10 +626,18 @@ void CreateVideoDialog::setRequest(const montageproject::Request &r)
     }
     pick(m_facing, int(r.facing));
     pick(m_shape, int(r.output.aspect));
-    pick(m_style, r.options.style);
+    for (int i = 0; i < m_style->count(); ++i)
+        if (m_style->item(i)->data(Qt::UserRole).toString() == r.options.style)
+            m_style->setCurrentRow(i);
     pick(m_length, int(r.options.lengthMs));
     m_title->setText(r.options.title);
     m_endTitle->setText(r.options.endTitle);
     pick(m_design, r.options.design);
     m_words->setPlainText(r.words);
+    // Nothing that was set stays out of sight.
+    if (!r.options.endTitle.isEmpty() || !r.options.design.isEmpty() || !r.words.isEmpty())
+        m_moreText->setProperty("open", true);
+    if (r.options.songFromMs >= 0 || r.facing != montageproject::Facing::Auto)
+        m_moreLength->setProperty("open", true);
+    showMore();
 }

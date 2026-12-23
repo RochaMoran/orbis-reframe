@@ -57,7 +57,7 @@ ClipEffectsPanel::ClipEffectsPanel(QWidget *parent)
     m_lookProblem->setObjectName(QStringLiteral("lookProblem"));
     m_lookProblem->setWordWrap(true);
     form()->addRow(m_lookProblem);
-    form()->setRowVisible(m_lookProblem, false);
+    setRowShown(m_lookProblem, false);
     addSetting(m_look, tr("Strength"), 0, 100, QStringLiteral("lookStrength"),
                tr("How much of the look: 100 % is the look itself, 0 % the clip without it."));
     connect(m_lookChoice, &QComboBox::activated, this, [this](int index) {
@@ -200,12 +200,12 @@ fx::ClipEffects ClipEffectsPanel::currentEffects() const
 void ClipEffectsPanel::showGroup(const Group &g, bool present, bool on,
                                  std::initializer_list<float> values)
 {
-    form()->setRowVisible(g.head, present);
+    setRowShown(g.head, present);
     g.on->setChecked(on);
     size_t i = 0;
     for (float x : values) {
         const Setting &s = g.settings[i++];
-        form()->setRowVisible(s.row, present);
+        setRowShown(s.row, present);
         const int v = std::clamp(int(std::lround(x)), s.slider->minimum(), s.slider->maximum());
         s.slider->setValue(v);
         s.value->setText(tr("%1%").arg(v));
@@ -217,10 +217,10 @@ void ClipEffectsPanel::setState(const fx::ClipEffects &effects)
     m_updating = true;
     setBodyEnabled(true);
     m_shown = effects;
-    form()->setRowVisible(m_none, effects.isEmpty());
+    setRowShown(m_none, effects.isEmpty());
     const fx::Look l = effects.look.value_or(fx::Look{});
     showGroup(m_look, effects.look.has_value(), l.on, {l.strength});
-    form()->setRowVisible(m_lookRow, effects.look.has_value());
+    setRowShown(m_lookRow, effects.look.has_value());
     if (!effects.look)
         setLookProblem({});
     selectLook(l);
@@ -285,7 +285,7 @@ void ClipEffectsPanel::selectLook(const fx::Look &look)
 void ClipEffectsPanel::setLookProblem(const QString &problem)
 {
     m_lookProblem->setText(problem);
-    form()->setRowVisible(m_lookProblem, !problem.isEmpty());
+    setRowShown(m_lookProblem, !problem.isEmpty());
 }
 
 void ClipEffectsPanel::setNoClip()

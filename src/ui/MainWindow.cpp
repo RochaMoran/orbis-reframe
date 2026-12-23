@@ -479,6 +479,10 @@ void MainWindow::setupLayout(QWidget *viewportContainer)
             section->setExpanded(settings.value(key, section->isExpanded()).toBool());
             connect(section, &SettingsPanel::expandedToggled, this,
                     [key](bool expanded) { appSettings().setValue(key, expanded); });
+            const QString more = QStringLiteral("sidebars/moreOptions/") + section->objectName();
+            section->setMoreShown(settings.value(more, false).toBool());
+            connect(section, &SettingsPanel::moreToggled, this,
+                    [more](bool shown) { appSettings().setValue(more, shown); });
         }
     }
     m_sidebar->setToggleKeys(

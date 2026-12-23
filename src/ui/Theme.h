@@ -39,7 +39,7 @@ namespace theme {
     X(accent, "the accent: selection, focus, sliders, checked boxes, links")                       \
     X(accentSoft, "background of something toggled on or selected")                                \
     X(textOnAccent, "text on the accent colour")                                                   \
-    X(playhead, "the playhead")                                                                    \
+    X(playhead, "the playhead; picked keyframes")                                                  \
     X(clipVideo, "video clips")                                                                    \
     X(clipVideoAlt, "every other video clip")                                                      \
     X(clipAudio, "audio clips")                                                                    \
@@ -103,8 +103,9 @@ QString styleSheet(const Colors &colors);
 
 // How an icon is tinted.
 enum class IconTone {
-    Normal, // icon at rest, iconActive under the mouse / when on
-    Accent, // the accent at rest too (the play button)
+    Normal,   // icon at rest, iconActive under the mouse / when on
+    Accent,   // the accent at rest too (the play button)
+    OnAccent, // on a button filled with the accent
 };
 
 // A bundled Lucide icon (resources/icons/<name>.svg, drawn with

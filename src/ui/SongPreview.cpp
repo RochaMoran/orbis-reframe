@@ -7,6 +7,7 @@
 #include <orbis-core/audio/ClipAudioReader.h>
 
 #include <QHBoxLayout>
+#include <QVBoxLayout>
 #include <QHash>
 #include <QLabel>
 #include <QMouseEvent>
@@ -219,12 +220,15 @@ SongPreview::SongPreview(std::function<montage::Options()> options, QWidget *par
     m_here->setObjectName(QStringLiteral("songPreviewHere"));
     m_here->setAutoDefault(false);
     m_here->setToolTip(tr("Start the video at this place in the song"));
-    auto *row = new QHBoxLayout(this);
-    row->setContentsMargins(0, 0, 0, 0);
+    auto *layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->addWidget(m_bar);
+    auto *row = new QHBoxLayout;
     row->addWidget(m_button);
-    row->addWidget(m_bar, 1);
     row->addWidget(m_time);
+    row->addStretch(1);
     row->addWidget(m_here);
+    layout->addLayout(row);
 
     m_timer = new QTimer(this);
     m_timer->setInterval(50);

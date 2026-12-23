@@ -85,8 +85,8 @@ void TransitionPanel::setNoTransition(const QString &hint)
     m_type->setEnabled(false);
     m_duration->setEnabled(false);
     m_remove->setEnabled(false);
-    setHint(hint.isEmpty() ? tr("Click a transition on the timeline to set it up. The "
-                                "Transitions tab on the left has them.")
-                           : hint);
+    setEmpty(hint.isEmpty() ? tr("Click a transition on the timeline to set it up. The "
+                                 "Transitions tab on the left has them.")
+                            : hint);
     m_updating = false;
 }

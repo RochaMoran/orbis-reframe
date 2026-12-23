@@ -148,6 +148,53 @@ void testLayout(SettingsSidebar &bar)
             CHECK(page->widget()->minimumSizeHint().width() <= bar.pageWidth());
 }
 
+// "More options": closed at first; opening it shows only rows that apply,
+// and they fit too. The ⓘ is there when the section says what it is for.
+void testMoreOptions(SettingsSidebar &bar)
+{
+    SettingsPanel *stab = bar.stabilization();
+    auto *more = find<QToolButton>(&bar, "stabilizationPanelMore");
+    auto *mode = find<QComboBox>(&bar, "stabilizationMode");
+    auto *form = stab->findChild<QWidget *>(QStringLiteral("settingsPanelForm"));
+    if (!more || !mode || !form)
+        return;
+    const auto shows = [&](const char *label) {
+        for (const QLabel *l : form->findChildren<QLabel *>(Qt::FindDirectChildrenOnly))
+            if (l->text() == QLatin1String(label))
+                return l->isVisibleTo(stab);
+        return false;
+    };
+    QSignalSpy toggled(stab, &SettingsPanel::moreToggled);
+    const int before = mode->currentIndex();
+    mode->setCurrentIndex(2); // Horizon lock
+    CHECK(shows("Amount") && !shows("Vibration filter") && !shows("Smoothing"));
+    more->click();
+    CHECK(toggled.size() == 1 && toggled.first().first().toBool());
+    CHECK(shows("Amount") && shows("Vibration filter") && shows("Smoothing"));
+    mode->setCurrentIndex(1); // Lean follow has neither
+    CHECK(more->isVisibleTo(stab) && !shows("Vibration filter") && !shows("Smoothing"));
+    more->click();
+    CHECK(toggled.size() == 2 && !toggled.last().first().toBool());
+    mode->setCurrentIndex(before);
+
+    for (SettingsPanel *s : bar.sections())
+        s->setMoreShown(true);
+    for (SettingsPanel *s : bar.sections()) {
+        const int width = s->minimumSizeHint().width();
+        if (width > bar.pageWidth())
+            std::printf("FAIL  %s is %d wide, the page %d\n", qPrintable(s->objectName()), width,
+                        bar.pageWidth()),
+                ++g_failures;
+    }
+    for (SettingsPanel *s : bar.sections())
+        s->setMoreShown(false);
+    CHECK(toggled.size() == 2); // not the user's
+
+    auto *info = stab->findChild<QToolButton *>(QStringLiteral("infoTip"));
+    CHECK(info && info->isVisibleTo(stab) &&
+          info->toolTip().contains(QStringLiteral("motion sensors")));
+}
+
 void testSections(SettingsSidebar &bar)
 {
     SettingsPanel *colour = bar.colour();
@@ -237,13 +284,13 @@ void testAudioSections(SettingsSidebar &bar)
     QSignalSpy clipEdits(audio, &AudioPanel::audioClipEdited);
     QSignalSpy trackEdits(audio, &AudioPanel::trackLevelEdited);
     const QList<QSlider *> sliders = two[1]->findChildren<QSlider *>();
-    // In the order made: noise strength, track level, level.
+    // In the order made: level, noise strength, track level.
     CHECK(sliders.size() == 3);
     if (sliders.size() == 3) {
-        sliders[2]->setValue(-6);
+        sliders[0]->setValue(-6);
         CHECK(clipEdits.size() == 1 && clipEdits.last().at(0).toInt() == 11 &&
               clipEdits.last().at(1).toDouble() == -6.0);
-        sliders[1]->setValue(-3);
+        sliders[2]->setValue(-3);
         CHECK(trackEdits.size() == 1 && trackEdits.last().at(0).toInt() == 2);
     }
     ext.gainDb = -6.0;
@@ -343,9 +390,9 @@ void testVoiceModeUnavailable(SettingsSidebar &bar)
 
     QSignalSpy noise(audio, &AudioPanel::noiseEdited);
     const QList<QSlider *> sliders = section->findChildren<QSlider *>();
-    CHECK(!sliders.isEmpty());
-    if (!sliders.isEmpty())
-        sliders[0]->setValue(60); // the noise strength
+    CHECK(sliders.size() == 3);
+    if (sliders.size() == 3)
+        sliders[1]->setValue(60); // the noise strength
     CHECK(noise.size() == 1 && noise.last().at(0).toInt() == 30 &&
           noise.last().at(1).value<orbiscore::NoiseReduction>().mode ==
               orbiscore::NoiseMode::Voice);
@@ -1000,10 +1047,13 @@ void testReframeNatural(SettingsSidebar &bar)
     CHECK(!natural->isEnabled() && !full->isEnabled());
     reframe->setTrackRunning(false);
     CHECK(natural->isEnabled() && full->isEnabled());
+    reframe->setMoreShown(true);
     reframe->setClip(true);
     CHECK(!natural->isVisibleTo(reframe));
     reframe->setClip(false);
     CHECK(natural->isVisibleTo(reframe));
+    reframe->setMoreShown(false);
+    CHECK(!natural->isVisibleTo(reframe));
 }
 
 // Fisheye: shows the pose's amount without emitting, an edit sets it in
@@ -1035,10 +1085,12 @@ void testReframeFisheye(SettingsSidebar &bar)
     CHECK(!fisheye->isEnabled());
     reframe->setTrackRunning(false);
     CHECK(fisheye->isEnabled());
+    reframe->setMoreShown(true);
     reframe->setClip(true);
     CHECK(!fisheye->isVisibleTo(reframe));
     reframe->setClip(false);
     CHECK(fisheye->isVisibleTo(reframe));
+    reframe->setMoreShown(false);
     reframe->setPose(ReframePose{});
 }
 
@@ -1562,6 +1614,7 @@ int main(int argc, char **argv)
     QApplication::processEvents();
 
     testLayout(bar);
+    testMoreOptions(bar);
     testSections(bar);
     testScopes(bar);
     testAudioSections(bar);

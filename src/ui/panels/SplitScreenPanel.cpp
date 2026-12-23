@@ -139,10 +139,10 @@ void SplitScreenPanel::showSplitRows()
     const pane::Layout layout = currentSplit().layout;
     const bool split = layout != pane::Layout::Single;
     const bool inset = layout == pane::Layout::Inset;
-    form()->setRowVisible(m_gap->parentWidget(), split && !inset);
-    form()->setRowVisible(m_insetSize, inset);
-    form()->setRowVisible(m_insetCorner, inset);
-    form()->setRowVisible(m_fillPanes, split);
+    setRowShown(m_gap->parentWidget(), split && !inset);
+    setRowShown(m_insetSize, inset);
+    setRowShown(m_insetCorner, inset);
+    setRowShown(m_fillPanes, split);
     // Only a split clip has panes to pick.
     setHint(split ? tr("Pick the pane to steer in the Reframe section, or click it in the "
                        "view.")

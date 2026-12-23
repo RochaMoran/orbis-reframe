@@ -115,6 +115,8 @@ void AnimationPanel::updateEnabled()
     m_out->setEnabled(m_enabled);
     m_inLength->setEnabled(m_enabled && m_in->currentIndex() > 0);
     m_outLength->setEnabled(m_enabled && m_out->currentIndex() > 0);
+    setRowShown(m_inLength, m_in->currentIndex() > 0);
+    setRowShown(m_outLength, m_out->currentIndex() > 0);
 }
 
 void AnimationPanel::setMotion(const inset::Motion &m, bool canType)
@@ -139,10 +141,10 @@ void AnimationPanel::setNoClip(const QString &hint)
     m_enabled = false;
     updateEnabled();
     if (!hint.isEmpty())
-        setHint(hint);
+        setEmpty(hint);
     else if (m_kind == Kind::Title)
-        setHint(tr("Select a title to animate how it comes and goes."));
+        setEmpty(tr("Select a title to animate how it comes and goes."));
     else
-        setHint(tr("Select a picture in picture to animate how it comes and goes."));
+        setEmpty(tr("Select a picture in picture to animate how it comes and goes."));
     m_updating = false;
 }

@@ -5891,6 +5891,7 @@ void testCreateVideo(const Ctx &c)
         auto *design = dialog->findChild<QComboBox *>(QStringLiteral("montageDesign"));
         auto *preview = dialog->findChild<QWidget *>(QStringLiteral("montageDesignPreview"));
         CHECK(design && preview && got.options.design.isEmpty());
+        CHECK(design && !design->isVisibleTo(dialog)); // under More options
         if (!design || !preview)
             return dialog->reject();
         for (int i = 0; i < design->count(); ++i) {
@@ -5924,14 +5925,25 @@ void testCreateVideo(const Ctx &c)
         dialog->setRequest(r);
         CHECK(dialog->request().options.songFromMs == 5500);
         // Resting on a style or a design says what it is.
-        auto *style = dialog->findChild<QComboBox *>(QStringLiteral("montageStyle"));
-        CHECK(style != nullptr);
-        for (QComboBox *box : {style, design})
-            for (int i = 0; box && i < box->count(); ++i) {
-                CHECK(box->itemData(i, Qt::ToolTipRole).toString().size() > 25);
-                box->setCurrentIndex(i);
-                CHECK(box->toolTip() == box->itemData(i, Qt::ToolTipRole).toString());
-            }
+        auto *style = dialog->findChild<QListWidget *>(QStringLiteral("montageStyle"));
+        CHECK(style && style->count() == montage::styles().size());
+        for (int i = 0; style && i < style->count(); ++i) {
+            CHECK(style->item(i)->toolTip().size() > 25 && !style->item(i)->icon().isNull());
+            style->setCurrentRow(i);
+            CHECK(dialog->request().options.style == montage::styles()[i].id);
+        }
+        for (int i = 0; i < design->count(); ++i) {
+            CHECK(design->itemData(i, Qt::ToolTipRole).toString().size() > 25);
+            design->setCurrentIndex(i);
+            CHECK(design->toolTip() == design->itemData(i, Qt::ToolTipRole).toString());
+        }
+        // More options opened by itself for the design and the song start set
+        // above, and closes.
+        auto *more = dialog->findChild<QToolButton *>(QStringLiteral("montageMoreText"));
+        CHECK(more && from->isVisibleTo(dialog) && design->isVisibleTo(dialog));
+        if (more)
+            more->click();
+        CHECK(!design->isVisibleTo(dialog));
         dialog->setRequest(r);
         // The song filter: a song it leaves out is no longer the one picked,
         // and picking one it leaves out shows them all.

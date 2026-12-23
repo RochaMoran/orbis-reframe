@@ -1,5 +1,6 @@
 #include "TemplatesPanel.h"
 
+#include "InfoTip.h"
 #include "TemplatePreview.h"
 
 #include <QAction>
@@ -40,11 +41,11 @@ TemplatesPanel::TemplatesPanel(QWidget *parent)
 
     auto *videoHeading = new QLabel(tr("Create video"), this);
     videoHeading->setObjectName(QStringLiteral("sidebarPageTitle"));
-    auto *videoHint = new QLabel(tr("Pick several clips and a song: a whole video cut to the "
-                                    "music, as a new project."),
-                                 this);
-    videoHint->setObjectName(QStringLiteral("templatesHint"));
-    videoHint->setWordWrap(true);
+    auto *videoHeadingRow =
+        infotip::headingRow(videoHeading,
+                            tr("Pick several clips and a song: a whole video cut to the "
+                               "music, as a new project."),
+                            this);
     auto *videoRow = new QWidget(this);
     auto *videoLayout = new QHBoxLayout(videoRow);
     videoLayout->setContentsMargins(12, 0, 12, 8);
@@ -61,12 +62,12 @@ TemplatesPanel::TemplatesPanel(QWidget *parent)
 
     auto *heading = new QLabel(tr("Templates for one clip"), this);
     heading->setObjectName(QStringLiteral("sidebarPageTitle"));
-    auto *hint = new QLabel(tr("Aim the view, then double-click a template to put it on the clip "
+    auto *headingRow =
+        infotip::headingRow(heading,
+                            tr("Aim the view, then double-click a template to put it on the clip "
                                "at the playhead. It makes ordinary keyframes and settings you can "
                                "change; Undo takes all of it back."),
                             this);
-    hint->setObjectName(QStringLiteral("templatesHint"));
-    hint->setWordWrap(true);
 
     auto *paceRow = new QWidget(this);
     auto *paceLayout = new QHBoxLayout(paceRow);
@@ -161,11 +162,9 @@ TemplatesPanel::TemplatesPanel(QWidget *parent)
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
-    layout->addWidget(videoHeading);
-    layout->addWidget(videoHint);
+    layout->addWidget(videoHeadingRow);
     layout->addWidget(videoRow);
-    layout->addWidget(heading);
-    layout->addWidget(hint);
+    layout->addWidget(headingRow);
     layout->addWidget(paceRow);
     layout->addWidget(m_scroll, 1);
 }

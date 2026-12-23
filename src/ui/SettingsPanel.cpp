@@ -8,6 +8,7 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
+#include "InfoTip.h"
 #include "Theme.h"
 
 SettingsPanel::SettingsPanel(const QString &title, QWidget *parent)
@@ -38,9 +39,12 @@ SettingsPanel::SettingsPanel(const QString &title, QWidget *parent)
     m_scope->setAttribute(Qt::WA_TransparentForMouseEvents);
     m_scope->hide();
     auto *headerLayout = new QHBoxLayout(m_header);
-    headerLayout->setContentsMargins(0, 0, 12, 0);
+    headerLayout->setContentsMargins(0, 0, 10, 0);
+    headerLayout->setSpacing(4);
     headerLayout->addStretch(1);
     headerLayout->addWidget(m_scope, 0, Qt::AlignVCenter);
+    m_info = infotip::make(m_header, QString());
+    headerLayout->addWidget(m_info, 0, Qt::AlignVCenter);
     outer->addWidget(m_header);
 
     m_body = new QWidget(this);
@@ -49,24 +53,21 @@ SettingsPanel::SettingsPanel(const QString &title, QWidget *parent)
     bodyLayout->setContentsMargins(0, 0, 0, 0);
     bodyLayout->setSpacing(0);
 
-    m_hintLabel = new QLabel(m_body);
-    m_hintLabel->setObjectName(QStringLiteral("settingsPanelHint"));
-    m_hintLabel->setWordWrap(true);
-    m_hintLabel->setVisible(false);
-    bodyLayout->addWidget(m_hintLabel);
-    m_notApplicable = new QLabel(m_body);
-    m_notApplicable->setObjectName(QStringLiteral("settingsPanelHint")); // styled as the hint
-    m_notApplicable->setWordWrap(true);
-    m_notApplicable->setVisible(false);
-    bodyLayout->addWidget(m_notApplicable);
+    m_instead = new QLabel(m_body);
+    m_instead->setObjectName(QStringLiteral("settingsPanelHint"));
+    m_instead->setWordWrap(true);
+    m_instead->setVisible(false);
+    bodyLayout->addWidget(m_instead);
 
     auto *formWidget = new QWidget(m_body);
     m_formWidget = formWidget;
+    formWidget->setObjectName(QStringLiteral("settingsPanelForm"));
     m_form = new QFormLayout(formWidget);
-    m_form->setContentsMargins(14, 4, 14, 14);
-    m_form->setSpacing(8);
-    m_form->setLabelAlignment(Qt::AlignLeft);
-    m_form->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
+    m_form->setContentsMargins(16, 4, 16, 18);
+    m_form->setHorizontalSpacing(12);
+    m_form->setVerticalSpacing(9);
+    m_form->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    m_form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     bodyLayout->addWidget(formWidget);
     outer->addWidget(m_body);
 
@@ -107,23 +108,93 @@ void SettingsPanel::setExpanded(bool expanded)
 void SettingsPanel::nameParts()
 {
     m_header->setObjectName(objectName() + QStringLiteral("Header"));
+    if (m_more)
+        m_more->setObjectName(objectName() + QStringLiteral("More"));
+    updateMore(); // the panel has added its rows by now
 }
 
 void SettingsPanel::setHint(const QString &text)
 {
-    m_hintLabel->setText(text);
-    m_hintLabel->setVisible(!text.isEmpty() && !m_notApplicable->isVisibleTo(m_body));
+    infotip::setText(m_info, text);
+    m_emptyText.clear();
+    updateBody();
+}
+
+void SettingsPanel::setEmpty(const QString &text)
+{
+    infotip::setText(m_info, QString());
+    m_emptyText = text;
+    updateBody();
+}
+
+void SettingsPanel::updateBody()
+{
+    const QString &instead = m_whyNot.isEmpty() ? m_emptyText : m_whyNot;
+    m_instead->setText(instead);
+    m_instead->setVisible(!instead.isEmpty());
+    m_formWidget->setVisible(instead.isEmpty());
+}
+
+void SettingsPanel::addMoreOptions()
+{
+    m_more = new QToolButton(m_formWidget);
+    m_more->setProperty("settingsPart", "more");
+    m_more->setText(tr("More options"));
+    m_more->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    m_more->setIconSize(QSize(12, 12));
+    m_more->setFocusPolicy(Qt::NoFocus);
+    connect(m_more, &QToolButton::clicked, this, [this] {
+        setMoreShown(!m_moreShown);
+        emit moreToggled(m_moreShown);
+    });
+    m_form->addRow(m_more);
+}
+
+void SettingsPanel::setMoreShown(bool shown)
+{
+    m_moreShown = shown;
+    updateMore();
+}
+
+void SettingsPanel::setRowShown(QWidget *field, bool shown)
+{
+    if (shown)
+        m_hiddenRows.remove(field);
+    else
+        m_hiddenRows.insert(field);
+    m_form->setRowVisible(field, shown);
+    updateMore();
+}
+
+void SettingsPanel::updateMore()
+{
+    if (!m_more)
+        return;
+    int row = 0;
+    QFormLayout::ItemRole role;
+    m_form->getWidgetPosition(m_more, &row, &role);
+    bool any = false;
+    for (int i = row + 1; i < m_form->rowCount(); ++i) {
+        const QLayoutItem *item = m_form->itemAt(i, QFormLayout::FieldRole);
+        if (!item)
+            item = m_form->itemAt(i, QFormLayout::SpanningRole);
+        if (!item || !item->widget())
+            continue;
+        const bool applies = !m_hiddenRows.contains(item->widget());
+        any = any || applies;
+        m_form->setRowVisible(i, applies && m_moreShown);
+    }
+    m_form->setRowVisible(row, any);
+    m_more->setIcon(theme::icon(m_moreShown ? QStringLiteral("chevron-down")
+                                            : QStringLiteral("chevron-right")));
 }
 
 void SettingsPanel::setBodyEnabled(bool enabled) { m_body->setEnabled(enabled); }
 
 void SettingsPanel::setNotApplicable(const QString &reason)
 {
-    const bool applies = reason.isEmpty();
-    m_notApplicable->setText(reason);
-    m_notApplicable->setVisible(!applies);
-    m_formWidget->setVisible(applies);
-    m_hintLabel->setVisible(applies && !m_hintLabel->text().isEmpty());
+    m_whyNot = reason;
+    updateBody();
 }
 
 void SettingsPanel::updateHeader()

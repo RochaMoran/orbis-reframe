@@ -64,6 +64,13 @@ GaugePanel::GaugePanel(QWidget *parent)
     m_accent->setToolTip(tr("The needle, the bar, the tape's marker, the G circle's dot, the "
                             "route's arrow or dot and the part of it ridden."));
     form()->addRow(tr("Accent"), m_accent);
+    m_note = new QLabel(this);
+    m_note->setObjectName(QStringLiteral("gaugeNote"));
+    m_note->setWordWrap(true);
+    m_note->setVisible(false);
+    form()->addRow(m_note);
+
+    addMoreOptions();
     m_face = new QPushButton(this);
     m_face->setObjectName(QStringLiteral("gaugeFace"));
     m_face->setToolTip(tr("The colour behind the gauge."));
@@ -76,11 +83,6 @@ GaugePanel::GaugePanel(QWidget *parent)
     m_text->setObjectName(QStringLiteral("gaugeText"));
     m_text->setToolTip(tr("The scale and the numbers."));
     form()->addRow(tr("Text"), m_text);
-    m_note = new QLabel(this);
-    m_note->setObjectName(QStringLiteral("gaugeNote"));
-    m_note->setWordWrap(true);
-    m_note->setVisible(false);
-    form()->addRow(m_note);
 
     auto edited = [this] {
         if (m_updating)
@@ -191,12 +193,11 @@ void GaugePanel::showRows()
     const bool symmetric = kind == gauge::Kind::Lean || kind == gauge::Kind::GForce;
     for (QWidget *w : {static_cast<QWidget *>(m_reads), static_cast<QWidget *>(m_unit),
                        static_cast<QWidget *>(m_min)})
-        form()->setRowVisible(w, reads);
-    form()->setRowVisible(m_max, reads || symmetric);
-    form()->setRowVisible(m_view, kind == gauge::Kind::Route);
-    form()->setRowVisible(m_ahead,
-                          kind == gauge::Kind::Route &&
-                              m_view->currentIndex() == static_cast<int>(gauge::RouteView::Ahead));
+        setRowShown(w, reads);
+    setRowShown(m_max, reads || symmetric);
+    setRowShown(m_view, kind == gauge::Kind::Route);
+    setRowShown(m_ahead, kind == gauge::Kind::Route &&
+                             m_view->currentIndex() == static_cast<int>(gauge::RouteView::Ahead));
     if (auto *label = qobject_cast<QLabel *>(form()->labelForField(m_max)))
         label->setText(kind == gauge::Kind::Lean     ? tr("Scale (\u00b1\u00b0)")
                        : kind == gauge::Kind::GForce ? tr("Scale (g)")

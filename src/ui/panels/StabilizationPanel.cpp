@@ -105,28 +105,6 @@ StabilizationPanel::StabilizationPanel(QWidget *parent)
     hr->addWidget(m_horizonAmountValue);
     form()->addRow(tr("Amount"), m_horizonRow);
 
-    // Horizon lock: Smoothing slider for the heading window
-    // (orbiscore::horizonWindowFromStrength). Left = the view follows turns
-    // closely, right = holds its heading longer (calmer, lags in corners).
-    m_horizonSmoothRow = new QWidget(this);
-    auto *hsr = new QHBoxLayout(m_horizonSmoothRow);
-    hsr->setContentsMargins(0, 0, 0, 0);
-    m_horizonSmooth = new QSlider(Qt::Horizontal, m_horizonSmoothRow);
-    m_horizonSmooth->setRange(0, 100);
-    m_horizonSmooth->setSingleStep(5);
-    m_horizonSmooth->setPageStep(10);
-    m_horizonSmooth->setTickPosition(QSlider::TicksBelow);
-    m_horizonSmooth->setTickInterval(25);
-    m_horizonSmooth->setToolTip(tr("How quickly the view turns when you change direction. To "
-                                   "the left it follows turns closely; to the right it's "
-                                   "calmer, but lags behind in corners."));
-    m_horizonSmoothValue = new QLabel(m_horizonSmoothRow);
-    m_horizonSmoothValue->setMinimumWidth(
-        fontMetrics().horizontalAdvance(QStringLiteral("100% · 10.0 s")));
-    hsr->addWidget(m_horizonSmooth, 1);
-    hsr->addWidget(m_horizonSmoothValue);
-    form()->addRow(tr("Smoothing"), m_horizonSmoothRow);
-
     m_customRows = new QWidget(this);
     auto *cf = new QFormLayout(m_customRows);
     cf->setContentsMargins(0, 0, 0, 0);
@@ -189,6 +167,39 @@ StabilizationPanel::StabilizationPanel(QWidget *parent)
     connect(lockDirection, &QPushButton::clicked, this,
             &StabilizationPanel::lockDirectionRequested);
 
+    // Sync fine-tune status, set by MainWindow for the active clip.
+    m_syncStatus = new QLabel(this);
+    m_syncStatus->setWordWrap(true);
+    m_syncStatus->setToolTip(tr("To remove fast shake, the gyroscope has to line up with the "
+                                "picture to within about a millisecond. orbis-reframe measures "
+                                "this for each clip from the video and saves it with the "
+                                "project."));
+    m_syncStatus->hide();
+    form()->addRow(m_syncStatus);
+
+    addMoreOptions();
+    // Horizon lock: Smoothing slider for the heading window
+    // (orbiscore::horizonWindowFromStrength). Left = the view follows turns
+    // closely, right = holds its heading longer (calmer, lags in corners).
+    m_horizonSmoothRow = new QWidget(this);
+    auto *hsr = new QHBoxLayout(m_horizonSmoothRow);
+    hsr->setContentsMargins(0, 0, 0, 0);
+    m_horizonSmooth = new QSlider(Qt::Horizontal, m_horizonSmoothRow);
+    m_horizonSmooth->setRange(0, 100);
+    m_horizonSmooth->setSingleStep(5);
+    m_horizonSmooth->setPageStep(10);
+    m_horizonSmooth->setTickPosition(QSlider::TicksBelow);
+    m_horizonSmooth->setTickInterval(25);
+    m_horizonSmooth->setToolTip(tr("How quickly the view turns when you change direction. To "
+                                   "the left it follows turns closely; to the right it's "
+                                   "calmer, but lags behind in corners."));
+    m_horizonSmoothValue = new QLabel(m_horizonSmoothRow);
+    m_horizonSmoothValue->setMinimumWidth(
+        fontMetrics().horizontalAdvance(QStringLiteral("100% · 10.0 s")));
+    hsr->addWidget(m_horizonSmooth, 1);
+    hsr->addWidget(m_horizonSmoothValue);
+    form()->addRow(tr("Smoothing"), m_horizonSmoothRow);
+
     // Accel-fusion low-pass: cutoff (Hz) for the accelerometer before it feeds
     // the horizon-leveling Mahony term. The stick mount leaks ~11 Hz resonance
     // onto the accel; without this it rides into the "leveled" orientation as
@@ -209,16 +220,6 @@ StabilizationPanel::StabilizationPanel(QWidget *parent)
                                   "vibrating mount, try a lower value; 0 turns the filter off."));
     alpl->addWidget(m_accelLowPass, 1);
     form()->addRow(tr("Vibration filter"), m_accelLpRow);
-
-    // Sync fine-tune status, set by MainWindow for the active clip.
-    m_syncStatus = new QLabel(this);
-    m_syncStatus->setWordWrap(true);
-    m_syncStatus->setToolTip(tr("To remove fast shake, the gyroscope has to line up with the "
-                                "picture to within about a millisecond. orbis-reframe measures "
-                                "this for each clip from the video and saves it with the "
-                                "project."));
-    m_syncStatus->hide();
-    form()->addRow(m_syncStatus);
 
     auto *buttonRow = new QWidget(this);
     auto *buttons = new QHBoxLayout(buttonRow);
@@ -273,17 +274,16 @@ StabilizationPanel::StabilizationPanel(QWidget *parent)
 void StabilizationPanel::updateModeVisibility()
 {
     const int m = m_mode->currentData().toInt();
-    // setRowVisible, not the widget's setVisible: that would leave the row's
+    // The row, not the widget's setVisible: that would leave the row's
     // label showing.
-    form()->setRowVisible(m_leanRow, m == int(Mode::LeanFollow));
+    setRowShown(m_leanRow, m == int(Mode::LeanFollow));
     const bool level = m == int(Mode::HorizonLock) || m == int(Mode::DirectionLock);
-    form()->setRowVisible(m_horizonRow, level);
-    form()->setRowVisible(m_horizonSmoothRow, m == int(Mode::HorizonLock));
-    form()->setRowVisible(m_directionRow,
-                          m == int(Mode::DirectionLock) ||
-                              (m == int(Mode::Custom) && m_customLockDirection->isChecked()));
-    form()->setRowVisible(m_customRows, m == int(Mode::Custom));
-    form()->setRowVisible(m_accelLpRow, level || m == int(Mode::Custom));
+    setRowShown(m_horizonRow, level);
+    setRowShown(m_horizonSmoothRow, m == int(Mode::HorizonLock));
+    setRowShown(m_directionRow, m == int(Mode::DirectionLock) ||
+                                    (m == int(Mode::Custom) && m_customLockDirection->isChecked()));
+    setRowShown(m_customRows, m == int(Mode::Custom));
+    setRowShown(m_accelLpRow, level || m == int(Mode::Custom));
 }
 
 orbiscore::StabConfig StabilizationPanel::nativeConfigForMode() const

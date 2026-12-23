@@ -137,6 +137,101 @@ ReframePanel::ReframePanel(QWidget *parent)
                          "90° the picture bends to keep the edges from stretching (see "
                          "Distortion); looking down at 250° or more makes a tiny planet."));
 
+    form()->addRow(tr("Yaw"), m_yaw);
+    form()->addRow(tr("Pitch"), m_pitch);
+    form()->addRow(tr("Roll"), m_roll);
+    form()->addRow(tr("Field of view"), m_fov);
+
+    m_ease = easecombo::make(this);
+    m_ease->setObjectName(QStringLiteral("reframeEaseCombo"));
+    m_ease->setToolTip(tr("How the view moves from the key at the playhead (or the last one "
+                          "before it) to the next key: at an even pace, starting fast and "
+                          "slowing into the next key, or starting slowly and speeding up."));
+    form()->addRow(tr("Easing"), m_ease);
+    connect(m_ease, &QComboBox::activated, this,
+            [this] { emit easeEdited(easecombo::ease(m_ease)); });
+
+    // A whole keyframe group's offset and zoom: applied on top of the group's
+    // keys as the track is sampled, so they take effect at once (like the
+    // easing, no arming) and leave the keys as they were tracked.
+    m_groupYaw = makeAngleBox(this, -180.0, 180.0, true);
+    m_groupYaw->setObjectName(QStringLiteral("reframeGroupYaw"));
+    m_groupYaw->setToolTip(tr("Turn the whole group this much about the view's own up "
+                              "axis: the picture moves sideways, whichever way the camera "
+                              "is pointed."));
+    // Like the view's own pitch, a group's tilts as far as it likes: past 90
+    // degrees the view carries on over the top.
+    m_groupPitch = makeAngleBox(this, -180.0, 180.0, true);
+    m_groupPitch->setObjectName(QStringLiteral("reframeGroupPitch"));
+    m_groupPitch->setToolTip(tr("Tilt the whole group this much about the view's own "
+                                "horizontal axis: the picture moves up or down."));
+    m_groupRoll = makeAngleBox(this, -180.0, 180.0, true);
+    m_groupRoll->setObjectName(QStringLiteral("reframeGroupRoll"));
+    m_groupRoll->setToolTip(tr("Roll the whole group this much about the view's own line "
+                               "of sight: the picture turns in the frame."));
+    m_groupRow = new QWidget(this);
+    auto *groupLayout = new QHBoxLayout(m_groupRow);
+    groupLayout->setContentsMargins(0, 0, 0, 0);
+    m_groupZoom = makeAngleBox(m_groupRow, 5.0, 2000.0, false);
+    m_groupZoom->setObjectName(QStringLiteral("reframeGroupZoom"));
+    m_groupZoom->setDecimals(0);
+    m_groupZoom->setSingleStep(5.0);
+    m_groupZoom->setSuffix(QStringLiteral("%"));
+    m_groupZoom->setToolTip(tr("Zoom the whole group: the field of view of each of its "
+                               "keys scaled by this. 100 % leaves them as keyed."));
+    m_groupReset = new QPushButton(tr("Reset"), m_groupRow);
+    m_groupReset->setObjectName(QStringLiteral("reframeGroupReset"));
+    m_groupReset->setToolTip(tr("Zero the group's offset and zoom at the playhead."));
+    groupLayout->addWidget(m_groupZoom, 1);
+    groupLayout->addWidget(m_groupReset);
+    form()->addRow(tr("Group yaw"), m_groupYaw);
+    form()->addRow(tr("Group pitch"), m_groupPitch);
+    form()->addRow(tr("Group roll"), m_groupRoll);
+    form()->addRow(tr("Group zoom"), m_groupRow);
+
+    m_track = new QPushButton(tr("Track subject…"), this);
+    m_track->setObjectName(QStringLiteral("trackSubjectButton"));
+    m_track->setCheckable(true);
+    m_track->setToolTip(tr("Track subject  ( T ): draw a box around a subject in the view: "
+                           "the camera follows it from the playhead on, written as reframe "
+                           "keyframes you can edit. Esc cancels."));
+    connect(m_track, &QPushButton::clicked, this, [this](bool checked) {
+        if (m_trackRunning) {
+            m_track->setChecked(true); // stays down until the run has wound up
+            emit trackStopRequested();
+        } else {
+            emit trackSubjectToggled(checked);
+        }
+    });
+    form()->addRow(m_track);
+    m_trackUnavailable = new QLabel(this);
+    m_trackUnavailable->setWordWrap(true);
+    m_trackUnavailable->hide();
+    form()->addRow(m_trackUnavailable);
+    m_trackStatus = new QLabel(this);
+    m_trackStatus->setObjectName(QStringLiteral("trackStatus"));
+    m_trackStatus->setWordWrap(true);
+    m_trackStatus->hide();
+    form()->addRow(m_trackStatus);
+
+    m_unkeyed = new QLabel(tr("⚠ This clip has no keyframes: it exports looking straight "
+                              "forward, whatever the view shows now."),
+                           this);
+    m_unkeyed->setWordWrap(true);
+    m_unkeyed->hide();
+    form()->addRow(m_unkeyed);
+
+    m_fit = new QComboBox(this);
+    m_fit->setObjectName(QStringLiteral("reframeFitCombo"));
+    m_fit->addItem(tr("Whole picture, with bars"));
+    m_fit->addItem(tr("Fill the frame, edges cropped"));
+    m_fit->setToolTip(tr("How this flat video fills the output frame when its shape "
+                         "differs from it, e.g. a portrait phone video in a 16:9 export."));
+    form()->addRow(tr("Fit"), m_fit);
+    setRowShown(m_fit, false);
+    connect(m_fit, &QComboBox::activated, this, [this](int i) { emit fitEdited(i == 1); });
+
+    addMoreOptions();
     m_distortionRow = new QWidget(this);
     auto *distortionLayout = new QHBoxLayout(m_distortionRow);
     distortionLayout->setContentsMargins(0, 0, 0, 0);
@@ -162,11 +257,6 @@ ReframePanel::ReframePanel(QWidget *parent)
     distortionLayout->addWidget(m_distortionAuto);
     distortionLayout->addWidget(m_distortion, 1);
     distortionLayout->addWidget(m_distortionValue);
-
-    form()->addRow(tr("Yaw"), m_yaw);
-    form()->addRow(tr("Pitch"), m_pitch);
-    form()->addRow(tr("Roll"), m_roll);
-    form()->addRow(tr("Field of view"), m_fov);
     form()->addRow(tr("Distortion"), m_distortionRow);
 
     // Natural, the Panini amount: 0-100 %, under the distortion it works with.
@@ -219,53 +309,6 @@ ReframePanel::ReframePanel(QWidget *parent)
     fisheyeLayout->addWidget(m_fisheyeValue);
     form()->addRow(tr("Fisheye"), m_fisheyeRow);
 
-    m_ease = easecombo::make(this);
-    m_ease->setObjectName(QStringLiteral("reframeEaseCombo"));
-    m_ease->setToolTip(tr("How the view moves from the key at the playhead (or the last one "
-                          "before it) to the next key: at an even pace, starting fast and "
-                          "slowing into the next key, or starting slowly and speeding up."));
-    form()->addRow(tr("Easing"), m_ease);
-    connect(m_ease, &QComboBox::activated, this,
-            [this] { emit easeEdited(easecombo::ease(m_ease)); });
-
-    // A whole keyframe group's offset and zoom: applied on top of the group's
-    // keys as the track is sampled, so they take effect at once (like the
-    // easing, no arming) and leave the keys as they were tracked.
-    m_groupYaw = makeAngleBox(this, -180.0, 180.0, true);
-    m_groupYaw->setObjectName(QStringLiteral("reframeGroupYaw"));
-    m_groupYaw->setToolTip(tr("Turn the whole group this much about the view's own up "
-                              "axis: the picture moves sideways, whichever way the camera "
-                              "is pointed."));
-    // Like the view's own pitch, a group's tilts as far as it likes: past 90
-    // degrees the view carries on over the top.
-    m_groupPitch = makeAngleBox(this, -180.0, 180.0, true);
-    m_groupPitch->setObjectName(QStringLiteral("reframeGroupPitch"));
-    m_groupPitch->setToolTip(tr("Tilt the whole group this much about the view's own "
-                                "horizontal axis: the picture moves up or down."));
-    m_groupRoll = makeAngleBox(this, -180.0, 180.0, true);
-    m_groupRoll->setObjectName(QStringLiteral("reframeGroupRoll"));
-    m_groupRoll->setToolTip(tr("Roll the whole group this much about the view's own line "
-                               "of sight: the picture turns in the frame."));
-    m_groupRow = new QWidget(this);
-    auto *groupLayout = new QHBoxLayout(m_groupRow);
-    groupLayout->setContentsMargins(0, 0, 0, 0);
-    m_groupZoom = makeAngleBox(m_groupRow, 5.0, 2000.0, false);
-    m_groupZoom->setObjectName(QStringLiteral("reframeGroupZoom"));
-    m_groupZoom->setDecimals(0);
-    m_groupZoom->setSingleStep(5.0);
-    m_groupZoom->setSuffix(QStringLiteral("%"));
-    m_groupZoom->setToolTip(tr("Zoom the whole group: the field of view of each of its "
-                               "keys scaled by this. 100 % leaves them as keyed."));
-    m_groupReset = new QPushButton(tr("Reset"), m_groupRow);
-    m_groupReset->setObjectName(QStringLiteral("reframeGroupReset"));
-    m_groupReset->setToolTip(tr("Zero the group's offset and zoom at the playhead."));
-    groupLayout->addWidget(m_groupZoom, 1);
-    groupLayout->addWidget(m_groupReset);
-    form()->addRow(tr("Group yaw"), m_groupYaw);
-    form()->addRow(tr("Group pitch"), m_groupPitch);
-    form()->addRow(tr("Group roll"), m_groupRoll);
-    form()->addRow(tr("Group zoom"), m_groupRow);
-
     // Copy / paste one keyframe -- the view and the easing -- at the playhead.
     m_keyRow = new QWidget(this);
     auto *keyLayout = new QHBoxLayout(m_keyRow);
@@ -280,51 +323,9 @@ ReframePanel::ReframePanel(QWidget *parent)
                               "A keyframe within 0.15 s is replaced."));
     keyLayout->addWidget(m_copyKey);
     keyLayout->addWidget(m_pasteKey);
-    form()->addRow(tr("Keyframe"), m_keyRow);
+    form()->addRow(m_keyRow);
     connect(m_copyKey, &QPushButton::clicked, this, &ReframePanel::copyKeyframeRequested);
     connect(m_pasteKey, &QPushButton::clicked, this, &ReframePanel::pasteKeyframeRequested);
-
-    m_track = new QPushButton(tr("Track subject…"), this);
-    m_track->setObjectName(QStringLiteral("trackSubjectButton"));
-    m_track->setCheckable(true);
-    m_track->setToolTip(tr("Track subject  ( T ): draw a box around a subject in the view: "
-                           "the camera follows it from the playhead on, written as reframe "
-                           "keyframes you can edit. Esc cancels."));
-    connect(m_track, &QPushButton::clicked, this, [this](bool checked) {
-        if (m_trackRunning) {
-            m_track->setChecked(true); // stays down until the run has wound up
-            emit trackStopRequested();
-        } else {
-            emit trackSubjectToggled(checked);
-        }
-    });
-    form()->addRow(m_track);
-    m_trackUnavailable = new QLabel(this);
-    m_trackUnavailable->setWordWrap(true);
-    m_trackUnavailable->hide();
-    form()->addRow(m_trackUnavailable);
-    m_trackStatus = new QLabel(this);
-    m_trackStatus->setObjectName(QStringLiteral("trackStatus"));
-    m_trackStatus->setWordWrap(true);
-    m_trackStatus->hide();
-    form()->addRow(m_trackStatus);
-
-    m_unkeyed = new QLabel(tr("⚠ This clip has no keyframes: it exports looking straight "
-                              "forward, whatever the view shows now."),
-                           this);
-    m_unkeyed->setWordWrap(true);
-    m_unkeyed->hide();
-    form()->addRow(m_unkeyed);
-
-    m_fit = new QComboBox(this);
-    m_fit->setObjectName(QStringLiteral("reframeFitCombo"));
-    m_fit->addItem(tr("Whole picture, with bars"));
-    m_fit->addItem(tr("Fill the frame, edges cropped"));
-    m_fit->setToolTip(tr("How this flat video fills the output frame when its shape "
-                         "differs from it, e.g. a portrait phone video in a 16:9 export."));
-    form()->addRow(tr("Fit"), m_fit);
-    form()->setRowVisible(m_fit, false);
-    connect(m_fit, &QComboBox::activated, this, [this](int i) { emit fitEdited(i == 1); });
 
     setClip(false);
     setPose(ReframePose{});
@@ -469,10 +470,10 @@ void ReframePanel::setGroupOffset(bool available, const GroupOffset &offset)
 {
     m_groupAvailable = available;
     const bool show = available && !m_flat;
-    form()->setRowVisible(m_groupYaw, show);
-    form()->setRowVisible(m_groupPitch, show);
-    form()->setRowVisible(m_groupRoll, show);
-    form()->setRowVisible(m_groupRow, show);
+    setRowShown(m_groupYaw, show);
+    setRowShown(m_groupPitch, show);
+    setRowShown(m_groupRoll, show);
+    setRowShown(m_groupRow, show);
     m_updating = true;
     // A field the user is busy with keeps what they are typing, as showPose.
     const auto typing = [](const QDoubleSpinBox *b) {
@@ -528,7 +529,7 @@ void ReframePanel::showPaneRow()
         m_pane->setCurrentIndex(std::clamp(current, 0, std::max(0, int(names.size()) - 1)));
     }
     const bool split = l != pane::Layout::Single;
-    form()->setRowVisible(m_pane, !m_flat && split);
+    setRowShown(m_pane, !m_flat && split);
 }
 
 void ReframePanel::setClipUnkeyed(bool unkeyed)
@@ -549,15 +550,15 @@ void ReframePanel::setClip(bool flat, bool fill)
     for (QWidget *w : std::initializer_list<QWidget *>{m_presetRow, m_yaw, m_pitch, m_roll, m_fov,
                                                        m_distortionRow, m_naturalRow, m_fisheyeRow,
                                                        m_ease, m_keyRow, m_track})
-        form()->setRowVisible(w, !flat);
+        setRowShown(w, !flat);
     for (QWidget *w :
          std::initializer_list<QWidget *>{m_groupYaw, m_groupPitch, m_groupRoll, m_groupRow})
-        form()->setRowVisible(w, !flat && m_groupAvailable);
-    form()->setRowVisible(m_trackUnavailable, !flat && !m_trackUnavailableReason.isEmpty());
-    form()->setRowVisible(m_trackStatus, !flat && m_trackRunning);
+        setRowShown(w, !flat && m_groupAvailable);
+    setRowShown(m_trackUnavailable, !flat && !m_trackUnavailableReason.isEmpty());
+    setRowShown(m_trackStatus, !flat && m_trackRunning);
     if (flat)
         m_unkeyed->hide();
-    form()->setRowVisible(m_fit, flat);
+    setRowShown(m_fit, flat);
     m_fit->setCurrentIndex(fill ? 1 : 0);
     showPaneRow();
     setHint(flat ? tr("A flat video is shown as it is, not reframed.")
@@ -589,7 +590,7 @@ void ReframePanel::setTrackUnavailable(const QString &reason)
     m_trackUnavailable->setText(reason);
     // The row, not just the label: setClip may have hidden the row, and
     // a label shown in a hidden row isn't laid out (it lands top left).
-    form()->setRowVisible(m_trackUnavailable, !reason.isEmpty() && !m_flat);
+    setRowShown(m_trackUnavailable, !reason.isEmpty() && !m_flat);
     if (!reason.isEmpty())
         m_track->setEnabled(false);
 }
@@ -608,7 +609,7 @@ void ReframePanel::setTrackRunning(bool running)
     m_track->setText(running ? tr("Stop tracking") : tr("Track subject…"));
     m_track->setChecked(running);
     m_track->setEnabled(true);
-    form()->setRowVisible(m_trackStatus, running && !m_flat); // as setTrackUnavailable
+    setRowShown(m_trackStatus, running && !m_flat); // as setTrackUnavailable
     if (!running)
         m_trackStatus->clear();
     for (QWidget *w : std::initializer_list<QWidget *>{

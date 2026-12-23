@@ -148,10 +148,13 @@ void testIcons()
     CHECK(near(strokeColor(play.pixmap(32, 32, QIcon::Disabled)), c.textDisabled));
     const QIcon accent = theme::icon(QStringLiteral("play"), theme::IconTone::Accent);
     CHECK(near(strokeColor(accent.pixmap(32, 32, QIcon::Normal)), c.accent));
+    const QIcon onAccent = theme::icon(QStringLiteral("play"), theme::IconTone::OnAccent);
+    CHECK(near(strokeColor(onAccent.pixmap(32, 32, QIcon::Active)), c.textOnAccent));
     // Every bundled icon draws (each says currentColor).
     for (const char *name : {"arrow-left-to-line",
                              "arrow-right-to-line",
                              "camera",
+                             "check",
                              "clapperboard",
                              "download",
                              "upload",

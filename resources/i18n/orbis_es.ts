@@ -698,10 +698,6 @@ Necesitan ONNX Runtime (en Debian: sudo apt install %2) y el modelo DeepFilterNe
         <translation>&amp;Buscar…</translation>
     </message>
     <message>
-        <source>Automatic, or a time in the song like 1:05</source>
-        <translation>Automático, o un momento de la canción como 1:05</translation>
-    </message>
-    <message>
         <source>Which part of the song the video starts with. Automatic picks a place where the music gets going.</source>
         <translation>En qué parte de la canción empieza el video. En automático se elige un punto donde la música coge fuerza.</translation>
     </message>
@@ -766,16 +762,8 @@ Necesitan ONNX Runtime (en Debian: sudo apt install %2) y el modelo DeepFilterNe
         <translation>Cr&amp;ear</translation>
     </message>
     <message>
-        <source>&amp;Style</source>
-        <translation>E&amp;stilo</translation>
-    </message>
-    <message>
-        <source>&amp;Music</source>
-        <translation>&amp;Música</translation>
-    </message>
-    <message>
         <source>Song sta&amp;rt</source>
-        <translation>&amp;Inicio en la canción</translation>
+        <translation>Emp&amp;ezar en</translation>
     </message>
     <message>
         <source>&amp;Length</source>
@@ -788,6 +776,18 @@ Necesitan ONNX Runtime (en Debian: sudo apt install %2) y el modelo DeepFilterNe
     <message>
         <source>&amp;Title</source>
         <translation>&amp;Título</translation>
+    </message>
+    <message>
+        <source>Style</source>
+        <translation>Estilo</translation>
+    </message>
+    <message>
+        <source>Automatic, or a time like 1:05</source>
+        <translation>Automático, o p. ej. 1:05</translation>
+    </message>
+    <message>
+        <source>Videos</source>
+        <translation>Videos</translation>
     </message>
     <message>
         <source>&amp;End title</source>
@@ -832,6 +832,10 @@ Necesitan ONNX Runtime (en Debian: sudo apt install %2) y el modelo DeepFilterNe
     <message>
         <source>The one that suits the style.</source>
         <translation>El que mejor va con el estilo.</translation>
+    </message>
+    <message>
+        <source>More options</source>
+        <translation>Más opciones</translation>
     </message>
     <message>
         <source>SUNDAY RIDE</source>
@@ -4842,6 +4846,10 @@ Instala el controlador Vulkan de la tarjeta y reinicia el equipo. Con una tarjet
         <source>Neutral dark</source>
         <translation>Oscuro neutro</translation>
     </message>
+    <message>
+        <source>Minimal</source>
+        <translation>Minimal</translation>
+    </message>
 </context>
 <context>
     <name>QShortcut</name>
@@ -5156,10 +5164,6 @@ Instala el controlador Vulkan de la tarjeta y reinicia el equipo. Con una tarjet
         <translation>Escribe la copia en el cabezal: su vista y su aceleración. Sustituye un fotograma clave que esté a menos de 0.15 s.</translation>
     </message>
     <message>
-        <source>Keyframe</source>
-        <translation>Fotograma clave</translation>
-    </message>
-    <message>
         <source>Track subject…</source>
         <translation>Seguir sujeto…</translation>
     </message>
@@ -5254,6 +5258,10 @@ Instala el controlador Vulkan de la tarjeta y reinicia el equipo. Con una tarjet
 </context>
 <context>
     <name>SettingsPanel</name>
+    <message>
+        <source>More options</source>
+        <translation>Más opciones</translation>
+    </message>
     <message>
         <source>Click to close this section</source>
         <translation>Clic para cerrar esta sección</translation>

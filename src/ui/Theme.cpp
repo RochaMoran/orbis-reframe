@@ -127,6 +127,40 @@ Theme neutralDark()
     return t;
 }
 
+// "Minimal": hardly any colour. Near-black neutral surfaces with quiet edges,
+// and a white accent, so what is on or picked is simply brighter; the only
+// orange is the playhead and picked keyframes, small marks the eye has to
+// find at once.
+Theme minimal()
+{
+    Theme t = ember();
+    t.id = QStringLiteral("minimal");
+    t.name = QObject::tr("Minimal");
+    Colors &c = t.colors;
+    c.window = QColor(0x131416);
+    c.panel = QColor(0x191a1d);
+    c.button = QColor(0x26282c);
+    c.pressed = QColor(0x1f2124);
+    c.border = QColor(0x292b30);
+    c.borderHover = QColor(0x4d515a);
+    c.menuBar = QColor(0x131416);
+    c.surround = QColor(0x0d0e0f);
+    c.text = QColor(0xececee);
+    c.textDim = QColor(0x9b9fa8);
+    c.textDisabled = QColor(0x54575f);
+    c.icon = QColor(0x9ea2ab);
+    c.iconActive = QColor(0xffffff);
+    c.accent = QColor(0xf2f2f3);
+    c.accentSoft = QColor(0x34373d);
+    c.textOnAccent = QColor(0x131416);
+    c.playhead = QColor(0xf5a04a);
+    c.clipVideo = QColor(0x42566b);
+    c.clipVideoAlt = QColor(0x3a4d61);
+    c.clipAudio = QColor(0x3b605c);
+    c.clipOverlay = QColor(0x5d5077);
+    return t;
+}
+
 int g_current = 0;
 
 using Member = QColor Colors::*;
@@ -200,6 +234,8 @@ private:
         const Colors &c = colors();
         if (mode == QIcon::Disabled)
             return c.textDisabled;
+        if (m_tone == IconTone::OnAccent)
+            return c.textOnAccent;
         if (mode == QIcon::Active || mode == QIcon::Selected || state == QIcon::On)
             return c.iconActive;
         return m_tone == IconTone::Accent ? c.accent : c.icon;
@@ -215,7 +251,7 @@ private:
 
 const QList<Theme> &themes()
 {
-    static const QList<Theme> list = {ember(), light(), neutralDark()};
+    static const QList<Theme> list = {minimal(), ember(), light(), neutralDark()};
     return list;
 }
 

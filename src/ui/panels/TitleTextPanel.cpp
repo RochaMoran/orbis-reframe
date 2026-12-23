@@ -302,18 +302,18 @@ void TitleTextPanel::setNoTitle(const QString &hint)
     m_speedUnit->setEnabled(false);
     m_altitudeUnit->setEnabled(false);
     showHours();
-    setHint(hint.isEmpty() ? tr("Select a title on the timeline, or add one from the Overlays tab "
-                                "on the left: drag it onto the timeline or double-click it.")
-                           : hint);
+    setEmpty(hint.isEmpty() ? tr("Select a title on the timeline, or add one from the Overlays tab "
+                                 "on the left: drag it onto the timeline or double-click it.")
+                            : hint);
     m_updating = false;
 }
 
 void TitleTextPanel::showHours()
 {
     const QString text = m_text->toPlainText();
-    form()->setRowVisible(m_hours, title::hasTimeField(text));
-    form()->setRowVisible(m_speedUnit, text.contains(title::kSpeedField));
-    form()->setRowVisible(m_altitudeUnit, text.contains(title::kAltitudeField));
+    setRowShown(m_hours, title::hasTimeField(text));
+    setRowShown(m_speedUnit, text.contains(title::kSpeedField));
+    setRowShown(m_altitudeUnit, text.contains(title::kAltitudeField));
 }
 
 void TitleTextPanel::fillFonts(const QString &family)

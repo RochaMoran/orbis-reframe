@@ -27,18 +27,18 @@ QWidget:disabled {
 QToolTip {
     background-color: @button;
     color: @text;
-    border: 1px solid @border;
-    padding: 3px 6px;
+    border: 1px solid @borderHover;
+    padding: 6px 8px;
 }
 
 /* ---- Menu bar ---- */
 QMenuBar {
     background-color: @menuBar;
-    border-bottom: 1px solid @border;
 }
 QMenuBar::item {
     background: transparent;
-    padding: 5px 10px;
+    padding: 6px 10px;
+    border-radius: 6px;
 }
 QMenuBar::item:selected {
     background-color: @button;
@@ -50,7 +50,7 @@ QMenu {
 }
 QMenu::item {
     padding: 6px 24px 6px 12px;
-    border-radius: 4px;
+    border-radius: 5px;
 }
 QMenu::item:selected {
     background-color: @accentSoft;
@@ -68,12 +68,14 @@ QMenu::icon {
     padding-left: 8px;
 }
 
-/* ---- Buttons ---- */
+/* ---- Buttons ----
+   Flat: a filled shape without an edge. The accent marks what is on, and the
+   one button that does what the window is for. */
 QPushButton {
     background-color: @button;
-    border: 1px solid @border;
-    border-radius: 4px;
-    padding: 5px 12px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 5px 14px;
     min-height: 18px;
 }
 QPushButton:hover {
@@ -87,30 +89,33 @@ QPushButton:checked {
     border-color: @accent;
 }
 QPushButton:default {
-    border-color: @accent;
+    background-color: @accent;
+    color: @textOnAccent;
+    font-weight: 600;
 }
-QPushButton:disabled {
+QPushButton:default:hover, QPushButton:focus {
+    border-color: @borderHover;
+}
+QPushButton:disabled, QPushButton:default:disabled {
     color: @textDisabled;
-    background-color: @panel;
+    background-color: transparent;
     border-color: @border;
 }
 
 QToolButton {
     background: transparent;
     border: 1px solid transparent;
-    border-radius: 4px;
+    border-radius: 6px;
     padding: 4px;
 }
 QToolButton:hover {
     background-color: @button;
-    border-color: @border;
 }
 QToolButton:pressed {
     background-color: @pressed;
 }
 QToolButton:checked {
     background-color: @accentSoft;
-    border-color: @accent;
 }
 QToolButton:disabled {
     background: transparent;
@@ -118,22 +123,28 @@ QToolButton:disabled {
 }
 
 /* ---- Inputs ---- */
+QComboBox, QAbstractSpinBox, QLineEdit, QPlainTextEdit {
+    background-color: @button;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 4px 8px;
+}
 QComboBox, QAbstractSpinBox, QLineEdit {
-    background-color: @panel;
-    border: 1px solid @border;
-    border-radius: 4px;
-    padding: 4px 6px;
     min-height: 18px;
 }
-QComboBox:hover, QAbstractSpinBox:hover, QLineEdit:hover {
+QPlainTextEdit {
+    padding: 4px;
+}
+QComboBox:hover, QAbstractSpinBox:hover, QLineEdit:hover, QPlainTextEdit:hover {
     border-color: @borderHover;
 }
-QComboBox:focus, QAbstractSpinBox:focus, QLineEdit:focus {
+QComboBox:focus, QAbstractSpinBox:focus, QLineEdit:focus, QPlainTextEdit:focus {
     border-color: @accent;
 }
-QComboBox:disabled, QAbstractSpinBox:disabled, QLineEdit:disabled {
+QComboBox:disabled, QAbstractSpinBox:disabled, QLineEdit:disabled, QPlainTextEdit:disabled {
     color: @textDisabled;
-    background-color: @window;
+    background-color: transparent;
+    border-color: @border;
 }
 /* A field that needs the user's attention (Colour: a log clip without its
    LUT). */
@@ -175,14 +186,14 @@ QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {
 }
 QAbstractSpinBox::up-button {
     subcontrol-position: top right;
-    border-top-right-radius: 4px;
+    border-top-right-radius: 6px;
 }
 QAbstractSpinBox::down-button {
     subcontrol-position: bottom right;
-    border-bottom-right-radius: 4px;
+    border-bottom-right-radius: 6px;
 }
 QAbstractSpinBox::up-button:hover, QAbstractSpinBox::down-button:hover {
-    background-color: @button;
+    background-color: @border;
 }
 QAbstractSpinBox::up-button:pressed, QAbstractSpinBox::down-button:pressed {
     background-color: @pressed;
@@ -213,7 +224,7 @@ QAbstractSpinBox::down-arrow:disabled, QAbstractSpinBox::down-arrow:off {
 
 /* ---- Sliders (transport / misc) ---- */
 QSlider::groove:horizontal {
-    height: 4px;
+    height: 3px;
     background: @border;
     border-radius: 2px;
 }
@@ -221,15 +232,19 @@ QSlider::handle:horizontal {
     background: @icon;
     width: 12px;
     height: 12px;
-    margin: -5px 0;
+    margin: -5px 0 -4px 0;
     border-radius: 6px;
 }
 QSlider::handle:horizontal:hover {
     background: @accent;
 }
+/* Quiet until touched: a panel has many. */
 QSlider::sub-page:horizontal {
-    background: @accent;
+    background: @borderHover;
     border-radius: 2px;
+}
+QSlider::sub-page:horizontal:hover {
+    background: @accent;
 }
 QSlider::handle:horizontal:disabled {
     background: @textDisabled;
@@ -240,19 +255,20 @@ QSlider::sub-page:horizontal:disabled {
 
 /* ---- Checkboxes / radio ---- */
 QCheckBox, QRadioButton {
-    spacing: 6px;
+    spacing: 8px;
 }
 QCheckBox::indicator, QRadioButton::indicator, QListWidget#montageClips::indicator {
     width: 15px;
     height: 15px;
     border: 1px solid @borderHover;
-    border-radius: 3px;
-    background: @panel;
+    border-radius: 4px;
+    background: transparent;
 }
 QCheckBox::indicator:checked, QRadioButton::indicator:checked,
 QListWidget#montageClips::indicator:checked {
     background: @accent;
     border-color: @accent;
+    image: url(icon:check/@textOnAccent);
 }
 /* Some of them ticked, not all. */
 QCheckBox::indicator:indeterminate {
@@ -262,7 +278,7 @@ QCheckBox::indicator:indeterminate {
 /* Disabled boxes grey out like the fields next to them; a ticked one keeps
    a filled indicator, in the disabled colour, so its state still reads. */
 QCheckBox::indicator:disabled, QRadioButton::indicator:disabled {
-    background: @window;
+    background: transparent;
     border-color: @border;
 }
 QCheckBox::indicator:checked:disabled, QRadioButton::indicator:checked:disabled {
@@ -273,16 +289,22 @@ QRadioButton::indicator {
     border-radius: 8px;
 }
 
-/* Create video's list of clips: a quiet selection, its rows' text keeps its
+/* ---- Lists of tiles and rows ---- A quiet selection: its text keeps its
    own colours. */
-QListWidget#montageClips::item {
+QListWidget {
     border: none;
+    outline: none;
 }
-QListWidget#montageClips::item:hover {
+QListWidget::item {
+    border: none;
+    border-radius: 6px;
+}
+QListWidget::item:hover {
     background: @button;
 }
-QListWidget#montageClips::item:selected {
+QListWidget::item:selected {
     background: @accentSoft;
+    color: @text;
 }
 
 /* ---- Scroll areas / bars ---- */
@@ -290,8 +312,8 @@ QScrollArea {
     border: none;
 }
 QScrollBar:vertical {
-    background: @window;
-    width: 12px;
+    background: transparent;
+    width: 10px;
     margin: 0;
 }
 QScrollBar::handle:vertical {
@@ -306,8 +328,8 @@ QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
     height: 0;
 }
 QScrollBar:horizontal {
-    background: @window;
-    height: 12px;
+    background: transparent;
+    height: 10px;
     margin: 0;
 }
 QScrollBar::handle:horizontal {
@@ -343,7 +365,7 @@ QToolButton[settingsPart="header"] {
     font-weight: 600;
     color: @text;
     text-align: left;
-    padding: 9px 10px 9px 10px;
+    padding: 12px 10px 12px 10px;
     border: none;
     border-radius: 0;
     border-top: 1px solid @border;
@@ -359,7 +381,26 @@ QToolButton[settingsPart="header"][collapsible="true"]:hover {
 }
 #settingsPanelHint {
     color: @textDim;
-    padding: 0 14px 12px 14px;
+    padding: 0 16px 16px 16px;
+}
+/* The labels of every section start their fields in one line. */
+#settingsPanelForm > QLabel {
+    min-width: 104px;
+}
+QToolButton[settingsPart="more"] {
+    color: @textDim;
+    border: none;
+    padding: 4px 6px 4px 0;
+}
+QToolButton[settingsPart="more"]:hover {
+    color: @text;
+    background: transparent;
+}
+/* The ⓘ beside a heading. */
+QToolButton#infoTip, QToolButton#infoTip:hover {
+    background: transparent;
+    border: none;
+    padding: 2px;
 }
 #settingsPanelBody, #settingsPageContent {
     background-color: @panel;
@@ -394,8 +435,7 @@ TabSidebar[sidebarSide="right"] {
 }
 /* The icon tabs along the top. */
 QWidget[sidebarPart="tabRow"] {
-    background-color: @menuBar;
-    border-bottom: 1px solid @border;
+    background-color: @panel;
 }
 QWidget[sidebarPart="tabRow"] QToolButton {
     border: none;
@@ -404,7 +444,7 @@ QWidget[sidebarPart="tabRow"] QToolButton {
     border-bottom: 2px solid transparent;
 }
 QWidget[sidebarPart="tabRow"] QToolButton:hover {
-    background-color: @panel;
+    background-color: @button;
 }
 QWidget[sidebarPart="tabRow"] QToolButton:checked {
     background-color: @panel;
@@ -441,7 +481,7 @@ QWidget[sidebarPart="strip"] QToolButton:hover {
     font-size: 13px;
     font-weight: 600;
     color: @text;
-    padding: 10px 12px 8px 12px;
+    padding: 12px 4px 12px 12px;
 }
 
 /* Media tab. */
@@ -457,18 +497,10 @@ QWidget[sidebarPart="strip"] QToolButton:hover {
 #titlesPanel, #titleList, #gaugeList, #titlesScroll, #titlesPage {
     background-color: @panel;
 }
-#titlesHint {
-    color: @textDim;
-    padding: 0 12px 8px 12px;
-}
 
 /* Transitions tab. */
 #transitionsPanel, #transitionList {
     background-color: @panel;
-}
-#transitionsHint {
-    color: @textDim;
-    padding: 0 12px 8px 12px;
 }
 #transitionNote {
     color: @warning;
@@ -478,18 +510,10 @@ QWidget[sidebarPart="strip"] QToolButton:hover {
 #effectsPanel, #effectList, #lookList, #effectsScroll, #effectsPage {
     background-color: @panel;
 }
-#effectsHint {
-    color: @textDim;
-    padding: 0 12px 8px 12px;
-}
 
 /* Templates tab. */
 #templatesPanel, #templateList, #moveList, #templatesScroll, #templatesPage {
     background-color: @panel;
-}
-#templatesHint {
-    color: @textDim;
-    padding: 0 12px 8px 12px;
 }
 
 /* ================= Project library (start screen) ================= */
@@ -520,10 +544,22 @@ QLabel#projectFolderResult[problem="true"] {
     color: @error;
 }
 
+/* Create video: three columns. */
+QFrame#createVideoRule {
+    background-color: @border;
+    border: none;
+}
+QLabel#createVideoHeading {
+    font-size: 15px;
+    font-weight: 600;
+}
+
 /* The player bar under the viewport. */
 #playerBar {
     background-color: @menuBar;
-    border-top: 1px solid @border;
+}
+#playerBar QSlider::sub-page:horizontal, #songPreview QSlider::sub-page:horizontal {
+    background: @accent;
 }
 QToolButton#playerSpeed::menu-indicator {
     image: none;

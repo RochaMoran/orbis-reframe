@@ -11,7 +11,6 @@
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
-#include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMessageBox>
@@ -100,6 +99,12 @@ AudioClipSection::AudioClipSection(QWidget *parent)
     m_clipName->setMinimumWidth(1);
     form()->addRow(tr("Clip"), m_clipName);
 
+    form()->addRow(tr("Level"), gainRow(this, audiolimits::kMinGainDb, audiolimits::kMaxGainDb,
+                                        tr("This clip's audio level. 0 dB = unchanged."), &m_gain,
+                                        &m_gainValue));
+    m_mute = new QCheckBox(tr("Mute"), this);
+    form()->addRow(QString(), m_mute);
+
     // Noise reduction.
     m_noiseMode = new QComboBox(this);
     for (const auto mode : {orbiscore::NoiseMode::Off, orbiscore::NoiseMode::Wind,
@@ -130,7 +135,7 @@ AudioClipSection::AudioClipSection(QWidget *parent)
     m_noiseWarning->setWordWrap(true);
     m_noiseWarning->setTextFormat(Qt::RichText);
     form()->addRow(QString(), m_noiseWarning);
-    form()->setRowVisible(m_noiseWarning, false);
+    setRowShown(m_noiseWarning, false);
     auto *strengthRow = new QWidget(this);
     auto *sl = new QHBoxLayout(strengthRow);
     sl->setContentsMargins(0, 0, 0, 0);
@@ -150,34 +155,20 @@ AudioClipSection::AudioClipSection(QWidget *parent)
     sl->addWidget(m_noiseStrengthValue);
     form()->addRow(tr("Strength"), strengthRow);
 
-    // Level: the track's (it holds the clip), then the clip's own.
-    auto separator = [this] {
-        auto *line = new QFrame(this);
-        line->setFrameShape(QFrame::HLine);
-        line->setFrameShadow(QFrame::Sunken);
-        form()->addRow(line);
-    };
-    separator();
-    form()->addRow(tr("Track level"),
-                   gainRow(this, audiolimits::kMinGainDb, audiolimits::kMaxGainDb,
-                           tr("The whole track's level, on top of each clip's own."), &m_trackGain,
-                           &m_trackGainValue));
-    m_trackMute = new QCheckBox(tr("Mute track"), this);
-    form()->addRow(QString(), m_trackMute);
-    form()->addRow(tr("Level"), gainRow(this, audiolimits::kMinGainDb, audiolimits::kMaxGainDb,
-                                        tr("This clip's audio level. 0 dB = unchanged."), &m_gain,
-                                        &m_gainValue));
-    m_mute = new QCheckBox(tr("Mute"), this);
-    form()->addRow(QString(), m_mute);
-
-    // Fades, and where the clip starts.
-    separator();
     m_fadeIn = secondsBox(this, 1, 0.5);
     m_fadeIn->setToolTip(tr("Fade in from silence over this long at the clip's start."));
     form()->addRow(tr("Fade in"), m_fadeIn);
     m_fadeOut = secondsBox(this, 1, 0.5);
     m_fadeOut->setToolTip(tr("Fade out to silence over this long at the clip's end."));
     form()->addRow(tr("Fade out"), m_fadeOut);
+
+    addMoreOptions();
+    form()->addRow(tr("Track level"),
+                   gainRow(this, audiolimits::kMinGainDb, audiolimits::kMaxGainDb,
+                           tr("The whole track's level, on top of each clip's own."), &m_trackGain,
+                           &m_trackGainValue));
+    m_trackMute = new QCheckBox(tr("Mute track"), this);
+    form()->addRow(QString(), m_trackMute);
     m_start = secondsBox(this, 3, 0.01);
     m_start->setRange(0.0, 24 * 3600.0);
     form()->addRow(tr("Start"), m_start);
@@ -303,6 +294,7 @@ void AudioClipSection::setNoise(const orbiscore::NoiseReduction &n)
     m_noiseStrength->setValue(pct);
     m_noiseStrengthValue->setText(tr("%1 %").arg(pct));
     m_noiseStrength->parentWidget()->setEnabled(n.mode != orbiscore::NoiseMode::Off);
+    setRowShown(m_noiseStrength->parentWidget(), n.mode != orbiscore::NoiseMode::Off);
 }
 
 void AudioClipSection::showNoiseWarning()
@@ -320,7 +312,7 @@ void AudioClipSection::showNoiseWarning()
                         "background sound.")
                          .arg(noiseModeName(mode), QString::fromStdString(why))
                          .toHtmlEscaped()));
-    form()->setRowVisible(m_noiseWarning, cantRun);
+    setRowShown(m_noiseWarning, cantRun);
 }
 
 void AudioClipSection::emitNoiseIfEdited()
@@ -353,14 +345,18 @@ void AudioClipSection::emitTrackIfEdited()
 
 namespace {
 
-// A section's open / closed state, remembered per user like the sidebar's
-// fixed sections (MainWindow) under the same key.
+// A section's open / closed state and its More options', remembered per user like the sidebar's
+// fixed sections (MainWindow) under the same keys.
 void rememberExpanded(SettingsPanel *section)
 {
     const QString key = QStringLiteral("sidebars/sections/") + section->objectName();
     section->setExpanded(appSettings().value(key, true).toBool());
     QObject::connect(section, &SettingsPanel::expandedToggled, section,
                      [key](bool expanded) { appSettings().setValue(key, expanded); });
+    const QString more = QStringLiteral("sidebars/moreOptions/") + section->objectName();
+    section->setMoreShown(appSettings().value(more, false).toBool());
+    QObject::connect(section, &SettingsPanel::moreToggled, section,
+                     [more](bool shown) { appSettings().setValue(more, shown); });
 }
 
 // With no clip, what to select; with a clip that has no sound (`scope` says
@@ -372,12 +368,12 @@ public:
     {
         setObjectName(QStringLiteral("audioPanel"));
         if (scope.isEmpty()) {
-            setHint(QObject::tr("Select an audio clip on the timeline, or a video or PiP clip "
-                                "to see its sound."));
+            setEmpty(QObject::tr("Select an audio clip on the timeline, or a video or PiP clip "
+                                 "to see its sound."));
         } else {
             setScope(scope);
-            setHint(QObject::tr("No sound: the clip's file records none, or its sound was "
-                                "deleted from the timeline."));
+            setEmpty(QObject::tr("No sound: the clip's file records none, or its sound was "
+                                 "deleted from the timeline."));
         }
         setCollapsible(false);
     }

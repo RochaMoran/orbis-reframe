@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QElapsedTimer>
+#include <QPixmap>
 #include <QString>
 #include <QTimer>
 #include <QWidget>
@@ -17,6 +18,11 @@ public:
     // `design`: a title::designId, montage::kPlainDesign or a montage::Cutout's.
     void setTitle(const QString &design, const QString &text);
     QSize sizeHint() const override;
+
+    // `text` at rest in `design`, the road behind it in the colour look
+    // `look` (LookPresets.h; empty: as it is): a style's tile.
+    static QPixmap still(const QString &design, const QString &text, const QString &look,
+                         const QSize &size, qreal dpr);
 
 protected:
     void paintEvent(QPaintEvent *) override;

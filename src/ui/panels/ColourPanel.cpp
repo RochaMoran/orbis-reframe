@@ -194,6 +194,7 @@ void ColourPanel::setState(const ColorGrade &grade)
     m_lutStrength->setValue(strength);
     m_lutStrengthValue->setText(tr("%1%").arg(strength));
     m_lutStrength->setEnabled(!grade.lut.isEmpty());
+    setRowShown(m_lutStrength->parentWidget(), !grade.lut.isEmpty());
 
     const int ev = std::clamp(int(std::lround(grade.exposureEv * kExposureStepsPerEv)),
                               kMinExposureSteps, kMaxExposureSteps);
@@ -280,7 +281,9 @@ void ColourPanel::emitIfEdited()
 {
     if (m_updating)
         return;
-    m_lutStrength->setEnabled(!m_lut->currentData().toString().isEmpty());
+    const bool hasLut = !m_lut->currentData().toString().isEmpty();
+    m_lutStrength->setEnabled(hasLut);
+    setRowShown(m_lutStrength->parentWidget(), hasLut);
     m_reset->setEnabled(currentGrade() != ColorGrade{});
     emit gradeEdited(currentGrade());
 }

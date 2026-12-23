@@ -1,5 +1,7 @@
 #include "TitlesPanel.h"
 
+#include "InfoTip.h"
+
 #include "../core/Title.h"
 #include "../core/TitleClock.h"
 #include "TitlePresets.h"
@@ -264,12 +266,12 @@ TitlesPanel::TitlesPanel(QWidget *parent)
     m_list->addAction(add);
     m_list->setContextMenuPolicy(Qt::ActionsContextMenu);
 
-    auto *hint = new QLabel(tr("Drag a title or a gauge onto the timeline, or double-click it to "
+    auto *headingRow =
+        infotip::headingRow(heading,
+                            tr("Drag a title or a gauge onto the timeline, or double-click it to "
                                "add it at the playhead. Its settings, size and timing are in the "
                                "Overlay tab on the right."),
                             this);
-    hint->setObjectName(QStringLiteral("titlesHint"));
-    hint->setWordWrap(true);
 
     // The gauges: a GPS value drawn as an instrument, added and edited the
     // same way.
@@ -326,8 +328,7 @@ TitlesPanel::TitlesPanel(QWidget *parent)
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
-    layout->addWidget(heading);
-    layout->addWidget(hint);
+    layout->addWidget(headingRow);
     layout->addWidget(m_scroll, 1);
 }
 

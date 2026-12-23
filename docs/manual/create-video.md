@@ -25,11 +25,16 @@ clips and the project you had open stay as they are.
    ones to use; the box above the list ticks all or none, and shows how much
    you have chosen. The more clips, the more varied the video. A recording the
    camera split over several files is one row.
-4. Pick the **Style**, the **Music**, the **Length** and the **Shape**
-   (vertical for Reels, TikTok and Shorts, horizontal for YouTube, or
-   square). **Song start** picks [which part of the song](#music) plays.
-   Write a **Title** and an **End title** if you want them.
-5. Press **Create**. It reads each clip's motion data, which takes a few
+4. Pick the **Style**: each picture has the style's name in its own text
+   design and colours. Write a **Title** if you want one; it plays above in
+   the design it will have. **More options** has the **End title**, the
+   [**Text design**](#text-designs) and the **Lyrics**, which show by
+   themselves for a style made around words.
+5. Pick the **Music**, the **Length** and the **Shape** (vertical for Reels,
+   TikTok and Shorts, horizontal for YouTube, or square). **More options**
+   has **Song start**, [which part of the song](#music) plays, and
+   **Camera**, which way is ahead.
+6. Press **Create**. It reads each clip's motion data, which takes a few
    seconds for a long one on a memory card.
 
 The new project opens in your projects folder, named after the style and the
@@ -41,7 +46,8 @@ until you close orbis-reframe.
 
 ## The styles
 
-Rest the pointer on a style or a text design in its list to read what it does.
+Click a style to read what it does, or rest the pointer on it; rest it on a
+text design in its list for the same.
 
 | Style | What it looks like |
 |---|---|

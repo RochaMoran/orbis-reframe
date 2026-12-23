@@ -440,7 +440,7 @@ void testKeyLane()
     CHECK(f.w.selectedKeys() == (QVector<qint64>{2000, 3000}));
     CHECK(f.w.keySelectionClipId() == 1 && sel.last().at(0).toInt() == 1);
     CHECK(moved.isEmpty() && seek.isEmpty());
-    const QColor accent = theme::colors().accent;
+    const QColor accent = theme::colors().playhead;
     const auto pixel = [&](qint64 ms) {
         return f.w.grab().toImage().pixelColor(Fixture::x(ms), kRulerH + kMainH - 6);
     };
@@ -697,7 +697,7 @@ void testOverlayKeyLane()
     CHECK(f.w.selectedKeys() == QVector<qint64>{3000});
     CHECK(f.w.keySelectionTrackClipId() == 200 && f.w.keySelectionClipId() == 0);
     CHECK(sel.last().at(0).toInt() == 200 && moved.isEmpty());
-    CHECK(f.w.grab().toImage().pixelColor(Fixture::x(7000), laneY) == theme::colors().accent);
+    CHECK(f.w.grab().toImage().pixelColor(Fixture::x(7000), laneY) == theme::colors().playhead);
     dragWith(&f.w, lane(4500), lane(5500), Qt::ControlModifier);
     CHECK(f.w.selectedKeys() == (QVector<qint64>{1000, 3000}));
     drag(&f.w, lane(8500), lane(15000)); // past its end: stops there

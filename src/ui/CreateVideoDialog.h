@@ -10,9 +10,12 @@
 class DesignPreview;
 class QComboBox;
 class QDialogButtonBox;
+class QFormLayout;
 class QLabel;
 class QLineEdit;
+class QListWidget;
 class QPlainTextEdit;
+class QToolButton;
 class SongPreview;
 
 // File ▸ Create video…: which clips, which song, the style, length and shape
@@ -56,12 +59,15 @@ private:
     // isn't a time.
     std::optional<qint64> songFromMs() const;
     void styleChanged();
+    QString styleId() const;
+    QToolButton *moreButton(const QString &name);
+    void showMore();
     // The preview shows the design chosen, with the title as typed.
     void showDesign();
     void validate();
 
     ClipPickList *m_clips = nullptr;
-    QComboBox *m_style = nullptr;
+    QListWidget *m_style = nullptr;
     QLabel *m_styleHint = nullptr;
     QStringList m_songs; // every one, whatever the filter
     QComboBox *m_songFilter = nullptr;
@@ -75,6 +81,10 @@ private:
     QComboBox *m_design = nullptr;
     DesignPreview *m_preview = nullptr;
     QLineEdit *m_endTitle = nullptr;
+    QFormLayout *m_textForm = nullptr;
+    QToolButton *m_moreText = nullptr;
+    QFormLayout *m_lengthForm = nullptr;
+    QToolButton *m_moreLength = nullptr;
     QLabel *m_wordsLabel = nullptr;
     QWidget *m_wordsRow = nullptr;
     QPlainTextEdit *m_words = nullptr;

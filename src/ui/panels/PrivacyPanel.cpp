@@ -41,7 +41,7 @@ PrivacyPanel::PrivacyPanel(QWidget *parent)
     m_restore->setToolTip(tr("Bring back every blur removed from this clip by hand. To remove a "
                              "blur (a false hit), right-click it in the viewport."));
     form()->addRow(m_restore);
-    form()->setRowVisible(m_restore, false);
+    setRowShown(m_restore, false);
 
     m_showRegions = new QCheckBox(tr("Show regions"), this);
     m_showRegions->setToolTip(tr("Outline what the scan found in the viewport, coloured by how "
@@ -59,14 +59,14 @@ PrivacyPanel::PrivacyPanel(QWidget *parent)
         showStatus(); // a warning is in the theme's colour
     });
     form()->addRow(m_legend);
-    form()->setRowVisible(m_legend, false);
+    setRowShown(m_legend, false);
 
     connect(m_blur, &QCheckBox::toggled, this, [this](bool on) {
         if (!m_updating)
             emit blurToggled(on);
     });
     connect(m_showRegions, &QCheckBox::toggled, this, [this](bool on) {
-        form()->setRowVisible(m_legend, on);
+        setRowShown(m_legend, on);
         if (!m_updating)
             emit showRegionsToggled(on);
     });
@@ -84,7 +84,7 @@ PrivacyPanel::PrivacyPanel(QWidget *parent)
 void PrivacyPanel::setState(bool blurPlates, const QString &scanStatus, bool canScan, int removed)
 {
     m_restore->setText(tr("Restore removed blurs (%1)").arg(removed));
-    form()->setRowVisible(m_restore, removed > 0);
+    setRowShown(m_restore, removed > 0);
     m_updating = true;
     m_blur->setChecked(blurPlates);
     m_updating = false;
@@ -122,7 +122,7 @@ void PrivacyPanel::setNoClip()
     m_blur->setChecked(false);
     m_updating = false;
     m_blur->setEnabled(false);
-    form()->setRowVisible(m_restore, false);
+    setRowShown(m_restore, false);
     m_canScan = false;
     m_scan->setEnabled(m_running);
     m_addPlate->setEnabled(m_plateState != PlateState::Idle);

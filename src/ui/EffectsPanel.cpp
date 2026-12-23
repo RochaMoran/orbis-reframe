@@ -1,5 +1,7 @@
 #include "EffectsPanel.h"
 
+#include "InfoTip.h"
+
 #include "../core/ClipEffects.h"
 #include "../core/ColorLut.h"
 #include "../core/LookPresets.h"
@@ -252,7 +254,7 @@ EffectsPanel::EffectsPanel(QWidget *parent)
     heading->setObjectName(QStringLiteral("sidebarPageTitle"));
 
     m_list = new EffectList(this);
-    const QSize tile(128, 72);
+    const QSize tile(116, 65);
     m_list->setIconSize(tile);
     // In the order they run.
     auto *sharpen =
@@ -314,12 +316,12 @@ EffectsPanel::EffectsPanel(QWidget *parent)
         l->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     }
 
-    auto *hint = new QLabel(tr("Drag an effect onto a clip on the video track, or double-click "
+    auto *headingRow =
+        infotip::headingRow(heading,
+                            tr("Drag an effect onto a clip on the video track, or double-click "
                                "it to put it on the clip at the playhead. Its settings are in "
                                "the Video tab on the right, under Effects."),
                             this);
-    hint->setObjectName(QStringLiteral("effectsHint"));
-    hint->setWordWrap(true);
 
     auto *page = new QWidget;
     page->setObjectName(QStringLiteral("effectsPage"));
@@ -341,8 +343,7 @@ EffectsPanel::EffectsPanel(QWidget *parent)
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
-    layout->addWidget(heading);
-    layout->addWidget(hint);
+    layout->addWidget(headingRow);
     layout->addWidget(m_scroll, 1);
 }
 

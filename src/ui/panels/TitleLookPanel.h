@@ -37,6 +37,7 @@ private:
     title::Style current() const;
     // Grey out each part's fields while it's off.
     void updateEnabled();
+    void showRows();
     void pickColor(QPushButton *button, uint32_t *rgb, const QString &caption);
 
     QComboBox *m_design = nullptr;

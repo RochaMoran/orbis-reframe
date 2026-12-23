@@ -8,7 +8,6 @@
 #include <QColorDialog>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
-#include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
@@ -26,35 +25,6 @@ OverlayPanel::OverlayPanel(Kind kind, QWidget *parent)
     , m_kind(kind)
 {
     const bool title = kind == Kind::Title;
-    m_trackName = new QLabel(this);
-    form()->addRow(tr("Track"), m_trackName);
-    m_layer = new QLabel(this);
-    m_layer->setObjectName(partName("LayerLabel"));
-    form()->addRow(tr("Layer"), m_layer);
-    auto *layerRow = new QWidget(this);
-    auto *layerLayout = new QHBoxLayout(layerRow);
-    layerLayout->setContentsMargins(0, 0, 0, 0);
-    m_forward = new QPushButton(tr("Bring forward"), layerRow);
-    m_forward->setObjectName(partName("BringForward"));
-    m_forward->setToolTip(tr("Draw this track's overlays in front of the overlay track above "
-                             "it (its track moves up)."));
-    m_backward = new QPushButton(tr("Send backward"), layerRow);
-    m_backward->setObjectName(partName("SendBackward"));
-    m_backward->setToolTip(tr("Draw this track's overlays behind the overlay track below it "
-                              "(its track moves down)."));
-    layerLayout->addWidget(m_forward);
-    layerLayout->addWidget(m_backward);
-    form()->addRow(QString(), layerRow);
-    m_clipName = new QLabel(this);
-    m_clipName->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    m_clipName->setMinimumWidth(1); // a long name mustn't widen the sidebar
-    form()->addRow(tr("Clip"), m_clipName);
-
-    auto *sep = new QFrame(this);
-    sep->setFrameShape(QFrame::HLine);
-    sep->setFrameShadow(QFrame::Sunken);
-    form()->addRow(sep);
-
     m_x = numberBox(this, -50.0, 150.0, 1, 1.0, QStringLiteral(" %"));
     m_x->setToolTip(tr("The inset's centre, across the output frame (0% = left edge)."));
     form()->addRow(tr("Position X"), m_x);
@@ -96,11 +66,16 @@ OverlayPanel::OverlayPanel(Kind kind, QWidget *parent)
                           "slowing into the next key, or starting slowly and speeding up."));
     form()->addRow(tr("Easing"), m_ease);
 
-    auto *sep2 = new QFrame(this);
-    sep2->setFrameShape(QFrame::HLine);
-    sep2->setFrameShadow(QFrame::Sunken);
-    form()->addRow(sep2);
+    m_start = numberBox(this, 0.0, 24 * 3600.0, 3, 0.04, QStringLiteral(" s"));
+    m_start->setToolTip(tr("Where the clip starts on the timeline."));
+    form()->addRow(tr("Start"), m_start);
+    m_duration =
+        numberBox(this, TrackClip::kMinTrimMs / 1000.0, 24 * 3600.0, 3, 0.5, QStringLiteral(" s"));
+    m_duration->setObjectName(partName("Duration"));
+    m_duration->setToolTip(tr("How long the clip shows. Its start stays put; the end moves."));
+    form()->addRow(tr("Duration"), m_duration);
 
+    addMoreOptions();
     form()->addRow(tr("Corners"), sliderRow(this, 0, 50, &m_radius, &m_radiusValue));
     m_radius->setToolTip(tr("Corner rounding: 50% makes the short sides fully round."));
     m_border = numberBox(this, 0.0, inset::Frame::kMaxBorder * 100.0, 1, 0.1, QStringLiteral(" %"));
@@ -117,22 +92,36 @@ OverlayPanel::OverlayPanel(Kind kind, QWidget *parent)
     m_fadeOut = numberBox(this, 0.0, 3600.0, 1, 0.5, QStringLiteral(" s"));
     m_fadeOut->setToolTip(tr("Fade the inset out over this long at the clip's end."));
     form()->addRow(tr("Fade out"), m_fadeOut);
-    m_start = numberBox(this, 0.0, 24 * 3600.0, 3, 0.04, QStringLiteral(" s"));
-    m_start->setToolTip(tr("Where the clip starts on the timeline."));
-    form()->addRow(tr("Start"), m_start);
-    m_duration =
-        numberBox(this, TrackClip::kMinTrimMs / 1000.0, 24 * 3600.0, 3, 0.5, QStringLiteral(" s"));
-    m_duration->setObjectName(partName("Duration"));
-    m_duration->setToolTip(tr("How long the clip shows. Its start stays put; the end moves."));
-    form()->addRow(tr("Duration"), m_duration);
+    m_trackName = new QLabel(this);
+    form()->addRow(tr("Track"), m_trackName);
+    m_layer = new QLabel(this);
+    m_layer->setObjectName(partName("LayerLabel"));
+    form()->addRow(tr("Layer"), m_layer);
+    auto *layerRow = new QWidget(this);
+    auto *layerLayout = new QHBoxLayout(layerRow);
+    layerLayout->setContentsMargins(0, 0, 0, 0);
+    m_forward = new QPushButton(tr("Bring forward"), layerRow);
+    m_forward->setObjectName(partName("BringForward"));
+    m_forward->setToolTip(tr("Draw this track's overlays in front of the overlay track above "
+                             "it (its track moves up)."));
+    m_backward = new QPushButton(tr("Send backward"), layerRow);
+    m_backward->setObjectName(partName("SendBackward"));
+    m_backward->setToolTip(tr("Draw this track's overlays behind the overlay track below it "
+                              "(its track moves down)."));
+    layerLayout->addWidget(m_forward);
+    layerLayout->addWidget(m_backward);
+    form()->addRow(layerRow);
+    m_clipName = new QLabel(this);
+    m_clipName->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_clipName->setMinimumWidth(1); // a long name mustn't widen the sidebar
+    form()->addRow(tr("Clip"), m_clipName);
 
     m_clipRows = {layerRow, m_x,      m_y,           m_size,   m_opacity, keyRow,  m_ease,
                   m_radius, m_border, m_borderColor, m_fadeIn, m_fadeOut, m_start, m_duration};
     if (title) // a title has no frame
-        for (QWidget *w :
-             {static_cast<QWidget *>(m_radius->parentWidget()), static_cast<QWidget *>(m_border),
-              static_cast<QWidget *>(m_borderColor), static_cast<QWidget *>(sep2)})
-            form()->setRowVisible(w, false);
+        for (QWidget *w : {static_cast<QWidget *>(m_radius->parentWidget()),
+                           static_cast<QWidget *>(m_border), static_cast<QWidget *>(m_borderColor)})
+            setRowShown(w, false);
 
     setNoClip();
 
@@ -312,12 +301,12 @@ void OverlayPanel::setNoClip(const QString &hint)
     for (QWidget *w : m_clipRows)
         w->setEnabled(false);
     if (!hint.isEmpty())
-        setHint(hint);
+        setEmpty(hint);
     else if (m_kind == Kind::Title)
-        setHint(
+        setEmpty(
             tr("Select a title on the timeline, or add one from the Overlays tab on the left."));
     else
-        setHint(tr("Select a clip on an overlay track. Add one with Media > Add picture in "
-                   "picture, or drop a video file on the timeline."));
+        setEmpty(tr("Select a clip on an overlay track. Add one with Media > Add picture in "
+                    "picture, or drop a video file on the timeline."));
     m_updating = false;
 }

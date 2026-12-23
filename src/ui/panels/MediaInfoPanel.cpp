@@ -464,6 +464,6 @@ void MediaInfoPanel::setNoClip()
 {
     clearRows();
     setPreviewed(false);
-    setHint(tr("No clip under the playhead."));
+    setEmpty(tr("No clip under the playhead."));
     setBodyEnabled(false);
 }

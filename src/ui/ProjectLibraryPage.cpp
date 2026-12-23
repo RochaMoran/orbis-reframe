@@ -223,7 +223,8 @@ ProjectLibraryPage::ProjectLibraryPage(ProjectLibrary *library, QWidget *parent)
     openOther->setObjectName(QStringLiteral("openOtherButton"));
     openOther->setToolTip(tr("Open a project file that isn't in this list"));
     auto *newProject =
-        new QPushButton(theme::icon(QStringLiteral("file-plus-2")), tr("&New project…"), this);
+        new QPushButton(theme::icon(QStringLiteral("file-plus-2"), theme::IconTone::OnAccent),
+                        tr("&New project…"), this);
     newProject->setObjectName(QStringLiteral("newProjectButton"));
     newProject->setDefault(true);
     auto *createVideo =

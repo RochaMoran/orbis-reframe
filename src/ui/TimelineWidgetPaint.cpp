@@ -213,7 +213,7 @@ void TimelineWidget::paintEvent(QPaintEvent *)
                 const int x1 = std::min(lane.right(), xAt(to));
                 if (x1 >= x0)
                     p.fillRect(QRect(x0, lane.top(), x1 - x0 + 1, lane.height()),
-                               withAlpha(tc.accent, 70));
+                               withAlpha(tc.playhead, 70));
             }
     };
 
@@ -280,7 +280,7 @@ void TimelineWidget::paintEvent(QPaintEvent *)
                    fm.elidedText(label, Qt::ElideMiddle, vis.width() - 10));
 
         // Keyframe diamonds in the lane; the hovered one reads as
-        // clickable, the selected ones are in the accent colour.
+        // clickable, the selected ones are in the playhead's colour.
         if (!r.clip.keySourceMs.isEmpty() && r.durMs > 0) {
             p.setRenderHint(QPainter::Antialiasing, true);
             p.setPen(Qt::NoPen);
@@ -294,7 +294,7 @@ void TimelineWidget::paintEvent(QPaintEvent *)
                 const bool sel = hasSel && m_keySel.keys.contains(ks);
                 const int s = hov ? 5 : sel ? 4 : 3;
                 const int x = xForTimelineMs(r.startMs + r.clip.keyLocalMs(ks));
-                p.setBrush(hov || sel ? tc.accent : tc.text);
+                p.setBrush(hov || sel ? tc.playhead : tc.text);
                 const QPointF d[4] = {{double(x), double(cy - s)},
                                       {double(x + s), double(cy)},
                                       {double(x), double(cy + s)},
@@ -303,7 +303,7 @@ void TimelineWidget::paintEvent(QPaintEvent *)
             }
             p.setRenderHint(QPainter::Antialiasing, false);
         }
-        // Keyframe groups: a box around each group's diamonds, in the accent
+        // Keyframe groups: a box around each group's diamonds, in the playhead's colour
         // colour when the whole group is picked (the offset then acts on it).
         if (!r.clip.keyGroup.isEmpty() && r.durMs > 0) {
             const int cy = rc.bottom() - kKeyLaneH / 2;
@@ -329,7 +329,7 @@ void TimelineWidget::paintEvent(QPaintEvent *)
                 box = box.intersected(rc);
                 if (box.width() <= 0 || box.height() <= 0)
                     continue;
-                p.setPen(QPen(it.key() == picked ? tc.accent : tc.waveform, 1));
+                p.setPen(QPen(it.key() == picked ? tc.playhead : tc.waveform, 1));
                 p.setBrush(Qt::NoBrush);
                 p.drawRoundedRect(QRectF(box).adjusted(0.5, 0.5, -0.5, -0.5), 3, 3);
             }
@@ -345,8 +345,8 @@ void TimelineWidget::paintEvent(QPaintEvent *)
                 const bool hov = !m_hoverKey.mark && m_hoverKey.row == i && m_hoverKey.group == g &&
                                  m_hoverKey.index == j;
                 const int s = hov ? 4 : sel ? 3 : 2;
-                p.setBrush(hov || sel ? tc.accent : tc.shade);
-                p.setPen(QPen(g == picked ? tc.accent : tc.waveform, 1));
+                p.setBrush(hov || sel ? tc.playhead : tc.shade);
+                p.setPen(QPen(g == picked ? tc.playhead : tc.waveform, 1));
                 const QPointF d[4] = {{double(x), double(oy - s)},
                                       {double(x + s), double(oy)},
                                       {double(x), double(oy + s)},
@@ -471,7 +471,7 @@ void TimelineWidget::paintEvent(QPaintEvent *)
                 const bool sel = hasSel && m_keySel.keys.contains(ks);
                 const int s = hov ? 5 : sel ? 4 : 3;
                 const int x = xForTimelineMs(c.keyTimelineMs(ks));
-                p.setBrush(hov || sel ? tc.accent : tc.text);
+                p.setBrush(hov || sel ? tc.playhead : tc.text);
                 const QPointF d[4] = {{double(x), double(cy - s)},
                                       {double(x + s), double(cy)},
                                       {double(x), double(cy + s)},

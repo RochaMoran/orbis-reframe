@@ -15,6 +15,8 @@
 // beside it, and a button that shows a colour.
 namespace panelfields {
 
+constexpr int kSwatchWidth = 104; // a colour button: a swatch, not a bar across the panel
+
 inline QDoubleSpinBox *numberBox(QWidget *parent, double lo, double hi, int decimals, double step,
                                  const QString &suffix)
 {
@@ -46,15 +48,19 @@ inline QWidget *sliderRow(QWidget *parent, int lo, int hi, QSlider **slider, QLa
 inline void showColor(QPushButton *button, uint32_t rgb)
 {
     const QColor c = QColor::fromRgb(rgb & 0xffffff);
+    button->setMaximumWidth(kSwatchWidth);
     button->setText(c.name());
     button->setStyleSheet(
-        QStringLiteral("QPushButton { background: %1; color: %2; }")
+        // (The edge: black on a dark panel is still a button.)
+        QStringLiteral("QPushButton { background: %1; color: %2; border-color: rgba(128, 128, 128, "
+                       "90); }")
             .arg(c.name(), c.lightness() > 128 ? QStringLiteral("#000") : QStringLiteral("#fff")));
 }
 
 // An empty button (nothing selected).
 inline void clearColor(QPushButton *button)
 {
+    button->setMaximumWidth(kSwatchWidth);
     button->setText(QString());
     button->setStyleSheet(QString());
 }

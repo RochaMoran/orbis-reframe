@@ -42,7 +42,7 @@ protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
-    static constexpr QSize kTileSize{128, 72};
+    static constexpr QSize kTileSize{116, 65};
     // Play `item`'s animation (nothing for null or a still tile), the one
     // playing before back at rest.
     void preview(QListWidgetItem *item);

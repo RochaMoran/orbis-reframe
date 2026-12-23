@@ -12,6 +12,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QStandardPaths>
 #include <QVBoxLayout>
@@ -118,6 +119,26 @@ CreateVideoDialog::CreateVideoDialog(const QStringList &clips, const QString &so
     m_endTitle->setObjectName(QStringLiteral("montageEndTitle"));
     m_endTitle->setPlaceholderText(tr("e.g. @yourname"));
 
+    m_words = new QPlainTextEdit(this);
+    m_words->setObjectName(QStringLiteral("montageWords"));
+    m_words->setPlaceholderText(tr("Paste the song's words, or open an .lrc or .srt file to have "
+                                   "them come just as they are sung. Without times they come one "
+                                   "a beat."));
+    m_words->setMaximumHeight(90);
+    m_words->setTabChangesFocus(true);
+    auto *openWords = new QPushButton(tr("&Open…"), this);
+    openWords->setObjectName(QStringLiteral("montageOpenWords"));
+    openWords->setAutoDefault(false);
+    connect(openWords, &QPushButton::clicked, this, &CreateVideoDialog::pickWords);
+    connect(m_song, &QComboBox::currentIndexChanged, this, &CreateVideoDialog::findWords);
+    m_wordsRow = new QWidget(this);
+    auto *wordsLayout = new QHBoxLayout(m_wordsRow);
+    wordsLayout->setContentsMargins(0, 0, 0, 0);
+    wordsLayout->addWidget(m_words, 1);
+    wordsLayout->addWidget(openWords, 0, Qt::AlignTop);
+    m_wordsLabel = new QLabel(tr("Lyri&cs"), this);
+    m_wordsLabel->setBuddy(m_words);
+
     m_problem = new QLabel(this);
     m_problem->setObjectName(QStringLiteral("montageProblem"));
     m_problem->setWordWrap(true);
@@ -137,6 +158,7 @@ CreateVideoDialog::CreateVideoDialog(const QStringList &clips, const QString &so
     form->addRow(tr("S&hape"), m_shape);
     form->addRow(tr("&Title"), m_title);
     form->addRow(tr("&End title"), m_endTitle);
+    form->addRow(m_wordsLabel, m_wordsRow);
     form->addRow(tr("&Camera"), m_facing);
     auto *layout = new QVBoxLayout(this);
     layout->addWidget(hint);
@@ -149,14 +171,55 @@ CreateVideoDialog::CreateVideoDialog(const QStringList &clips, const QString &so
 
     connect(m_style, &QComboBox::currentIndexChanged, this, &CreateVideoDialog::styleChanged);
     styleChanged();
+    findWords();
     addClips(clips);
     validate();
 }
 
 void CreateVideoDialog::styleChanged()
 {
-    if (const montage::Style *s = montage::findStyle(m_style->currentData().toString()))
+    if (const montage::Style *s = montage::findStyle(m_style->currentData().toString())) {
         m_styleHint->setText(s->toolTip);
+        m_wordsLabel->setVisible(s->sings);
+        m_wordsRow->setVisible(s->sings);
+        m_title->setPlaceholderText(s->yearTitle ? tr("The year, if left empty")
+                                                 : tr("e.g. SUNDAY RIDE"));
+    }
+}
+
+namespace {
+QString textOf(const QString &path)
+{
+    // Lyrics are small; anything else picked by mistake isn't read whole.
+    constexpr qint64 kMost = 1 << 20;
+    QFile f(path);
+    return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.read(kMost)) : QString();
+}
+} // namespace
+
+// The words kept next to the song under its name, unless some are there.
+void CreateVideoDialog::findWords()
+{
+    const QFileInfo song(m_song->currentData().toString());
+    if (song.filePath().isEmpty() || !m_words->toPlainText().trimmed().isEmpty())
+        return;
+    for (const char *end : {".lrc", ".srt", ".txt"})
+        if (const QString text = textOf(song.absolutePath() + QLatin1Char('/') +
+                                        song.completeBaseName() + QLatin1String(end));
+            !text.isEmpty()) {
+            m_words->setPlainText(text);
+            return;
+        }
+}
+
+void CreateVideoDialog::pickWords()
+{
+    const QString song = m_song->currentData().toString();
+    const QString path = QFileDialog::getOpenFileName(
+        this, tr("Lyrics"), song.isEmpty() ? songsFolder() : QFileInfo(song).absolutePath(),
+        tr("Lyrics (*.lrc *.srt *.txt)"));
+    if (!path.isEmpty())
+        m_words->setPlainText(textOf(path));
 }
 
 void CreateVideoDialog::addClips(const QStringList &paths)
@@ -236,6 +299,8 @@ montageproject::Request CreateVideoDialog::request() const
     r.options.lengthMs = m_length->currentData().toInt();
     r.options.title = m_title->text();
     r.options.endTitle = m_endTitle->text();
+    r.words = m_words->toPlainText();
+    r.options.words = lyrics::parse(r.words);
     return r;
 }
 
@@ -256,4 +321,5 @@ void CreateVideoDialog::setRequest(const montageproject::Request &r)
     pick(m_length, int(r.options.lengthMs));
     m_title->setText(r.options.title);
     m_endTitle->setText(r.options.endTitle);
+    m_words->setPlainText(r.words);
 }

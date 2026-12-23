@@ -38,6 +38,7 @@ struct Request {
     Facing facing = Facing::Auto;
     OutputSettings output;
     montage::Options options;
+    QString words; // options.words as they were typed, for the window
 };
 
 // What was read, one entry for each file that could be.
@@ -70,8 +71,8 @@ using ReadMotion = std::function<std::shared_ptr<const MotionTelemetry>(
 Media read(const Request &request, const ClipBackend &backend, const ReadMotion &motion,
            const std::function<bool(const QString &label, double fraction)> &progress);
 
-// Looks at the picture in the middle of each shot the plan makes, and marks
-// those with nothing to see in them (montage::Source::duds) so that build()
+// Looks at a few pictures of each shot the plan makes, and marks the moments
+// with nothing to see in them (montage::Source::duds) so that build()
 // takes others; a few rounds, as new shots are looked at too. `still` renders
 // one small, on the calling thread; a null picture counts as good. False when
 // `progress` stopped it.

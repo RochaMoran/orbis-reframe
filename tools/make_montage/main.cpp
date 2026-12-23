@@ -13,6 +13,7 @@
 
 #include <ClipMetadata.h>
 
+#include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
 
@@ -24,7 +25,10 @@ namespace {
 void usage()
 {
     std::printf("make_montage --out F.orp [options] clip...\n"
-                "  --montage ID      moto-hype, road-trip, cinematic, rider-pov, day-recap\n"
+                "  --montage ID      lyric-ride, velocity, beat-drop, glitch-hype,\n"
+                "                    year-recap, moto-hype, road-trip, cinematic,\n"
+                "                    rider-pov, day-recap\n"
+                "  --lyrics F        an .lrc, .srt or text file\n"
                 "  --song F          an audio file\n"
                 "  --length SEC      default 30\n"
                 "  --seed N          another version\n"
@@ -65,7 +69,14 @@ int main(int argc, char **argv)
             r.options.style = v;
         else if (k == QLatin1String("--song"))
             r.song = QFileInfo(v).absoluteFilePath();
-        else if (k == QLatin1String("--length"))
+        else if (k == QLatin1String("--lyrics")) {
+            QFile f(v);
+            if (!f.open(QIODevice::ReadOnly)) {
+                std::fprintf(stderr, "can't read %s\n", qPrintable(v));
+                return 1;
+            }
+            r.options.words = lyrics::parse(QString::fromUtf8(f.readAll()));
+        } else if (k == QLatin1String("--length"))
             r.options.lengthMs = qint64(v.toDouble() * 1000.0);
         else if (k == QLatin1String("--seed"))
             r.options.seed = v.toUInt();

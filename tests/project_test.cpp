@@ -3097,6 +3097,34 @@ void testTitleJson()
         tl->setTrackClipTitle(tl->trackAt(0).clips.at(0).id, look);
         CHECK(p.save(file, &err));
         CHECK(document().value("version").toInt() == Project::kTitleLookFormatVersion);
+        // A cover (title::Cover): its own version, and back as it was.
+        {
+            const int id = tl->trackAt(0).clips.at(0).id;
+            for (auto kind : {title::Cover::Kind::Plain, title::Cover::Kind::Letters,
+                              title::Cover::Kind::Window}) {
+                title::Style covered = look;
+                covered.cover.kind = kind;
+                covered.cover.rgb = 0x102030;
+                covered.cover.centerY = 0.25f;
+                if (kind == title::Cover::Kind::Window)
+                    covered.cover.from = {0.25f, 0.125f};
+                else
+                    covered.cover.textSize = 0.25f;
+                tl->setTrackClipTitle(id, covered);
+                QTemporaryDir dir;
+                const QString other = dir.filePath(QStringLiteral("cover.orp"));
+                CHECK(p.save(other, &err));
+                Project q;
+                CHECK(q.load(other, &err));
+                CHECK(*q.timeline()->trackAt(0).clips.at(0).title == covered);
+                QFile f(other);
+                CHECK(f.open(QIODevice::ReadOnly) &&
+                      QJsonDocument::fromJson(f.readAll()).object().value("version").toInt() ==
+                          Project::kCoverFormatVersion);
+            }
+            tl->setTrackClipTitle(id, look);
+            CHECK(p.save(file, &err));
+        }
         const QJsonObject jt = document()
                                    .value("timeline")
                                    .toObject()

@@ -474,6 +474,65 @@ void testTypeOn()
 
 // Playback and the export show the same typed picture at the same moment,
 // placed the same: playback once its decoder thread has made it.
+// A cover (title::Cover): over the whole frame at its shape, open in its
+// letters or its window, the same in the viewport and the export.
+void testCovers()
+{
+    using Kind = title::Cover::Kind;
+    const auto alpha = [](const exportpipe::Still &s, double x, double y) {
+        const int px = std::min(s.width - 1, int(x * s.width));
+        const int py = std::min(s.height - 1, int(y * s.height));
+        return int((*s.rgba)[(size_t(py) * s.width + px) * 4 + 3]);
+    };
+    for (const auto &[w, h] : {std::pair{1920, 1080}, std::pair{1080, 1920}}) {
+        title::Style style;
+        style.cover.kind = Kind::Window;
+        style.cover.rgb = 0x336699;
+        style.cover.from = {0.2f, 0.2f};
+        Timeline t;
+        t.appendClip("/c/ride.insv", 20000, 30.0);
+        const int v = t.addTrack(Track::Kind::Video, "Effects");
+        t.addTitleClip(v, 1000, style, 1000, title::coverLook());
+        const PrivacyBlur privacy;
+        const std::vector<InsetFeed::Clip> feed = renderjobs::insetFeed(t, w, h, privacy);
+        const std::vector<exportpipe::InsetClipJob> jobs = renderjobs::insetJobs(t, w, h, privacy);
+        CHECK(feed.size() == 1 && jobs.size() == 1); // though it has no text
+        if (feed.size() != 1)
+            return;
+        TitleSource source(style, {}, 1000, h, w, h);
+        const exportpipe::Still start = source.at(0), half = source.at(500), end = source.at(1000);
+        CHECK(start.width == w && start.height == h);
+        // Placed over exactly the frame.
+        const inset::Look drawn =
+            inset::anchored(title::coverLook(), start.widthPerSize, start.anchorX);
+        CHECK(std::abs(drawn.width - 1.0f) < 1e-4f && std::abs(drawn.centerX - 0.5f) < 1e-4f);
+        CHECK(alpha(start, 0.5, 0.5) == 0 && alpha(start, 0.35, 0.5) == 255);
+        CHECK(alpha(half, 0.35, 0.5) == 0 && alpha(half, 0.1, 0.5) == 255);
+        for (double at : {0.0, 0.5, 0.9999})
+            CHECK(alpha(end, at, at) == 0); // nothing left over the picture
+        CHECK(source.nextChange(0) > 0 && source.nextChange(1000) == -1);
+    }
+    title::Style word;
+    word.text = "III";
+    word.cover.kind = Kind::Letters;
+    word.cover.textSize = 0.5f;
+    TitleSource letters(word, {}, 1000, 400, 400, 400);
+    const exportpipe::Still cut = letters.at(0);
+    size_t open = 0;
+    for (size_t i = 3; i < cut.rgba->size(); i += 4)
+        open += (*cut.rgba)[i] == 0;
+    CHECK(open > 400u * 400u / 100 && open < 400u * 400u / 3);
+    CHECK(alpha(cut, 0.01, 0.01) == 255 && letters.nextChange(0) == -1);
+    word.cover.kind = Kind::Plain;
+    word.rgb = 0xffffff;
+    const exportpipe::Still plain = TitleSource(word, {}, 1000, 400, 400, 400).at(0);
+    for (size_t i = 3; i < plain.rgba->size(); i += 4)
+        if ((*plain.rgba)[i] != 255) {
+            CHECK(!"a hole in a plain cover");
+            break;
+        }
+}
+
 void testTypeOnFeedVsExport()
 {
     Timeline t;
@@ -2869,6 +2928,7 @@ int main(int argc, char **argv)
     testTitles();
     testTitleMotion();
     testTypeOn();
+    testCovers();
     testTypeOnFeedVsExport();
     testClockFields();
     testSourceTimeMap();

@@ -36,6 +36,7 @@ public:
     int64_t nextChange(int64_t localMs) override;
 
     static constexpr int64_t kGpsLookaheadMs = 1000;
+    static constexpr int64_t kWindowStepMs = 16;
     static constexpr int64_t kGpsStepMs = 20; // a value lasts longer than this
 
     // How many graphemes show at `localMs` (titlerender::visibleAt; -1: all).
@@ -53,6 +54,7 @@ private:
     const int64_t m_spanMs;
     const int m_fontPx;
     const double m_widthScale; // output height / width
+    const double m_aspect;     // ... width / height
     const bool m_types;        // types on or off
     const title::Clock m_clock;
     const int64_t m_startMs;

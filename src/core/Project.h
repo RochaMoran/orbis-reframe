@@ -224,8 +224,11 @@ public:
     // frame's width) and "insetCorner" ("bottomRight", ...), written only
     // for a clip with that layout or, on another, when they aren't the
     // defaults; the version only when a clip is split so: an older build
-    // would show the large pane alone.
-    static constexpr int kFormatVersion = 26;
+    // would show the large pane alone. 27 added a title's "cover" (it fills
+    // the frame, the video showing through its letters or a window), written
+    // only for a title that is one: an older build would show plain text.
+    static constexpr int kFormatVersion = 27;
+    static constexpr int kCoverFormatVersion = 27;
     static constexpr int kInsetPaneFormatVersion = 26;
     static constexpr int kKeyGroupsFormatVersion = 25;
     static constexpr int kMediaSettingsFormatVersion = 24;

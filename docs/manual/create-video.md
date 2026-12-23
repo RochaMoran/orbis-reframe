@@ -35,6 +35,11 @@ until you close orbis-reframe.
 
 | Style | What it looks like |
 |---|---|
+| **Lyric Ride** | One clip without a cut. Opens black with your video inside the title's words, a window opens on it, and the song's words come one by one, with flashes on the beat |
+| **Velocity** | Races along and brakes to real time on the beat, with a flash and a shake on each hit, *Teal & orange* |
+| **Beat Drop** | Builds up behind the title's letters, cuts to black and bursts into fast cuts where the music gets going |
+| **Glitch Hype** | Huge words that jump apart in cyan and red, a shaking view, hard cuts, *Black & White*. Shows the song's words too |
+| **Year Recap** | Opens with your video inside the year (or your title), then goes through the clips in order, with the name of each new month |
 | **Moto Hype** | Fast cuts on the beat, whips from clip to clip, stretches that race and drop to real time, the title one word a beat, *Teal & orange* |
 | **Road Trip** | The clips in the order you filmed them, with planets, sweeps, crossfades and the date, *Deep sky* |
 | **Cinematic** | Long takes, slow moves, dips to black, *Faded film* |
@@ -43,6 +48,27 @@ until you close orbis-reframe.
 
 Slow motion is used only on clips filmed at 50 frames a second or more; at 30
 it would stutter.
+
+## The song's words
+
+**Lyric Ride** and **Glitch Hype** put the song's words on the picture. Paste
+them under **Lyrics**, or press **Open…** for a file:
+
+- an **.lrc** or **.srt** file has times, so each word comes as it is sung;
+- without times the words come one a beat, two when there are many.
+
+A file with the song's name next to it (`song.mp3` and `song.lrc`) is picked
+up by itself.
+
+## Changing the effects
+
+The black openings, windows and flashes are clips on the **Effects** track,
+the words on **Titles**: move, trim, copy or delete them like any title, and
+edit a word in the Overlay tab. A project with them opens only in this
+version or later of orbis-reframe.
+
+**Year Recap** goes by the date in a clip's file name (`VID_20260314_…`), or
+the file's own date. Pick clips from every month you want in it.
 
 ## How it picks the moments
 

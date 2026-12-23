@@ -304,6 +304,7 @@ add_library(reframe_model STATIC
     src/core/ReframeTrack.h
     src/core/Templates.cpp
     src/core/Templates.h
+    src/core/Lyrics.cpp
     src/core/Montage.cpp
     src/core/Montage.h
     src/core/MotionTelemetry.cpp
@@ -1029,6 +1030,7 @@ endif()
 foreach(model_test clip_item_test timeline_test timeline_tracks_test stabilization_test
         project_test color_lut_test pane_layout_test guide_geometry_test view_projection_test
         zip_reader_test telemetry_test open_range_test templates_test
+        lyrics_test
         montage_test)
     add_executable(${model_test} tests/${model_test}.cpp tests/support/ModelTest.h)
     target_include_directories(${model_test} PRIVATE tests)

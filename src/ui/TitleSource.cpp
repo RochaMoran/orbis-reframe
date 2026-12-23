@@ -13,6 +13,7 @@ TitleSource::TitleSource(title::Style style, inset::Motion motion, int64_t spanM
     , m_spanMs(spanMs)
     , m_fontPx(fontPx)
     , m_widthScale(outW > 0 ? double(outH) / outW : 0.0)
+    , m_aspect(outH > 0 ? double(outW) / outH : 1.0)
     , m_types(motion.in.kind == inset::Motion::Kind::Type ||
               motion.out.kind == inset::Motion::Kind::Type)
     , m_clock(std::move(clock))
@@ -36,8 +37,9 @@ exportpipe::Still TitleSource::still(int64_t localMs, int visible, bool make)
     title::Style style = m_style;
     style.text = textAt(localMs);
     // A clock's digits all as wide: it doesn't shift as it ticks.
-    const titlerender::Picture pic = make ? titlerender::render(style, m_fontPx, visible, m_fields)
-                                          : titlerender::cached(style, m_fontPx, visible, m_fields);
+    const titlerender::Picture pic =
+        make ? titlerender::render(style, m_fontPx, visible, m_fields, m_aspect)
+             : titlerender::cached(style, m_fontPx, visible, m_fields, m_aspect);
     exportpipe::Still s;
     if (pic.empty())
         return s;
@@ -53,6 +55,12 @@ exportpipe::Still TitleSource::full() { return still(0, -1, true); }
 
 int TitleSource::stateAt(int64_t localMs) const
 {
+    if (m_style.cover.on())
+        return m_style.cover.moves() && m_spanMs > 0
+                   ? static_cast<int>(
+                         std::clamp<int64_t>(localMs * titlerender::kWindowSteps / m_spanMs, 0,
+                                             titlerender::kWindowSteps))
+                   : -1;
     return m_types ? titlerender::visibleAt(titlerender::graphemeCount(textAt(localMs)), m_motion,
                                             localMs, m_spanMs)
                    : -1;
@@ -102,8 +110,11 @@ int64_t TitleSource::nextTextChange(int64_t localMs) const
 
 int64_t TitleSource::nextChange(int64_t localMs)
 {
+    if (m_style.cover.moves())
+        // Another picture on every frame; the next is made a frame ahead.
+        return localMs + kWindowStepMs <= m_spanMs ? localMs + kWindowStepMs : -1;
     const int64_t textChange = nextTextChange(localMs);
-    if (!m_types)
+    if (!m_types || m_style.cover.on())
         return textChange;
     // Until the text changes, the state only changes in the In and the Out,
     // and runs one way in each: in each stretch the first time it differs

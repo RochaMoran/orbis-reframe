@@ -825,6 +825,23 @@ json titleToJson(const title::Style &t)
         j["speedUnit"] = "mph";
     if (t.units.altitude != plain.units.altitude)
         j["altitudeUnit"] = "ft";
+    if (t.cover.on()) {
+        using Kind = title::Cover::Kind;
+        const title::Cover &c = t.cover;
+        json &o = j["cover"];
+        o = {{"kind", c.kind == Kind::Letters  ? "letters"
+                      : c.kind == Kind::Window ? "window"
+                                               : "plain"},
+             {"color", colorToJson(c.rgb)},
+             {"x", c.centerX},
+             {"y", c.centerY}};
+        if (c.kind == Kind::Window) {
+            o["from"] = {c.from.w, c.from.h};
+            o["to"] = {c.to.w, c.to.h};
+        } else {
+            o["textSize"] = c.textSize;
+        }
+    }
     return j;
 }
 
@@ -938,6 +955,24 @@ title::Style titleFromJson(const json &j, int version)
         t.box.opacity = o.value("opacity", t.box.opacity);
         t.box.padding = o.value("padding", t.box.padding);
         t.box.cornerRadius = o.value("cornerRadius", t.box.cornerRadius);
+    }
+    if (j.contains("cover") && j.at("cover").is_object()) {
+        using Kind = title::Cover::Kind;
+        const json &o = j.at("cover");
+        title::Cover &c = t.cover;
+        const std::string kind = o.value("kind", std::string());
+        c.kind = kind == "letters" ? Kind::Letters : kind == "window" ? Kind::Window : Kind::Plain;
+        c.rgb = colorFromJson(o, "color", c.rgb);
+        c.centerX = o.value("x", c.centerX);
+        c.centerY = o.value("y", c.centerY);
+        c.textSize = o.value("textSize", c.textSize);
+        const auto size = [&o](const char *key, title::Cover::Size &s) {
+            if (o.contains(key) && o.at(key).is_array() && o.at(key).size() == 2 &&
+                o.at(key)[0].is_number() && o.at(key)[1].is_number())
+                s = {o.at(key)[0].get<float>(), o.at(key)[1].get<float>()};
+        };
+        size("from", c.from);
+        size("to", c.to);
     }
     return t.clamped();
 }
@@ -2025,6 +2060,7 @@ QByteArray Project::buildDocument(const QDir *projectDir) const
 
     json tracks = json::array();
     bool anyTitle = false;
+    bool anyCover = false;       // a title covering the frame (title::Cover)
     bool anyStyledTitle = false; // outline, shadow, box, alignment or spacing
     bool anyMotion = false;
     bool anyBrace = false; // a clock field, or an escaped brace
@@ -2037,6 +2073,7 @@ QByteArray Project::buildDocument(const QDir *projectDir) const
         for (const TrackClip &c : t.clips) {
             if (video) {
                 anyTitle |= c.isTitle();
+                anyCover |= c.isTitle() && c.title->cover.on();
                 anyStyledTitle |= c.isTitle() && styledTitle(*c.title);
                 anyMotion |= !c.motion.isNone();
                 anyBrace |= c.isTitle() && c.title->text.contains(QLatin1Char('{'));
@@ -2155,7 +2192,8 @@ QByteArray Project::buildDocument(const QDir *projectDir) const
     }
     json doc = {
         {"format", kFormatTag},
-        {"version", anyInsetPane                           ? kInsetPaneFormatVersion
+        {"version", anyCover                               ? kCoverFormatVersion
+                    : anyInsetPane                         ? kInsetPaneFormatVersion
                     : anyKeyGroup                          ? kKeyGroupsFormatVersion
                     : anyMediaSettings                     ? kMediaSettingsFormatVersion
                     : anyEffect                            ? kEffectsFormatVersion

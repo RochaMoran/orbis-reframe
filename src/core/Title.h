@@ -102,6 +102,69 @@ inline double altitudeIn(double metres, AltitudeUnit unit)
 inline const char *unitName(SpeedUnit unit) { return unit == SpeedUnit::Mph ? "mph" : "km/h"; }
 inline const char *unitName(AltitudeUnit unit) { return unit == AltitudeUnit::Feet ? "ft" : "m"; }
 
+// A title that covers the whole frame in one colour, and what is left open in
+// it: the video shows through its letters or through a window. Its picture is
+// the frame's shape, so the clip's look (width 1, centred) places the cover
+// and its opacity and fades work as any title's; where the text sits in it is
+// the cover's own.
+struct Cover {
+    enum class Kind {
+        None,    // an ordinary title
+        Plain,   // the colour, the text (if any) written on it
+        Letters, // the text cut out of it
+        Window   // a rectangle cut out of it, `from` going to `to` over the clip
+    };
+    // The window's size, fractions of the frame.
+    struct Size {
+        float w = 1.0f;
+        float h = 1.0f;
+        bool operator==(const Size &) const = default;
+    };
+    Kind kind = Kind::None;
+    uint32_t rgb = 0x000000;
+    float centerX = 0.5f; // the text's or the window's middle, fractions of the frame
+    float centerY = 0.5f;
+    float textSize = 0.12f; // the font's size, a fraction of the frame's height
+    Size from, to;
+
+    bool on() const { return kind != Kind::None; }
+    bool moves() const { return kind == Kind::Window && !(from == to); }
+    // The window `t` (0..1) of the way through the clip: it sets off and
+    // arrives slowly. Its middle moves to the frame's as it opens, so a full
+    // window leaves nothing covered.
+    struct Rect {
+        double x = 0.0, y = 0.0, w = 1.0, h = 1.0; // top left and size
+    };
+    Rect windowAt(double t) const
+    {
+        t = std::clamp(t, 0.0, 1.0);
+        const double e = t * t * (3.0 - 2.0 * t);
+        Rect r;
+        r.w = from.w + (to.w - from.w) * e;
+        r.h = from.h + (to.h - from.h) * e;
+        // As far off the middle as the window's size leaves room for.
+        r.x = std::clamp(centerX - r.w / 2.0, 0.0, std::max(0.0, 1.0 - r.w));
+        r.y = std::clamp(centerY - r.h / 2.0, 0.0, std::max(0.0, 1.0 - r.h));
+        return r;
+    }
+    static constexpr float kMinTextSize = 0.01f;
+    static constexpr float kMaxTextSize = 1.0f;
+    Cover clamped() const
+    {
+        Cover c = *this;
+        c.rgb &= 0xffffff;
+        c.centerX = std::clamp(c.centerX, 0.0f, 1.0f);
+        c.centerY = std::clamp(c.centerY, 0.0f, 1.0f);
+        c.textSize = std::clamp(c.textSize, kMinTextSize, kMaxTextSize);
+        for (Size *s : {&c.from, &c.to}) {
+            s->w = std::clamp(s->w, 0.0f, 1.0f);
+            s->h = std::clamp(s->h, 0.0f, 1.0f);
+        }
+        return c;
+    }
+    bool operator==(const Cover &) const = default;
+};
+
 struct Style {
     QString text;
     QString font = QStringLiteral("Sans Serif"); // family
@@ -116,6 +179,7 @@ struct Style {
     Box box;
     Hours hours = Hours::System;
     Units units;
+    Cover cover;
 
     static constexpr float kMinLineSpacing = 0.5f;
     static constexpr float kMaxLineSpacing = 3.0f;
@@ -138,6 +202,7 @@ struct Style {
         s.box.opacity = std::clamp(s.box.opacity, 0.0f, 1.0f);
         s.box.padding = std::clamp(s.box.padding, 0.0f, Box::kMaxPadding);
         s.box.cornerRadius = std::clamp(s.box.cornerRadius, 0.0f, 0.5f);
+        s.cover = s.cover.clamped();
         return s;
     }
     bool operator==(const Style &) const = default;
@@ -166,6 +231,16 @@ inline inset::Look defaultLook()
     l.centerX = 0.5f;
     l.centerY = 0.5f;
     l.width = kDefaultSize;
+    return l;
+}
+
+// The look a cover (title::Cover) is placed with: over all of the frame.
+inline inset::Look coverLook()
+{
+    inset::Look l;
+    l.centerX = 0.5f;
+    l.centerY = 0.5f;
+    l.width = 1.0f;
     return l;
 }
 

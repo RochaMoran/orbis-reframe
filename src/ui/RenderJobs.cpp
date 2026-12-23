@@ -45,6 +45,8 @@ float maxTitleSize(const TrackClip &c)
 // smaller than the output); the export at the size it shows at, up to the
 // second.
 constexpr int kViewFontCapPx = 360;
+// ... a cover's picture, which is the whole frame.
+constexpr int kViewCoverCapPx = 1080;
 constexpr int kExportFontCapPx = 2048;
 
 // A title clip's pictures in an output of outW x outH, its text rendered at
@@ -553,7 +555,8 @@ std::vector<InsetFeed::Clip> insetFeed(const Timeline &timeline, int outW, int o
             std::shared_ptr<exportpipe::StillSource> drawn;
             exportpipe::Still pic;
             if (c.isTitle()) {
-                auto title = titleSource(c, outW, outH, kViewFontCapPx, clock);
+                auto title = titleSource(
+                    c, outW, outH, c.title->cover.on() ? kViewCoverCapPx : kViewFontCapPx, clock);
                 pic = title->full();
                 if (!showsTitle(c, pic) || outW <= 0)
                     continue; // no text
@@ -649,7 +652,9 @@ std::vector<exportpipe::InsetClipJob> insetJobs(const Timeline &timeline, int ou
             std::shared_ptr<exportpipe::StillSource> drawn;
             exportpipe::Still pic;
             if (c.isTitle()) {
-                auto title = titleSource(c, outW, outH, kExportFontCapPx, clock);
+                auto title =
+                    titleSource(c, outW, outH,
+                                c.title->cover.on() ? std::max(outH, 8) : kExportFontCapPx, clock);
                 pic = title->full();
                 if (!showsTitle(c, pic) || outW <= 0)
                     continue; // no text

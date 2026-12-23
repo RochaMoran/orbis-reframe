@@ -8,8 +8,10 @@
 //
 // The same input gives the same plan; Options::seed asks for another one.
 
+#include "Lyrics.h"
 #include "OutputSettings.h"
 #include "Templates.h" // templates::MoveKey
+#include "Title.h"
 #include "Transition.h"
 
 #include <QList>
@@ -49,6 +51,8 @@ struct Source {
         double yawDeg = 0.0;
     };
     QList<Dud> duds;
+    int year = 0;  // when it was filmed; 0: not known
+    int month = 0; // 1..12
 };
 // `energy` from a clip's lean and G-forces.
 QList<float> energyOf(const MotionTelemetry &motion, qint64 durationMs);
@@ -85,6 +89,10 @@ struct Step {
     // Its first half fast, dropping to real time on the beat.
     bool ramp = false;
     bool inset = false; // the other way in a small pane
+    bool flash = false; // a flash of white on its first beat (a ramp's: where it drops)
+    bool shake = false; // the view shakes as it starts
+    // Instead of `move`: the view over the shot, `sec` being 0..1 of it.
+    QList<templates::MoveKey> path;
 };
 
 struct Style {
@@ -98,7 +106,8 @@ struct Style {
     enum class Order {
         Mixed,   // the clips by turns
         InOrder, // as recorded
-        OneEach  // ... one moment of each
+        OneEach, // ... one moment of each
+        OneTake  // one clip without a cut: `pattern`'s first step is all of it
     };
     Order order = Order::Mixed;
     QString look;                   // a built-in colour look's id (LookPresets.h)
@@ -106,6 +115,18 @@ struct Style {
     QString titlePreset;            // TitlePresets.h
     bool wordByWord = false;        // the title's words one a beat, then all of it
     QString dateText;               // over each clip's first shot; empty: none
+    // Opens black: the title's words cut out of it one by one, the video
+    // behind them, then a window opening to the whole frame. `openingBeats`
+    // long, ending on a flash where the music gets going.
+    bool cutout = false;
+    int openingBeats = 0;     // OneTake's; the others' is `opening`'s length
+    int flashEvery = 0;       // beats between flashes after the opening; 0: none
+    bool sings = false;       // Options::words one at a time after the opening
+    bool months = false;      // the month's name where a new one starts
+    bool yearTitle = false;   // without a title: the year the clips are from
+    bool glitch = false;      // titles jump apart in cyan and red as they come
+    bool largeTitles = false; // as large as fits, in a heavy font
+    bool fadeToBlack = false; // over the last beats, under the end title
 };
 const QList<Style> &styles();
 const Style *findStyle(const QString &id);
@@ -116,6 +137,8 @@ struct Options {
     unsigned seed = 0; // 0: the best moments; others trade some for variety
     QString title;     // empty: none
     QString endTitle;
+    // The words for a style that sings. Without times: one a beat.
+    lyrics::Lyrics words;
 };
 
 struct Shot {
@@ -138,6 +161,17 @@ struct Title {
     qint64 spanMs = 0;
     QString preset;
     QString text;
+    title::Cover cover; // over the whole frame, `preset` unused but for its font
+    bool sung = false;  // comes and goes at once, in the upper part of the frame
+    bool large = false; // as large as fits
+    qint64 fadeInMs = 0;
+    qint64 fadeOutMs = 0;
+    float opacity = 1.0f;
+    // A copy under another title, moved across by `dx` (of the width), in
+    // `rgb` (a glitch's cyan and red).
+    bool ghost = false;
+    float dx = 0.0f;
+    uint32_t rgb = 0xffffff;
 };
 struct Plan {
     QList<Shot> shots; // empty: no source was long enough

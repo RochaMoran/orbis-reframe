@@ -28,10 +28,11 @@ struct CacheKey {
     int fontPx = 0;
     int visible = -1;
     bool tabular = false;
+    double aspect = 1.0; // a cover's
     bool operator==(const CacheKey &o) const
     {
-        return fontPx == o.fontPx && visible == o.visible && tabular == o.tabular &&
-               style == o.style;
+        return aspect == o.aspect && fontPx == o.fontPx && visible == o.visible &&
+               tabular == o.tabular && style == o.style;
     }
 };
 PictureCache<CacheKey, Picture> &cache()
@@ -299,6 +300,50 @@ Picture draw(const title::Style &style, int fontPx, int visible, bool tabularDig
     return pic;
 }
 
+// A cover: the frame in its colour, the text or the window left open.
+Picture drawCover(const title::Style &style, int heightPx, int step, bool tabularDigits,
+                  double aspect)
+{
+    using Kind = title::Cover::Kind;
+    const title::Cover &cover = style.cover;
+    Picture pic;
+    if (heightPx <= 0 || !(aspect > 0.0))
+        return pic;
+    const int h = heightPx;
+    const int w = std::max(1, static_cast<int>(std::lround(h * aspect)));
+    QImage img(w, h, QImage::Format_RGBA8888_Premultiplied);
+    img.fill(colorOf(cover.rgb));
+    {
+        QPainter p(&img);
+        p.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
+        if (cover.kind == Kind::Window) {
+            const auto r = cover.windowAt(double(std::max(0, step)) / kWindowSteps);
+            p.setCompositionMode(QPainter::CompositionMode_DestinationOut);
+            p.fillRect(QRectF(r.x * w, r.y * h, r.w * w, r.h * h), Qt::black);
+        } else if (!style.text.trimmed().isEmpty()) {
+            const int px = std::max(1, static_cast<int>(std::lround(cover.textSize * h)));
+            const Picture text = draw(style, px, -1, tabularDigits);
+            if (!text.empty()) {
+                if (cover.kind == Kind::Letters)
+                    p.setCompositionMode(QPainter::CompositionMode_DestinationOut);
+                const QImage letters(text.rgba->data(), text.width, text.height, text.width * 4,
+                                     QImage::Format_RGBA8888_Premultiplied);
+                p.drawImage(QPointF(cover.centerX * w - text.anchorX * text.width,
+                                    cover.centerY * h - text.height / 2.0),
+                            letters);
+            }
+        }
+    }
+    auto rgba = std::make_shared<std::vector<uint8_t>>(size_t(w) * h * 4);
+    for (int y = 0; y < h; ++y)
+        std::memcpy(rgba->data() + size_t(y) * w * 4, img.constScanLine(y), size_t(w) * 4);
+    pic.rgba = std::move(rgba);
+    pic.width = w;
+    pic.height = h;
+    pic.widthPerFontPx = double(w) / h;
+    return pic;
+}
+
 } // namespace
 
 int graphemeCount(const QString &text)
@@ -321,15 +366,26 @@ int visibleAt(int count, const inset::Motion &motion, int64_t localMs, int64_t s
     return k >= count ? -1 : std::max(0, k);
 }
 
-Picture cached(const title::Style &style, int fontPx, int visible, bool tabularDigits)
+Picture cached(const title::Style &style, int fontPx, int visible, bool tabularDigits,
+               double aspect)
 {
+    if (style.cover.on())
+        return cache().find({style, fontPx, visible, tabularDigits, aspect});
     if (visible >= 0 && visible >= graphemeCount(style.text))
         visible = -1; // all of it
     return cache().find({style, fontPx, visible, tabularDigits});
 }
 
-Picture render(const title::Style &style, int fontPx, int visible, bool tabularDigits)
+Picture render(const title::Style &style, int fontPx, int visible, bool tabularDigits,
+               double aspect)
 {
+    if (style.cover.on()) {
+        if (Picture hit = cached(style, fontPx, visible, tabularDigits, aspect); !hit.empty())
+            return hit;
+        Picture pic = overlaytext::onTextThread(
+            [&] { return drawCover(style, fontPx, visible, tabularDigits, aspect); });
+        return cache().insert({style, fontPx, visible, tabularDigits, aspect}, std::move(pic));
+    }
     if (visible >= 0 && visible >= graphemeCount(style.text))
         visible = -1; // all of it
     if (Picture hit = cached(style, fontPx, visible, tabularDigits); !hit.empty())

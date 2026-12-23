@@ -13,7 +13,9 @@
 
 #include <QCoreApplication>
 #include <QFileInfo>
+#include <QFontDatabase>
 #include <QImage>
+#include <QRegularExpression>
 #include <QSet>
 
 #include <algorithm>
@@ -30,6 +32,9 @@ QString tr(const char *text) { return QCoreApplication::translate("MontageProjec
 constexpr float kSteady = 0.6f;
 // The song goes out over the last of the video.
 constexpr qint64 kSongFadeMs = 1200;
+// The song's words: their size and how far down the frame they are.
+constexpr float kSungSize = 0.085f;
+constexpr float kSungY = 0.3f;
 
 // The largest text size at which `text` fits the frame across: a letter is
 // about 0.66 em wide in the bold fonts titles use, its spacing on top.
@@ -39,6 +44,37 @@ float fittingSize(const QString &text, const title::Style &style, double aspect)
     for (const QString &line : text.split(QLatin1Char('\n')))
         longest = std::max(longest, line.size());
     return float(0.86 * aspect / ((0.66 + style.letterSpacing) * double(longest)));
+}
+
+// The heaviest plain font there is, for words the video shows through and
+// words sung: thin letters would leave nothing to see.
+void setHeavyFont(title::Style &style)
+{
+    static const QString family = [] {
+        const QStringList have = QFontDatabase::families();
+        for (const char *name : {"Montserrat Black", "Montserrat ExtraBold", "Segoe UI Black",
+                                 "Arial Black", "Inter Black", "Noto Sans Black"})
+            if (const QString f = QString::fromLatin1(name); have.contains(f))
+                return f;
+        return QString();
+    }();
+    if (!family.isEmpty()) {
+        style.font = family;
+        style.bold = false; // it is already
+    }
+}
+
+// When a clip was filmed: by the date cameras put in its name
+// (VID_20260314_...), else its file's.
+QDate filmedOn(const QString &path)
+{
+    static const QRegularExpression digits(QStringLiteral("(?<!\\d)(20\\d{6})(?!\\d)"));
+    const QFileInfo file(path);
+    if (const auto m = digits.match(file.fileName()); m.hasMatch())
+        if (const QDate d = QDate::fromString(m.captured(1), QStringLiteral("yyyyMMdd"));
+            d.isValid())
+            return d;
+    return file.lastModified().date();
 }
 
 } // namespace
@@ -80,6 +116,10 @@ Media read(const Request &request, const ClipBackend &backend, const ReadMotion 
         s.durationMs = item->durationMs;
         s.fps = item->fps > 0.0 ? item->fps : 30.0;
         s.flat = item->kind == MediaItem::Kind::Video;
+        if (const QDate day = filmedOn(item->path); day.isValid()) {
+            s.year = day.year();
+            s.month = day.month();
+        }
         for (int64_t ms : probe.highlight_ms)
             s.marks.push_back(ms);
         for (const SourceGap &g : item->gaps())
@@ -177,7 +217,7 @@ Still stillRenderer(const renderjobs::Tracks &tracks)
 bool review(Media &media, const Request &request, const Still &still,
             const std::function<bool(const QString &, double)> &progress)
 {
-    constexpr int kRounds = 6;
+    constexpr int kRounds = 12;
     const bool upright = request.output.height > request.output.width;
     const int width = upright ? 144 : 256, height = upright ? 256 : 144;
     QSet<QString> seen;
@@ -192,20 +232,33 @@ bool review(Media &media, const Request &request, const Still &still,
             if (!progress(tr("Checking the shots…"), (round + double(i) / t.count()) / kRounds))
                 return false;
             const ClipItem &c = t.clipAt(i);
-            const qint64 atMs = (c.trimInMs + c.trimOutMs) / 2;
-            const ReframePose pose = c.reframe.sample(atMs);
-            const QString key =
-                QStringLiteral("%1 %2 %3").arg(c.sourcePath).arg(atMs).arg(pose.yaw);
-            if (c.flat || seen.contains(key))
+            if (c.flat)
                 continue;
-            seen.insert(key);
-            if (worthSeeing(still(c, atMs, width, height))) {
-                ++good[c.sourcePath];
-                continue;
+            // Near both ends too: a hand or a sleeve over the lens comes and
+            // goes within a shot.
+            bool fine = true, looked = false;
+            for (double part : {0.5, 0.2, 0.8}) {
+                const qint64 atMs = c.trimInMs + std::llround(part * double(c.trimmedDurationMs()));
+                const ReframePose pose = c.reframe.sample(atMs);
+                const QString key =
+                    QStringLiteral("%1 %2 %3").arg(c.sourcePath).arg(atMs).arg(pose.yaw);
+                if (seen.contains(key))
+                    continue;
+                seen.insert(key);
+                looked = true;
+                if (worthSeeing(still(c, atMs, width, height)))
+                    continue;
+                for (Media::File &f : media.files)
+                    if (f.item.path == c.sourcePath)
+                        f.source.duds.push_back(
+                            {atMs, double(pose.yaw) * 180.0 / std::numbers::pi});
+                fine = false;
+                break;
             }
-            for (Media::File &f : media.files)
-                if (f.item.path == c.sourcePath)
-                    f.source.duds.push_back({atMs, double(pose.yaw) * 180.0 / std::numbers::pi});
+            if (fine && looked)
+                ++good[c.sourcePath];
+            if (fine)
+                continue;
             changed = true;
         }
         // A clip that keeps coming up dark goes, while there are others.
@@ -341,7 +394,20 @@ bool build(Project &project, const Media &media, const Request &request,
                 timeline->setTrackAudio(t.id, style.cameraDb.value_or(0.0), !style.cameraDb);
     }
 
-    for (const montage::Title &t : plan.titles) {
+    // What covers the frame goes under every word: its tracks are made last,
+    // and a new track is the lowest.
+    QList<montage::Title> titles = plan.titles;
+    const auto layer = [](const montage::Title &t) { return t.cover.on() ? 2 : t.ghost ? 1 : 0; };
+    std::stable_sort(titles.begin(), titles.end(),
+                     [&](const auto &a, const auto &b) { return layer(a) < layer(b); });
+    QSet<int> above; // the tracks of the layers over the one being laid
+    int laying = 0;
+    for (const montage::Title &t : titles) {
+        if (layer(t) != laying) {
+            laying = layer(t);
+            for (int i = 0; i < timeline->trackCount(); ++i)
+                above.insert(timeline->trackAt(i).id);
+        }
         const titlepresets::Preset *preset = titlepresets::find(t.preset);
         if (!preset || t.startMs >= totalMs)
             continue;
@@ -352,17 +418,49 @@ bool build(Project &project, const Media &media, const Request &request,
         // A date's field is written out in about twenty letters.
         const QString shown =
             t.text.contains(QLatin1Char('{')) ? QString(26, QLatin1Char('0')) : t.text;
-        look.width = std::min(look.width * (t.preset == QLatin1String("caption") ? 0.75f : 1.6f),
-                              fittingSize(shown, words, aspect));
+        const bool heavy = t.cover.on() || t.sung || t.large;
+        if (heavy)
+            setHeavyFont(words);
+        // The heavy fonts are wider.
+        const float fits = fittingSize(shown, words, aspect) * (heavy ? 0.88f : 1.0f);
+        look.width =
+            std::min(t.large  ? 0.3f
+                     : t.sung ? kSungSize
+                              : look.width * (t.preset == QLatin1String("caption") ? 0.75f : 1.6f),
+                     fits);
         inset::Motion motion = preset->motion;
+        if (t.sung) {
+            motion = {};
+            look.centerY = kSungY;
+        }
+        if (t.ghost) {
+            motion = {};
+            look.centerX += t.dx;
+            words.shadow.on = words.outline.on = false;
+            words.rgb = t.rgb;
+        }
+        look.opacity *= t.opacity;
+        if (t.cover.on()) {
+            words.shadow.on = words.outline.on = words.box.on = false;
+            words.cover = t.cover;
+            words.cover.textSize = std::min(0.3f, fits);
+            look = title::coverLook();
+            look.opacity = t.opacity;
+            motion = {};
+        }
         // A word on screen for one beat has no time for more.
         motion.in.ms = std::min<int64_t>(motion.in.ms, spanMs / 3);
         motion.out.ms = std::min<int64_t>(motion.out.ms, spanMs / 4);
-        int track = timeline->freeTrackFor(t.startMs, t.startMs + spanMs, true,
-                                           [](const Track &) { return true; });
+        int track =
+            timeline->freeTrackFor(t.startMs, t.startMs + spanMs, true,
+                                   [&](const Track &have) { return !above.contains(have.id); });
         if (!track)
-            track = timeline->addTrack(Track::Kind::Video, tr("Titles"));
-        timeline->addTitleClip(track, t.startMs, words, spanMs, look, motion);
+            track = timeline->addTrack(Track::Kind::Video, t.cover.on() ? tr("Effects")
+                                                           : t.ghost    ? tr("Glitch")
+                                                                        : tr("Titles"));
+        const int id = timeline->addTitleClip(track, t.startMs, words, spanMs, look, motion);
+        if (t.fadeInMs > 0 || t.fadeOutMs > 0)
+            timeline->setTrackClipFades(id, t.fadeInMs, t.fadeOutMs);
     }
     return true;
 }

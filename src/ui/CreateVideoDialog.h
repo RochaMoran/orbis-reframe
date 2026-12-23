@@ -9,6 +9,7 @@ class QDialogButtonBox;
 class QLabel;
 class QLineEdit;
 class QListWidget;
+class QPlainTextEdit;
 
 // File ▸ Create video…: which clips, which song, the style, length and shape
 // of the video montageproject::build then makes as a new project.
@@ -32,6 +33,8 @@ public:
 private:
     void pickClips();
     void pickSong();
+    void pickWords();
+    void findWords();
     void selectSong(const QString &path);
     void styleChanged();
     void validate();
@@ -45,6 +48,9 @@ private:
     QComboBox *m_facing = nullptr;
     QLineEdit *m_title = nullptr;
     QLineEdit *m_endTitle = nullptr;
+    QLabel *m_wordsLabel = nullptr;
+    QWidget *m_wordsRow = nullptr;
+    QPlainTextEdit *m_words = nullptr;
     QLabel *m_problem = nullptr;
     QDialogButtonBox *m_buttons = nullptr;
 };

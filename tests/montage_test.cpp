@@ -78,8 +78,9 @@ void checkPlan(const Plan &p, const QList<Source> &sources, const Song &song, co
 
 void testEveryStyle()
 {
-    CHECK(styles().size() == 5 && styles().first().id == QStringLiteral("moto-hype"));
+    CHECK(styles().size() == 10 && styles().first().id == QStringLiteral("lyric-ride"));
     for (const Style &style : styles()) {
+        CHECK(style.order != Style::Order::OneTake || style.pattern.size() == 1);
         for (const Step &s : style.opening + style.pattern + style.ending)
             CHECK(s.move.isEmpty() || templates::findMove(s.move));
         for (int n : {1, 2, 7, 40})
@@ -109,6 +110,70 @@ void testEveryStyle()
                     CHECK(std::abs(p.lengthMs - length) < 2000);
                 }
     }
+}
+
+// The words of a song, on its beats or its times, and what an opening and the
+// months put on the frame.
+void testWordsAndCovers()
+{
+    using Kind = title::Cover::Kind;
+    Options o;
+    o.style = QStringLiteral("lyric-ride");
+    o.title = QStringLiteral("YOU SHOULD KNOW");
+    o.endTitle = QStringLiteral("BYE");
+    o.words = lyrics::parse(QStringLiteral("one two three four five six seven eight"));
+    const Song song = steadySong(500.0, 400);
+    const Plan p = plan(clips(3), song, o);
+    CHECK(p.shots.size() == 1); // no cut
+    int letters = 0, windows = 0, flashes = 0;
+    qint64 opened = 0;
+    QStringList sung;
+    for (const Title &t : p.titles) {
+        letters += t.cover.kind == Kind::Letters;
+        if (t.cover.kind == Kind::Window) {
+            ++windows;
+            opened = std::max(opened, t.startMs + t.spanMs);
+            CHECK(t.startMs >= 0);
+        }
+        flashes += t.cover.kind == Kind::Plain && t.cover.rgb == 0xffffff;
+        if (t.sung) {
+            sung << t.text;
+            CHECK(t.startMs >= opened && t.spanMs >= 100 && !t.cover.on());
+        }
+    }
+    CHECK(letters == 3 && windows == 4 && flashes >= 3);
+    CHECK(sung.size() == 8 && sung.first() == QStringLiteral("ONE"));
+
+    // With times: at them, less where in the song the video starts.
+    o.words.timed = true;
+    o.words.words = {
+        {double(p.songInMs) + 12000.0, double(p.songInMs) + 12400.0, QStringLiteral("now")}};
+    int found = 0;
+    for (const Title &t : plan(clips(3), song, o).titles)
+        if (t.sung) {
+            ++found;
+            CHECK(t.startMs == 12000 && t.spanMs == 400);
+        }
+    CHECK(found == 1);
+
+    // A year: its own title, and each month's name once, in order.
+    QList<Source> year = clips(6);
+    for (int i = 0; i < 6; ++i) {
+        year[i].year = 2026;
+        year[i].month = 1 + i / 2;
+    }
+    Options r;
+    r.style = QStringLiteral("year-recap");
+    r.lengthMs = 60000;
+    QStringList months, cut;
+    for (const Title &t : plan(year, song, r).titles) {
+        if (t.large)
+            months << t.text;
+        if (t.cover.kind == Kind::Letters)
+            cut << t.text;
+    }
+    CHECK(cut == QStringList{QStringLiteral("2026")});
+    CHECK(months.size() == 3 && months.removeDuplicates() == 0);
 }
 
 void testMoments()
@@ -214,6 +279,7 @@ void testEnergy()
 int main()
 {
     testEveryStyle();
+    testWordsAndCovers();
     testMoments();
     testVersions();
     testOrder();

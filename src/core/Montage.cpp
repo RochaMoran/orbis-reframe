@@ -12,6 +12,7 @@
 #include <cmath>
 #include <iterator>
 #include <limits>
+#include <numbers>
 #include <numeric>
 #include <random>
 
@@ -32,6 +33,15 @@ constexpr double kMinSwungSec = 0.7;
 constexpr double kMinSlowFps = 23.5;
 // How long a flash takes to die away.
 constexpr double kFlashMs = 330.0;
+// How long the view takes to swing round at a cut, and to close in.
+constexpr double kWhipSec = 0.3;
+constexpr double kPunchSec = 0.45;
+// A face sits this far above the middle of the frame.
+constexpr double kFaceAboveDeg = 4.0;
+// How far through a take without a cut its view is on the face.
+constexpr double kTakeFaceAt = 0.62;
+// A moment this close to one looked at shows what was seen there.
+constexpr qint64 kFaceNearMs = 8000;
 // How far down the frame the words cut out of an opening sit.
 constexpr float kCutoutY = 0.5f;
 
@@ -60,7 +70,7 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("lyric-ride");
-        s.pulse = 0.05;
+        s.pulse = 0.03;
         s.pulseEvery = 4;
         s.followsSong = true;
         s.ridesFirst = true;
@@ -85,7 +95,7 @@ QList<Style> makeStyles()
         Style s;
         s.id = id("velocity");
         s.words = Style::Words::Stacked;
-        s.pulse = 0.06;
+        s.pulse = 0.035;
         s.followsSong = true;
         s.ridesFirst = true;
         s.largeTitles = true;
@@ -113,7 +123,7 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("beat-drop");
-        s.pulse = 0.08;
+        s.pulse = 0.045;
         s.followsSong = true;
         s.ridesFirst = true;
         s.largeTitles = true;
@@ -143,7 +153,7 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("glitch-hype");
-        s.pulse = 0.08;
+        s.pulse = 0.045;
         s.followsSong = true;
         s.ridesFirst = true;
         s.largeTitles = true;
@@ -217,7 +227,7 @@ QList<Style> makeStyles()
         s.titlePreset = id("heading-pop");
         s.largeTitles = true;
         s.words = Style::Words::Stacked;
-        s.pulse = 0.07;
+        s.pulse = 0.04;
         s.followsSong = true;
         s.ridesFirst = true;
         s.fadeToBlack = true;
@@ -240,7 +250,7 @@ QList<Style> makeStyles()
         s.openingBeats = 4;
         s.words = Style::Words::Karaoke;
         s.accent = 0xff3d81;
-        s.pulse = 0.05;
+        s.pulse = 0.03;
         s.pulseEvery = 2;
         s.followsSong = true;
         s.ridesFirst = true;
@@ -274,7 +284,7 @@ QList<Style> makeStyles()
         s.titlePreset = id("heading");
         s.largeTitles = true;
         s.words = Style::Words::Lines;
-        s.pulse = 0.06;
+        s.pulse = 0.035;
         s.followsSong = true;
         s.ridesFirst = true;
         s.fadeToBlack = true;
@@ -309,7 +319,7 @@ QList<Style> makeStyles()
         s.openingWords = {id("3"), id("2"), id("1"), tr("GO")};
         s.words = Style::Words::Stacked;
         s.accent = 0x33e0ff;
-        s.pulse = 0.08;
+        s.pulse = 0.045;
         s.followsSong = true;
         s.ridesFirst = true;
         s.fadeToBlack = true;
@@ -373,7 +383,7 @@ QList<Style> makeStyles()
         s.largeTitles = true;
         s.words = Style::Words::Stacked;
         s.accent = 0xff7a1a;
-        s.pulse = 0.05;
+        s.pulse = 0.03;
         s.followsSong = true;
         s.ridesFirst = true;
         s.fadeToBlack = true;
@@ -692,6 +702,36 @@ QList<Placed> layOut(const Style &style, const Grid &grid, int sources, Dice &di
     return out;
 }
 
+// The moment looked at nearest `atMs`; `seen`: with a face.
+const Source::Face *faceNear(const Source &s, qint64 atMs, bool seen)
+{
+    const Source::Face *best = nullptr;
+    for (const Source::Face &f : s.faces)
+        if ((f.seen || !seen) && (!best || std::abs(f.atMs - atMs) < std::abs(best->atMs - atMs)))
+            best = &f;
+    return best;
+}
+
+// Whether there is a face to turn to in much of `s`.
+bool showsFaces(const Source &s)
+{
+    const auto seen =
+        std::count_if(s.faces.begin(), s.faces.end(), [](const Source::Face &f) { return f.seen; });
+    return !s.flat && seen > 0 && seen * 4 >= s.faces.size();
+}
+
+// The usual direction of its faces.
+double faceYaw(const Source &s)
+{
+    double x = 0.0, y = 0.0;
+    for (const Source::Face &f : s.faces)
+        if (f.seen) {
+            x += std::cos(f.yawDeg * std::numbers::pi / 180.0);
+            y += std::sin(f.yawDeg * std::numbers::pi / 180.0);
+        }
+    return std::atan2(y, x) * 180.0 / std::numbers::pi;
+}
+
 // How much is worth seeing in [from, from + span] of `s`.
 class Scores {
 public:
@@ -702,7 +742,7 @@ public:
         for (float e : s.energy)
             m_sum.push_back(m_sum.back() + e);
     }
-    double of(qint64 fromMs, qint64 spanMs, double yawDeg) const
+    double of(qint64 fromMs, qint64 spanMs, double yawDeg, bool face) const
     {
         const qint64 toMs = fromMs + spanMs;
         for (const Source::Gap &g : m_source.gaps)
@@ -723,6 +763,11 @@ public:
             if (d.atMs >= fromMs - kDudMs && d.atMs <= toMs + kDudMs &&
                 std::abs(std::remainder(d.yawDeg - yawDeg, 360.0)) < 60.0)
                 score -= 4.0;
+        if (face)
+            if (const Source::Face *f = faceNear(m_source, fromMs + spanMs / 2, false)) {
+                const bool close = std::abs(f->atMs - fromMs - spanMs / 2) < kFaceNearMs;
+                score += f->seen ? (close ? 2.0 : 1.0) : (close ? -5.0 : -0.5);
+            }
         // Hands on the camera at either end of a clip.
         if (m_source.durationMs > 15000 && (fromMs < 3000 || toMs > m_source.durationMs - 3000))
             score -= 1.0;
@@ -738,6 +783,7 @@ private:
 struct Wanted {
     qint64 spanMs = 0;
     double yawDeg = 0.0;
+    bool face = false;
 };
 
 // Where in `s` each of `shots` starts: the best moment for it, clear of the
@@ -760,8 +806,8 @@ QList<qint64> moments(const Source &s, const QList<Wanted> &shots, bool inOrder,
         };
         QList<Candidate> all;
         for (qint64 at = from; at <= to; at += kSliceMs)
-            all.push_back(
-                {at, scores.of(at, span, shots[k].yawDeg) + (best ? 0.05 : 0.7) * dice.unit()});
+            all.push_back({at, scores.of(at, span, shots[k].yawDeg, shots[k].face) +
+                                   (best ? 0.05 : 0.7) * dice.unit()});
         // Apart from the others by a share of the clip, by less if that
         // leaves nothing, at last not at all.
         double apart = inOrder ? 0.0 : double(s.durationMs) / (2.5 * count);
@@ -803,8 +849,9 @@ QList<int> cast(const Style &style, const QList<Source> &sources, const QList<in
                 const bool take = style.order == Style::Order::OneTake;
                 const qint64 span = take ? spanMs : 2000;
                 moments(sources[i],
-                        {{std::min(span, sources[i].durationMs), sources[i].roadYawDeg}}, false,
-                        dice, best, &top);
+                        {{std::min(span, sources[i].durationMs), sources[i].roadYawDeg,
+                          showsFaces(sources[i])}},
+                        false, dice, best, &top);
                 if (take && sources[i].durationMs < span)
                     top -= 5.0 * (1.0 - double(sources[i].durationMs) / double(span));
                 rank.push_back({top, i});
@@ -858,6 +905,12 @@ double leastSec(const QString &move)
 // The view over a shot `sec` long: its move, or a slow drift.
 QList<MoveKey> bodyKeys(const QString &move, double sec, bool closing)
 {
+    // The move as the Templates tab has it, squeezed into a few beats, only jolts.
+    if (move == id("crash-zoom") && sec >= leastSec(move)) {
+        const double in = std::max(0.5, 0.4 * sec);
+        return {viewKey(0.0, 1.05, 0.0, Ease::In), viewKey(in / 2.0, 0.84, 0.0, Ease::Out),
+                viewKey(in, 0.64), viewKey(sec, 0.58)};
+    }
     const templates::Move *m = move.isEmpty() ? nullptr : templates::findMove(move);
     if (!m || sec < leastSec(move))
         return {viewKey(0.0, closing ? 1.0 : 0.9), viewKey(sec, closing ? 0.9 : 1.0)};
@@ -888,7 +941,7 @@ void shake(QList<MoveKey> &keys, double side)
         k.pitchDeg = mid(a.pitchDeg, b.pitchDeg) + (i % 4 < 2 ? 2.6 : -2.6) * std::abs(much);
         k.rollDeg = mid(a.rollDeg, b.rollDeg) + 3.0 * much;
         // It also starts closer, and falls back.
-        k.zoom = mid(a.zoom, b.zoom) * (1.0 - 0.18 * std::abs(much));
+        k.zoom = mid(a.zoom, b.zoom) * (1.0 - 0.07 * std::abs(much));
         out.push_back(k);
     }
     keys = out + keys.mid(1);
@@ -898,7 +951,7 @@ void shake(QList<MoveKey> &keys, double side)
 // top of `keys`. Not inside a swing or a planet.
 void pulse(QList<MoveKey> &keys, const QList<double> &atSec, double much)
 {
-    constexpr double kIn = 0.045, kBack = 0.3;
+    constexpr double kIn = 0.09, kBack = 0.36;
     QList<MoveKey> out;
     qsizetype beat = 0;
     for (qsizetype i = 0; i < keys.size(); ++i) {
@@ -950,8 +1003,8 @@ QString wrapped(const QString &text, int width)
     return out;
 }
 
-// The swing into (or out of) a shot at a cut, `sec` long.
-void swing(QList<MoveKey> &keys, double sec, Cut cut, double side, bool in)
+// The swing into (or out of) a shot at a cut.
+void swing(QList<MoveKey> &keys, Cut cut, double side, bool in)
 {
     if (cut != Cut::Whip && cut != Cut::Punch)
         return;
@@ -959,7 +1012,7 @@ void swing(QList<MoveKey> &keys, double sec, Cut cut, double side, bool in)
     if (edge.shape != MoveKey::Shape::View)
         return;
     const double length = keys.last().sec;
-    const double part = std::min(sec, length * 0.35);
+    const double part = std::min(cut == Cut::Whip ? kWhipSec : kPunchSec, length * 0.35);
     for (MoveKey &k : keys)
         k.sec = (in ? part : 0.0) + k.sec * (length - part) / length;
     MoveKey k = edge;
@@ -967,7 +1020,7 @@ void swing(QList<MoveKey> &keys, double sec, Cut cut, double side, bool in)
     if (cut == Cut::Whip)
         k.yawDeg += (in ? -75.0 : 75.0) * side;
     else
-        k.zoom *= in ? 1.4 : 0.55;
+        k.zoom *= in ? 1.2 : 0.78;
     if (in) {
         k.ease = Ease::Out;
         keys.prepend(k);
@@ -978,6 +1031,21 @@ void swing(QList<MoveKey> &keys, double sec, Cut cut, double side, bool in)
 }
 
 } // namespace
+
+std::optional<double> riderYawDeg(const Source &source)
+{
+    constexpr double kSameWayDeg = 25.0;
+    if (!showsFaces(source))
+        return std::nullopt;
+    const double yaw = faceYaw(source);
+    const auto seen = std::count_if(source.faces.begin(), source.faces.end(),
+                                    [](const Source::Face &f) { return f.seen; });
+    const auto same =
+        std::count_if(source.faces.begin(), source.faces.end(), [&](const Source::Face &f) {
+            return f.seen && std::abs(std::remainder(f.yawDeg - yaw, 360.0)) < kSameWayDeg;
+        });
+    return same >= 3 && same * 5 >= seen * 4 ? std::optional(yaw) : std::nullopt;
+}
 
 QList<float> energyOf(const MotionTelemetry &motion, qint64 durationMs)
 {
@@ -1050,8 +1118,42 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
     out.lengthMs = std::llround(grid.at.last());
     const auto ms = [&](int beat) { return grid.at[std::clamp<int>(beat, 0, grid.at.size() - 1)]; };
     const QList<Placed> placed = layOut(style, grid, int(usable.size()), dice, best);
-    const QList<int> casting =
-        cast(style, sources, usable, int(placed.size()), out.lengthMs, dice, best);
+    QList<int> casting = cast(style, sources, usable, int(placed.size()), out.lengthMs, dice, best);
+
+    // Shots of a face go to the clips with one, and there take the place of
+    // some looks to the side.
+    QList<View> views;
+    for (const Placed &p : placed)
+        views.push_back(p.step.view);
+    const auto wantsFace = [&](int i) {
+        return views[i] == View::Rider || placed[i].step.inset || placed[i].step.duo;
+    };
+    const auto shows = [&](int i) { return showsFaces(sources[casting[i]]); };
+    const int count = int(placed.size());
+    if (style.order == Style::Order::Mixed)
+        for (int i = 0; i < count; ++i) {
+            if (!wantsFace(i) || shows(i))
+                continue;
+            // Neither ends up beside another shot of its clip.
+            const auto alone = [&](int at, int source, int other) {
+                for (int n : {at - 1, at + 1})
+                    if (n >= 0 && n < count && n != other && casting[n] == source)
+                        return false;
+                return true;
+            };
+            int with = -1;
+            for (int j = 0; j < count; ++j)
+                if (!wantsFace(j) && shows(j) && alone(i, casting[j], j) &&
+                    alone(j, casting[i], i) && (with < 0 || std::abs(j - i) < std::abs(with - i)))
+                    with = j;
+            if (with >= 0)
+                std::swap(casting[i], casting[with]);
+        }
+    for (int i = 0; i < count; ++i)
+        if (views[i] == View::Side && shows(i) && placed[i].step.move.isEmpty() &&
+            placed[i].step.speed <= 2.0 && (i == 0 || views[i - 1] != View::Rider) &&
+            (i + 1 == count || views[i + 1] != View::Rider))
+            views[i] = View::Rider;
 
     // The speed each runs at: slow motion only where the clip has the frames
     // for it, and nothing longer than the clip.
@@ -1090,9 +1192,9 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
     QList<double> yaws;
     for (int i = 0; i < placed.size(); ++i) {
         double yaw = sources[casting[i]].roadYawDeg;
-        if (placed[i].step.view == View::Rider) {
-            yaw += 180.0;
-        } else if (placed[i].step.view == View::Side) {
+        if (views[i] == View::Rider) {
+            yaw = shows(i) ? faceYaw(sources[casting[i]]) : yaw + 180.0;
+        } else if (views[i] == View::Side) {
             yaw += 75.0 * side;
             side = -side;
         }
@@ -1107,7 +1209,7 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
         for (int i = 0; i < placed.size(); ++i)
             if (casting[i] == source) {
                 shots.push_back(i);
-                wanted.push_back({runs[i].spanMs, yaws[i]});
+                wanted.push_back({runs[i].spanMs, yaws[i], (oneTake || wantsFace(i)) && shows(i)});
             }
         const QList<qint64> at =
             moments(sources[source], wanted, style.order != Style::Order::Mixed, dice, best);
@@ -1139,6 +1241,30 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
         shot.inMs = starts[i];
         shot.speed = r.first;
         shot.yawDeg = yaws[i];
+        shot.backYawDeg = yaws[i] + 180.0;
+        const double faceAt = oneTake ? kTakeFaceAt : 0.5;
+        const Source::Face *face =
+            shows(i) ? faceNear(src, starts[i] + std::llround(faceAt * double(r.spanMs)), true)
+                     : nullptr;
+        if (face) {
+            if (oneTake || wantsFace(i))
+                shot.faceAt = faceAt;
+            shot.face = views[i] == View::Rider;
+            shot.backYawDeg = face->yawDeg;
+            shot.backPitchDeg = face->pitchDeg - kFaceAboveDeg;
+            if (shot.face)
+                shot.yawDeg = face->yawDeg;
+        }
+        // The face near the middle and large enough to see, whatever the move.
+        const auto aim = [&](QList<MoveKey> &keys) {
+            if (!shot.face)
+                return;
+            for (MoveKey &k : keys)
+                if (k.shape == MoveKey::Shape::View) {
+                    k.pitchDeg += face->pitchDeg - kFaceAboveDeg;
+                    k.zoom *= std::clamp(face->sizeDeg / 20.0, 0.6, 1.2);
+                }
+        };
         shot.inset = p.step.inset && !src.flat;
         shot.duo = p.step.duo && !src.flat;
         const Cut in = cutInto(i), after = cutInto(i + 1);
@@ -1163,16 +1289,18 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
             if (p.step.freeze && !src.flat) {
                 shot.keys = {viewKey(0.0, 1.1), viewKey((midMs - fromMs) / 1000.0, 1.0)};
                 second.keys = {viewKey(0.0, 0.8), viewKey((toMs - midMs) / 1000.0, 0.68)};
-                swing(shot.keys, 0.22, in, swingSide(i), true);
-                swing(second.keys, 0.22, after, swingSide(i + 1), false);
+                swing(shot.keys, in, swingSide(i), true);
+                swing(second.keys, after, swingSide(i + 1), false);
             } else if (!src.flat) {
                 shot.keys = {viewKey(0.0, 0.95), viewKey((midMs - fromMs) / 1000.0, 1.2)};
                 second.keys = {viewKey(0.0, 1.2), viewKey((toMs - midMs) / 1000.0, 0.85)};
                 if (p.step.shake)
                     shake(second.keys, swingSide(i));
-                swing(shot.keys, 0.22, in, swingSide(i), true);
-                swing(second.keys, 0.22, after, swingSide(i + 1), false);
+                swing(shot.keys, in, swingSide(i), true);
+                swing(second.keys, after, swingSide(i + 1), false);
             }
+            aim(shot.keys);
+            aim(second.keys);
             out.shots.push_back(shot);
             out.shots.push_back(second);
         } else {
@@ -1181,13 +1309,23 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
                 shot.keys = bodyKeys(p.step.move, (toMs - fromMs) / 1000.0, i % 2 == 0);
                 if (!p.step.path.isEmpty()) {
                     shot.keys = p.step.path;
+                    // One take goes round to the face and back.
+                    if (oneTake && face) {
+                        const double to = std::remainder(face->yawDeg - shot.yawDeg, 360.0);
+                        const double up = face->pitchDeg - kFaceAboveDeg;
+                        shot.keys = {pathKey(0.0, 0.9),          pathKey(0.4, 1.0),
+                                     pathKey(0.52, 0.9, to, up), pathKey(0.72, 0.8, to, up),
+                                     pathKey(0.84, 1.0),         pathKey(1.0, 0.95)};
+                        shot.keys[1].ease = shot.keys[3].ease = Ease::In;
+                    }
                     for (MoveKey &k : shot.keys)
                         k.sec *= (toMs - fromMs) / 1000.0;
                 }
                 if (p.step.shake && in == Cut::Hard)
                     shake(shot.keys, swingSide(i));
-                swing(shot.keys, 0.22, in, swingSide(i), true);
-                swing(shot.keys, 0.22, after, swingSide(i + 1), false);
+                swing(shot.keys, in, swingSide(i), true);
+                swing(shot.keys, after, swingSide(i + 1), false);
+                aim(shot.keys);
             }
             out.shots.push_back(shot);
         }

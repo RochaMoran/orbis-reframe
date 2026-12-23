@@ -376,6 +376,9 @@ to these projects and people:
   with the **VitTrack** model from [OpenCV Zoo](https://github.com/opencv/opencv_zoo)
   (Apache-2.0, `resources/models/vittrack`), which checks each frame that it's
   still the same subject.
+- **Create video** finds faces with the **YuNet** model from OpenCV Zoo (MIT,
+  `resources/models/yunet`; W. Wu, H. Peng & S. Yu, "YuNet: A Tiny
+  Millisecond-level Face Detector", Machine Intelligence Research, 2023).
 - **Number-plate detection** uses the YOLOv9-s plate model from
   [open-image-models](https://github.com/ankandrew/open-image-models) by
   ankandrew (MIT, `resources/models/plates`; C.-Y. Wang, I.-H. Yeh &

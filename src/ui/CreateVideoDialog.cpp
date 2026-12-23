@@ -25,6 +25,15 @@
 namespace {
 // The window opens this big, or as big as the screen lets it.
 constexpr QSize kOpening(680, 940);
+
+// What the song filter shows.
+enum class Songs {
+    All,
+    Free,
+    Other
+};
+
+QString id(const char *text) { return QString::fromLatin1(text); }
 } // namespace
 
 QString CreateVideoDialog::songsFolder()
@@ -83,19 +92,29 @@ CreateVideoDialog::CreateVideoDialog(const QStringList &clips, const QString &so
     m_song->setObjectName(QStringLiteral("montageSong"));
     m_song->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     m_song->setMinimumContentsLength(30);
-    m_song->addItem(tr("No music"), QString());
-    const QDir folder(songsFolder);
-    for (const QString &name : folder.entryList(QDir::Files, QDir::Name | QDir::IgnoreCase))
-        if (media::kindForPath(name) == MediaItem::Kind::Audio)
-            m_song->addItem(QFileInfo(name).completeBaseName(), folder.absoluteFilePath(name));
-    if (m_song->count() > 1)
-        m_song->setCurrentIndex(1);
     m_song->setToolTip(tr("The songs in %1").arg(QDir::toNativeSeparators(songsFolder)));
+    for (const QString &path : {songsFolder, songsFolder + QLatin1Char('/') + id(kFreeFolder)}) {
+        const QDir folder(path);
+        for (const QString &name : folder.entryList(QDir::Files, QDir::Name | QDir::IgnoreCase))
+            if (media::kindForPath(name) == MediaItem::Kind::Audio)
+                m_songs << folder.absoluteFilePath(name);
+    }
+    m_songFilter = new QComboBox(this);
+    m_songFilter->setObjectName(QStringLiteral("montageSongFilter"));
+    m_songFilter->addItem(tr("All songs"), int(Songs::All));
+    m_songFilter->addItem(tr("Copyright-free"), int(Songs::Free));
+    m_songFilter->addItem(tr("With copyright"), int(Songs::Other));
+    m_songFilter->setToolTip(
+        tr("Which songs the list shows. Copyright-free are the ones in the folder \"%1\" and "
+           "those with NCS or \"no copyright\" in their file name; every other song counts as "
+           "with copyright.")
+            .arg(id(kFreeFolder)));
     auto *browse = new QPushButton(tr("&Browse…"), this);
     browse->setObjectName(QStringLiteral("montageBrowseSong"));
     browse->setAutoDefault(false);
     connect(browse, &QPushButton::clicked, this, &CreateVideoDialog::pickSong);
     auto *songRow = new QHBoxLayout;
+    songRow->addWidget(m_songFilter);
     songRow->addWidget(m_song, 1);
     songRow->addWidget(browse);
 
@@ -105,12 +124,6 @@ CreateVideoDialog::CreateVideoDialog(const QStringList &clips, const QString &so
     m_songFrom->setToolTip(tr("Which part of the song the video starts with. Automatic picks a "
                               "place where the music gets going."));
     connect(m_songFrom, &QLineEdit::textChanged, this, &CreateVideoDialog::validate);
-    // A time in one song means nothing in another.
-    connect(m_song, &QComboBox::currentIndexChanged, this, [this] {
-        m_songFrom->clear();
-        m_songFrom->setEnabled(!m_song->currentData().toString().isEmpty());
-    });
-    m_songFrom->setEnabled(!m_song->currentData().toString().isEmpty());
 
     m_length = new QComboBox(this);
     m_length->setObjectName(QStringLiteral("montageLength"));
@@ -145,7 +158,6 @@ CreateVideoDialog::CreateVideoDialog(const QStringList &clips, const QString &so
     openWords->setObjectName(QStringLiteral("montageOpenWords"));
     openWords->setAutoDefault(false);
     connect(openWords, &QPushButton::clicked, this, &CreateVideoDialog::pickWords);
-    connect(m_song, &QComboBox::currentIndexChanged, this, &CreateVideoDialog::findWords);
     m_wordsRow = new QWidget(this);
     auto *wordsLayout = new QHBoxLayout(m_wordsRow);
     wordsLayout->setContentsMargins(0, 0, 0, 0);
@@ -188,7 +200,12 @@ CreateVideoDialog::CreateVideoDialog(const QStringList &clips, const QString &so
 
     connect(m_style, &QComboBox::currentIndexChanged, this, &CreateVideoDialog::styleChanged);
     styleChanged();
-    findWords();
+    listSongs();
+    if (m_song->count() > 1)
+        m_song->setCurrentIndex(1);
+    songChanged();
+    connect(m_song, &QComboBox::currentIndexChanged, this, &CreateVideoDialog::songChanged);
+    connect(m_songFilter, &QComboBox::currentIndexChanged, this, &CreateVideoDialog::listSongs);
     connect(m_clips, &ClipPickList::chosenChanged, this, &CreateVideoDialog::validate);
     m_clips->add(clips);
     validate();
@@ -286,12 +303,53 @@ void CreateVideoDialog::pickSong()
 
 void CreateVideoDialog::selectSong(const QString &path)
 {
-    int i = m_song->findData(path);
-    if (i < 0) {
-        m_song->addItem(QFileInfo(path).completeBaseName(), path);
-        i = m_song->count() - 1;
+    if (!m_songs.contains(path)) {
+        m_songs << path;
+        listSongs();
     }
-    m_song->setCurrentIndex(i);
+    if (m_song->findData(path) < 0)
+        m_songFilter->setCurrentIndex(m_songFilter->findData(int(Songs::All)));
+    m_song->setCurrentIndex(m_song->findData(path));
+}
+
+bool CreateVideoDialog::isFreeSong(const QString &path)
+{
+    static const QRegularExpression says(
+        QStringLiteral(
+            R"((?<![A-Za-z])NCS(?![A-Za-z])|no[ _-]?copyright|copyright[ _-]?free|royalty[ _-]?free)"),
+        QRegularExpression::CaseInsensitiveOption);
+    const QFileInfo file(path);
+    return file.dir().dirName() == id(kFreeFolder) || says.match(file.fileName()).hasMatch();
+}
+
+void CreateVideoDialog::listSongs()
+{
+    const QString now = m_song->currentData().toString();
+    const Songs filter = Songs(m_songFilter->currentData().toInt());
+    {
+        const QSignalBlocker quiet(m_song);
+        m_song->clear();
+        m_song->addItem(tr("No music"), QString());
+        for (const QString &path : std::as_const(m_songs)) {
+            const bool free = isFreeSong(path);
+            if (filter != Songs::All && free != (filter == Songs::Free))
+                continue;
+            const QString name = QFileInfo(path).completeBaseName();
+            m_song->addItem(free ? tr("%1 (copyright-free)").arg(name) : name, path);
+        }
+        const int kept = m_song->findData(now);
+        m_song->setCurrentIndex(kept >= 0 ? kept : m_song->count() > 1 ? 1 : 0);
+    }
+    if (m_song->currentData().toString() != now)
+        songChanged();
+}
+
+void CreateVideoDialog::songChanged()
+{
+    findWords();
+    // A time in one song means nothing in another.
+    m_songFrom->clear();
+    m_songFrom->setEnabled(!m_song->currentData().toString().isEmpty());
 }
 
 std::optional<qint64> CreateVideoDialog::songFromMs() const

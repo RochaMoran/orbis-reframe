@@ -15,6 +15,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 
 class MotionTelemetry;
 class QImage;
@@ -53,6 +54,7 @@ struct Media {
         stitch::LensGuardProfiles lensGuards = stitch::LensGuardProfiles::all();
         int audioStreams = 0;
         montage::Source source;
+        bool lookedForFaces = false;
         // Its motion shows no vehicle's: carried by hand, or standing.
         bool handheld = false;
     };
@@ -82,13 +84,23 @@ Media read(const Request &request, const ClipBackend &backend, const ReadMotion 
 // one small, on the calling thread; a null picture counts as good. False when
 // `progress` stopped it.
 using Still = std::function<QImage(const ClipItem &clip, qint64 sourceMs, int width, int height)>;
+// The largest face all round `clip` at a moment (montage::Source::faces),
+// steadied as `still`; none when the frame can't be read.
+using FindFace =
+    std::function<std::optional<montage::Source::Face>(const ClipItem &clip, qint64 sourceMs)>;
+// With `face`, also looks for faces through each clip used, and at the moment
+// of each shot of one.
 bool review(Media &media, const Request &request, const Still &still,
-            const std::function<bool(const QString &label, double fraction)> &progress);
+            const std::function<bool(const QString &label, double fraction)> &progress,
+            const FindFace &face = {});
 // Whether `picture` is worth showing: not nearly all dark, nor all one tone.
 bool worthSeeing(const QImage &picture);
 // The app's `still`, on the graphics card: steadied as the video will be, from
 // the files' IMU tracks (`tracks`), each file's stabilizer built once.
 Still stillRenderer(const renderjobs::Tracks &tracks);
+// The app's `face`; empty when this build has no face detector or its model
+// is missing. One thread at a time.
+FindFace faceFinder(const renderjobs::Tracks &tracks);
 
 // Puts a video made from `media` on `project`, which is new and empty. False
 // when no file is long enough to use. `stitch` gives a file's stitch

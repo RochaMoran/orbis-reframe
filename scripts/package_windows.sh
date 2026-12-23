@@ -402,6 +402,7 @@ for needle in "$REPO_ROOT" "$HOME"; do
 done
 for f in share/orbis-reframe/models/deepfilternet3/enc.onnx \
          share/orbis-reframe/models/vittrack/vittrack.onnx \
+         share/orbis-reframe/models/yunet/yunet.onnx \
          share/orbis-reframe/models/plates/yolo_v9_s_608_license_plates_heads.ncnn.param \
          "share/orbis-reframe/luts/HLG to Rec.709.cube" share/doc/orbis-reframe/LICENSE \
          share/doc/orbis-reframe/THIRD_PARTY.md share/doc/orbis-reframe/licenses/BUNDLED.txt \

@@ -30,7 +30,8 @@
 
 void MainWindow::createVideo()
 {
-    QDir().mkpath(CreateVideoDialog::songsFolder());
+    QDir().mkpath(CreateVideoDialog::songsFolder() + QLatin1Char('/') +
+                  QLatin1String(CreateVideoDialog::kFreeFolder));
     QStringList clips;
     for (const MediaItem &m : m_project->mediaPool()->items())
         if (!m.missing && m.kind != MediaItem::Kind::Audio)
@@ -100,7 +101,7 @@ void MainWindow::makeVideo(const montageproject::Request &request)
         // Tests' stand-in clips have no picture to look at.
         if (m_clipBackend.measure && !media.files.isEmpty())
             montageproject::review(media, request, montageproject::stillRenderer(tracks()),
-                                   progress);
+                                   progress, montageproject::faceFinder(tracks()));
     });
     connect(worker, &QThread::finished, &loop, &QEventLoop::quit);
     worker->start();

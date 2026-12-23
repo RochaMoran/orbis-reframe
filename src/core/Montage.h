@@ -51,10 +51,24 @@ struct Source {
         double yawDeg = 0.0;
     };
     QList<Dud> duds;
+    // Moments looked at for a face, and where the largest one was (a view's
+    // yaw and pitch, degrees; its height as an angle). Empty: not looked at.
+    struct Face {
+        qint64 atMs = 0;
+        bool seen = false;
+        double yawDeg = 0.0;
+        double pitchDeg = 0.0;
+        double sizeDeg = 0.0;
+    };
+    QList<Face> faces;
     int year = 0;     // when it was filmed; 0: not known
     int month = 0;    // 1..12
     bool ride = true; // filmed on something moving, not by hand
 };
+// The way the rider faces the camera, as a view's yaw: when nearly
+// all the faces seen are in one and the same direction, as with a camera
+// fixed in front of them. The road is then the other way.
+std::optional<double> riderYawDeg(const Source &source);
 // `energy` from a clip's lean and G-forces.
 QList<float> energyOf(const MotionTelemetry &motion, qint64 durationMs);
 
@@ -69,8 +83,8 @@ struct Song {
 // What a shot looks at.
 enum class View {
     Road,  // the way ahead
-    Rider, // the way back
-    Side,  // to one side, the other the next time
+    Rider, // the face of whoever is there; none seen: the way back
+    Side,  // to one side, the other the next time; every so often the face too
 };
 // How the picture goes over to a shot from the one before.
 enum class Cut {
@@ -174,6 +188,13 @@ struct Shot {
     // The view over the shot, seconds of the video, turned from `yawDeg`.
     QList<templates::MoveKey> keys;
     double yawDeg = 0.0;
+    bool face = false; // turned to a face (Source::faces)
+    // How far through the shot, 0..1, a face should be there to see, in the
+    // whole frame or a pane; below 0: none is meant to.
+    double faceAt = -1.0;
+    // What the other pane of `inset` and `duo` looks at.
+    double backYawDeg = 180.0;
+    double backPitchDeg = 0.0;
     bool inset = false;
     bool duo = false;
     QString look; // instead of the style's

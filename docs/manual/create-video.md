@@ -9,6 +9,7 @@ clips and the project you had open stay as they are.
 - [Making one](#making-one)
 - [The styles](#the-styles)
 - [How it picks the moments](#how-it-picks-the-moments)
+- [Faces](#faces)
 - [Music](#music)
 - [Good to know](#good-to-know)
 
@@ -98,10 +99,25 @@ The road and the rider are told apart by the way the vehicle travels, also
 read from the motion. If they come out swapped, set **Camera** to where the
 front lens faces and make the video again.
 
+## Faces
+
+Shots of the rider look for a face, also behind an open visor, and turn to it:
+in the clips and at the moments where there is one, framed on the largest.
+Clips that show no face, such as with the camera behind the rider, look back
+along the road instead. The search looks at a few moments of each clip, on
+your computer only, and doesn't know who anyone is. A closed dark visor, a face
+in deep shade or one far away isn't found: turn that shot yourself with its
+[keyframes](reframing.md).
+
 ## Music
 
 The **Music** list shows the songs in the folder `orbis-reframe` inside your
-Music folder; **Browse…** takes one from anywhere. The cuts follow the song's
+Music folder; **Browse…** takes one from anywhere. The box before it filters
+the list: **All songs**, **Copyright-free** or **With copyright**.
+Copyright-free are the songs in the folder `Copyright-free` in there, and those
+whose file name says so (*NCS*, *no copyright*, *copyright free*, *royalty
+free*); every other song counts as with copyright. orbis-reframe goes by that
+alone and can't check a song's licence. The cuts follow the song's
 beat, and the video starts where the music picks up just after the opening.
 To choose the part yourself, write its time in **Song start**, like `1:05` or
 `65`; the video starts on the nearest beat. Empty means automatic. If too
@@ -116,7 +132,8 @@ other styles: change it with the camera mic track's level and mute button. A
 song without a steady beat, or no music, is cut at the style's own pace.
 
 A song you can play isn't always one you may publish: sites like YouTube can
-mute or claim a video with a copyrighted one.
+mute or claim a video with a copyrighted one. Copyright-free music has terms
+too, often that you name the artist: read them where you download it.
 
 ## Good to know
 

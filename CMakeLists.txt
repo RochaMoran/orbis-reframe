@@ -938,6 +938,20 @@ if(FFMPEG_FOUND)
             message(STATUS "OpenCV objdetect module not found -- no lens calibration")
         endif()
 
+        # --- face_detect: where the faces in a picture are (YuNet, ONNX via
+        # opencv_dnn, resources/models/yunet), for Create video's shots of
+        # people. Without it they look back along the road.
+        if(TARGET opencv_objdetect AND TARGET opencv_dnn)
+            add_library(face_detect STATIC src/track/FaceDetector.h src/track/FaceDetector.cpp)
+            target_include_directories(face_detect PUBLIC src/track PRIVATE ${OpenCV_INCLUDE_DIRS})
+            target_link_libraries(face_detect PRIVATE orbis_paths opencv_core opencv_imgproc
+                opencv_objdetect)
+            target_link_libraries(orbis_app PUBLIC face_detect)
+            target_compile_definitions(orbis_app PUBLIC ORBIS_REFRAME_HAVE_FACES)
+        else()
+            message(STATUS "OpenCV objdetect/dnn modules not found -- Create video can't find faces")
+        endif()
+
         # --- tools/stitch_bench: any stitcher's sphere over a stretch of a
         # clip -- the app's or a stitched video such as Insta360 Studio's
         # export -- against a reference video: PSNR, geometry, the band's

@@ -5828,6 +5828,27 @@ void testCreateVideo(const Ctx &c)
         CHECK(from->text().isEmpty() && !from->isEnabled() && ok->isEnabled());
         dialog->setRequest(r);
         CHECK(dialog->request().options.songFromMs == 5500);
+        // The song filter: a song it leaves out is no longer the one picked,
+        // and picking one it leaves out shows them all.
+        auto *filter = dialog->findChild<QComboBox *>(QStringLiteral("montageSongFilter"));
+        CHECK(filter && filter->count() == 3);
+        if (!filter)
+            return dialog->reject();
+        const auto listed = [&] { return songs->findData(song) >= 0; };
+        CHECK(listed());
+        filter->setCurrentIndex(1);
+        CHECK(!listed() && dialog->request().song != song);
+        filter->setCurrentIndex(2);
+        CHECK(listed());
+        filter->setCurrentIndex(1);
+        dialog->setRequest(r);
+        CHECK(filter->currentIndex() == 0 && dialog->request().song == song);
+        CHECK(dialog->request().options.songFromMs == 5500);
+        for (const char *name : {"A - B [NCS Release].mp3", "no copyright beat.mp3",
+                                 "Copyright-free/song.mp3", "Royalty Free Rock.wav"})
+            CHECK(CreateVideoDialog::isFreeSong(QStringLiteral("/m/") + QLatin1String(name)));
+        for (const char *name : {"Thunderstruck.mp3", "dancsong.mp3"})
+            CHECK(!CreateVideoDialog::isFreeSong(QStringLiteral("/m/") + QLatin1String(name)));
         dialog->accept();
     });
     trigger(c, "createVideoAction");

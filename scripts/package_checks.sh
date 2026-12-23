@@ -45,7 +45,7 @@ check_install_tree() {
         [[ -z "$hits" ]] || { echo "FAIL: '$needle' found in:" >&2; echo "$hits" >&2; bad=1; }
     done
 
-    for m in deepfilternet3/enc.onnx vittrack/vittrack.onnx \
+    for m in deepfilternet3/enc.onnx vittrack/vittrack.onnx yunet/yunet.onnx \
              plates/yolo_v9_s_608_license_plates_heads.ncnn.param; do
         [[ -f "$top/share/orbis-reframe/models/$m" ]] || { echo "FAIL: model $m missing" >&2; bad=1; }
     done
@@ -60,7 +60,8 @@ check_install_tree() {
              doc/orbis-reframe/licenses/orbis-core-LICENSE-MIT \
              doc/orbis-reframe/licenses/orbis-core-LICENSE-APACHE \
              orbis-reframe/models/deepfilternet3/LICENSE-MIT orbis-reframe/models/deepfilternet3/LICENSE-APACHE \
-             orbis-reframe/models/vittrack/LICENSE-APACHE orbis-reframe/models/plates/LICENSE-MIT; do
+             orbis-reframe/models/vittrack/LICENSE-APACHE orbis-reframe/models/yunet/LICENSE-MIT \
+             orbis-reframe/models/plates/LICENSE-MIT; do
         [[ -f "$top/share/$f" ]] || { echo "FAIL: license file share/$f missing" >&2; bad=1; }
     done
 

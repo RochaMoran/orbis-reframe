@@ -6,6 +6,13 @@
 #include "RenderJobs.h"
 #include "TitlePresets.h"
 #include "../core/MotionTelemetry.h"
+#ifdef ORBIS_REFRAME_HAVE_FACES
+#include "../export/ReframeRenderer.h"
+#include "../track/FaceDetector.h"
+#include "../track/TrackGeometry.h"
+#include <NativeStitchSource.h>
+#include <VulkanHwDevice.h>
+#endif
 #include "../core/Project.h"
 #include "../core/Timeline.h"
 
@@ -62,6 +69,16 @@ void setHeavyFont(title::Style &style)
         style.font = family;
         style.bold = false; // it is already
     }
+}
+
+montage::Plan planOf(const Media &media, const Request &request)
+{
+    QList<montage::Source> sources;
+    for (const Media::File &f : media.files)
+        sources.push_back(f.source);
+    montage::Options options = request.options;
+    options.aspect = request.output.aspectRatio();
+    return montage::plan(sources, media.song, options);
 }
 
 } // namespace
@@ -216,9 +233,145 @@ Still stillRenderer(const renderjobs::Tracks &tracks)
     };
 }
 
-bool review(Media &media, const Request &request, const Still &still,
-            const std::function<bool(const QString &, double)> &progress)
+FindFace faceFinder(const renderjobs::Tracks &tracks)
 {
+#ifdef ORBIS_REFRAME_HAVE_FACES
+    struct State {
+        track::FaceDetector detector;
+        QString path; // the clip `source` has open, steadied by `mode`
+        orbiscore::StabMode mode = orbiscore::StabMode::Off;
+        std::unique_ptr<stitch::NativeStitchSource> source;
+        ReframeExportController::ClipJob job;
+    };
+    const auto state = std::make_shared<State>();
+    if (!state->detector.ready())
+        return {};
+    return [tracks, state](const ClipItem &clip,
+                           qint64 sourceMs) -> std::optional<montage::Source::Face> {
+        constexpr int kSide = track::FaceDetector::kSide;
+        constexpr double kFov = std::numbers::pi / 2.0;
+        // Smaller ones are people going by.
+        constexpr double kLeastDeg = 8.0;
+        const core::GpuJobScope gpuJob;
+        State &s = *state;
+        if (s.path != clip.sourcePath || s.mode != clip.stabilization.mode) {
+            s.source.reset();
+            s.path = clip.sourcePath;
+            s.mode = clip.stabilization.mode;
+            const Timeline none;
+            const PrivacyBlur privacy;
+            s.job = renderjobs::clipJob(clip, none, privacy, tracks);
+            s.job.buildStab();
+            stitch::PreviewStitchConfig config;
+            config.width = 1920;
+            config.height = 960;
+            config.lensGuard = s.job.lensGuard;
+            config.lensCalibration = s.job.lensCalibration;
+            auto source = std::make_unique<stitch::NativeStitchSource>();
+            if (source->Open(clip.sourcePath.toStdString(), config))
+                s.source = std::move(source);
+        }
+        if (!s.source)
+            return std::nullopt;
+        const stitch::Frame frame = s.source->GetFrame(sourceMs);
+        if (frame.rgba.empty())
+            return std::nullopt;
+        exportpipe::ReframeView view;
+        view.pose.fov = view::fovFor(kFov, 0.0, 1.0);
+        view.pose.distortion = 0.0f;
+        if (s.job.stab) {
+            float m[3][3];
+            s.job.stab->correctionMatrix(double(frame.timestamp_us) * 1e-6, m);
+            std::copy(&m[0][0], &m[0][0] + 9, view.stab);
+        }
+        montage::Source::Face out;
+        out.atMs = sourceMs;
+        std::vector<uint8_t> picture(size_t(kSide) * kSide * 4);
+        // Six views overlapping enough for a face on the edge of one to be
+        // whole in the next.
+        for (int i = 0; i < 6; ++i) {
+            view.pose.yaw = float(i * std::numbers::pi / 3.0);
+            exportpipe::RenderRectilinear(frame.rgba.data(), frame.width, frame.height,
+                                          picture.data(), kSide, kSide, view);
+            for (const track::FaceBox &b : s.detector.find(picture.data())) {
+                const auto at = [&](double x, double y) {
+                    return track::viewPointToStab(x / kSide, y / kSide, view.pose.yaw, 0.0, 0.0,
+                                                  kFov, 0.0, 1.0);
+                };
+                const double middle = b.x + b.w / 2.0;
+                const double size = track::angleBetween(at(middle, b.y), at(middle, b.y + b.h)) *
+                                    180.0 / std::numbers::pi;
+                if (size < kLeastDeg || size <= out.sizeDeg)
+                    continue;
+                double yaw = 0.0, pitch = 0.0;
+                track::yawPitchFromDir(at(middle, b.y + b.h / 2.0), yaw, pitch);
+                out.seen = true;
+                out.yawDeg = yaw * 180.0 / std::numbers::pi;
+                out.pitchDeg = pitch * 180.0 / std::numbers::pi;
+                out.sizeDeg = size;
+            }
+        }
+        return out;
+    };
+#else
+    (void)tracks;
+    return {};
+#endif
+}
+
+bool review(Media &media, const Request &request, const Still &still,
+            const std::function<bool(const QString &, double)> &progress, const FindFace &face)
+{
+    // Moments of a clip looked at for faces, and how near one of them the
+    // middle of a shot counts as looked at.
+    constexpr int kFaceLooks = 6, kMostFaceLooks = 16;
+    constexpr qint64 kLookedMs = 1000;
+    // With no more clips than this, the ones the video doesn't use are looked
+    // at too: one may turn out to be a ride.
+    constexpr int kLookAtAll = 12;
+    const auto scan = [&](Media::File &f) {
+        // A clip of the file, steadied as the video's will be.
+        Media one;
+        one.files = {f};
+        Project trial;
+        if (!build(trial, one, request))
+            return true;
+        const ClipItem clip = trial.timeline()->clipAt(0);
+        montage::Source &s = f.source;
+        s.faces.clear();
+        const int looks = std::clamp(int(s.durationMs / 60000), kFaceLooks, kMostFaceLooks);
+        for (int k = 0; k < looks; ++k) {
+            if (!progress(tr("Looking for faces in %1…").arg(QFileInfo(f.item.path).fileName()),
+                          double(k) / looks))
+                return false;
+            if (const auto seen = face(clip, s.durationMs * (2 * k + 1) / (2 * looks)))
+                s.faces.push_back(*seen);
+        }
+        return true;
+    };
+    const auto lookFor = [&](Media::File &f) {
+        f.lookedForFaces = true;
+        if (!scan(f))
+            return false;
+        const std::optional<double> rider = montage::riderYawDeg(f.source);
+        if (!f.handheld || !rider)
+            return true;
+        // Fixed to something after all: steadied as a ride then, which turns
+        // the views, so the faces are looked for again in those.
+        f.handheld = false;
+        f.source.ride = true;
+        if (!scan(f))
+            return false;
+        if (request.facing == Facing::Auto) {
+            f.source.roadYawDeg = montage::riderYawDeg(f.source).value_or(*rider) + 180.0;
+            media.facingUnknown.removeAll(QFileInfo(f.item.path).fileName());
+        }
+        return true;
+    };
+    if (face && media.files.size() <= kLookAtAll)
+        for (Media::File &f : media.files)
+            if (!f.source.flat && f.source.durationMs >= montage::kMinSourceMs && !lookFor(f))
+                return false;
     constexpr int kRounds = 12;
     const bool upright = request.output.height > request.output.width;
     const int width = upright ? 144 : 256, height = upright ? 256 : 144;
@@ -230,12 +383,42 @@ bool review(Media &media, const Request &request, const Still &still,
             return true;
         const Timeline &t = *trial.timeline();
         bool changed = false;
+        const auto fileOf = [&media](const ClipItem &c) {
+            return std::find_if(media.files.begin(), media.files.end(),
+                                [&](const Media::File &f) { return f.item.path == c.sourcePath; });
+        };
+        for (int i = 0; face && i < t.count(); ++i) {
+            const auto f = fileOf(t.clipAt(i));
+            if (f == media.files.end() || f->source.flat || f->lookedForFaces)
+                continue;
+            changed = true;
+            if (!lookFor(*f))
+                return false;
+        }
+        if (changed)
+            continue; // other shots now
+        const QList<montage::Shot> shots = planOf(media, request).shots;
         for (int i = 0; i < t.count(); ++i) {
             if (!progress(tr("Checking the shots…"), (round + double(i) / t.count()) / kRounds))
                 return false;
             const ClipItem &c = t.clipAt(i);
             if (c.flat)
                 continue;
+            // A shot of a face: is it there at that very moment, and where?
+            const auto f = fileOf(c);
+            if (face && f != media.files.end() && i < shots.size() && shots[i].faceAt >= 0.0) {
+                const qint64 middle =
+                    c.trimInMs + std::llround(shots[i].faceAt * double(c.trimmedDurationMs()));
+                const auto near = [&](const montage::Source::Face &l) {
+                    return std::abs(l.atMs - middle) < kLookedMs;
+                };
+                if (std::none_of(f->source.faces.begin(), f->source.faces.end(), near))
+                    if (const auto seen = face(c, middle)) {
+                        f->source.faces.push_back(*seen);
+                        changed = true;
+                        continue;
+                    }
+            }
             // Near both ends too: a hand or a sleeve over the lens comes and
             // goes within a shot.
             bool fine = true, looked = false;
@@ -250,10 +433,8 @@ bool review(Media &media, const Request &request, const Still &still,
                 looked = true;
                 if (worthSeeing(still(c, atMs, width, height)))
                     continue;
-                for (Media::File &f : media.files)
-                    if (f.item.path == c.sourcePath)
-                        f.source.duds.push_back(
-                            {atMs, double(pose.yaw) * 180.0 / std::numbers::pi});
+                if (f != media.files.end())
+                    f->source.duds.push_back({atMs, double(pose.yaw) * 180.0 / std::numbers::pi});
                 fine = false;
                 break;
             }
@@ -283,14 +464,9 @@ bool review(Media &media, const Request &request, const Still &still,
 bool build(Project &project, const Media &media, const Request &request,
            const std::function<SourceStitch(const Media::File &)> &stitch)
 {
-    QList<montage::Source> sources;
-    for (const Media::File &f : media.files)
-        sources.push_back(f.source);
     const montage::Style *found = montage::findStyle(request.options.style);
     const montage::Style &style = found ? *found : montage::styles().first();
-    montage::Options options = request.options;
-    options.aspect = request.output.aspectRatio();
-    const montage::Plan plan = montage::plan(sources, media.song, options);
+    const montage::Plan plan = planOf(media, request);
     if (plan.shots.isEmpty())
         return false;
 
@@ -345,12 +521,14 @@ bool build(Project &project, const Media &media, const Request &request,
             timeline->setClipStabilization(id, stab);
             ReframePose base;
             base.yaw = float(shot.yawDeg * std::numbers::pi / 180.0);
+            ReframePose other;
+            other.yaw = float(shot.backYawDeg * std::numbers::pi / 180.0);
+            other.pitch = float(shot.backPitchDeg * std::numbers::pi / 180.0);
             if (shot.inset) {
                 pane::Split split;
                 split.layout = pane::Layout::Inset;
                 split.insetCorner = pane::Corner::BottomRight;
-                ReframePose back = base;
-                back.yaw += std::numbers::pi_v<float>;
+                ReframePose back = other;
                 back.fov = 1.6;
                 const std::vector<Timeline::PanePose> panes{{0, base}, {1, back}};
                 timeline->setClipSplit(id, split, clip.trimInMs, &panes);
@@ -358,9 +536,7 @@ bool build(Project &project, const Media &media, const Request &request,
             if (shot.duo) {
                 pane::Split split;
                 split.layout = aspect < 1.0 ? pane::Layout::Stacked : pane::Layout::SideBySide;
-                ReframePose back = base;
-                back.yaw += std::numbers::pi_v<float>;
-                const std::vector<Timeline::PanePose> panes{{0, base}, {1, back}};
+                const std::vector<Timeline::PanePose> panes{{0, base}, {1, other}};
                 timeline->setClipSplit(id, split, clip.trimInMs, &panes);
             }
             const double length = shot.keys.isEmpty() ? 0.0 : shot.keys.last().sec;

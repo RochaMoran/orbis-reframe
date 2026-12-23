@@ -15,7 +15,8 @@ discussion in an issue first, not a pull request.
   CUDA. FFmpeg for demux, decode and encode. A custom timeline engine, not
   MLT. A standalone app, not a plugin or library.
 - **Neural networks run in-process**: ncnn on Vulkan for detection (number
-  plates), OpenCV for Track subject (CSRT + VitTrack), ONNX Runtime on the
+  plates), OpenCV for Track subject (CSRT + VitTrack) and
+  Create video's faces (YuNet), ONNX Runtime on the
   CPU for DeepFilterNet. No CUDA, no ONNX Runtime GPU.
 - **`lib/orbis-core/` stays independent**: no Qt, editor or Vulkan-loader
   dependency, licensed MIT OR Apache-2.0, so it can become its own library.

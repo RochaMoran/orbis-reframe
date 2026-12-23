@@ -127,7 +127,18 @@ int main(int argc, char **argv)
             return true;
         });
     montageproject::review(media, r, montageproject::stillRenderer({}),
-                           [](const QString &, double) { return true; });
+                           [](const QString &, double) { return true; },
+                           montageproject::faceFinder({}));
+    for (const montageproject::Media::File &f : media.files) {
+        std::printf("faces %s:", qPrintable(QFileInfo(f.item.path).fileName()));
+        for (const montage::Source::Face &l : f.source.faces)
+            if (l.seen)
+                std::printf(" %.0fs(%.0f,%.0f %.0fdeg)", l.atMs / 1000.0, l.yawDeg, l.pitchDeg,
+                            l.sizeDeg);
+            else
+                std::printf(" %.0fs(-)", l.atMs / 1000.0);
+        std::printf("\n");
+    }
     for (const QString &why : media.refused)
         std::printf("left out: %s\n", qPrintable(why));
     for (const montageproject::Media::File &f : media.files)

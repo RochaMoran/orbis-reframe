@@ -31,8 +31,18 @@ public:
 
     // Where songs to pick from are kept: Music/orbis-reframe.
     static QString songsFolder();
+    // The folder in there for songs free to publish with; the name is part of
+    // the file system, so it isn't translated.
+    static constexpr const char *kFreeFolder = "Copyright-free";
+    // Whether a song is marked free to publish with: it is in kFreeFolder, or
+    // its file name says so, as NCS's do ("[NCS Release]").
+    static bool isFreeSong(const QString &path);
 
 private:
+    void addSong(const QString &path);
+    // Puts the songs the filter lets through in the list.
+    void listSongs();
+    void songChanged();
     void pickClips();
     void pickFolder();
     QString clipsFolder() const;
@@ -49,6 +59,8 @@ private:
     ClipPickList *m_clips = nullptr;
     QComboBox *m_style = nullptr;
     QLabel *m_styleHint = nullptr;
+    QStringList m_songs; // every one, whatever the filter
+    QComboBox *m_songFilter = nullptr;
     QComboBox *m_song = nullptr;
     QLineEdit *m_songFrom = nullptr;
     QComboBox *m_length = nullptr;

@@ -308,6 +308,64 @@ void testMoments()
     CHECK(end.songInMs > 40000 && end.songInMs + end.lengthMs <= 60000);
 }
 
+// Shots of the rider turn to the face seen, in the clips and at the moments
+// with one, and framed on it.
+void testFaces()
+{
+    QList<Source> some = clips(4);
+    const auto look = [](Source &s, double yaw, const QList<bool> &seen) {
+        for (int i = 0; i < seen.size(); ++i)
+            s.faces.push_back(
+                {s.durationMs * (2 * i + 1) / (2 * seen.size()), seen[i], yaw, 20.0, 16.0});
+    };
+    look(some[0], 150.0, {true, true, false, true});
+    look(some[1], -170.0, {true, true, true, true});
+    look(some[2], 0.0, {false, false, false, false}); // the camera behind the rider
+    look(some[3], 0.0, {false, false, false, false});
+    const Song song = steadySong(468.75, 400);
+    for (const Style &style : styles()) {
+        Options o;
+        o.style = style.id;
+        const Plan p = plan(some, song, o);
+        checkPlan(p, some, song, qPrintable(style.id));
+        int faces = 0;
+        for (int i = 0; i < p.shots.size(); ++i) {
+            const Shot &s = p.shots[i];
+            faces += s.face || ((s.inset || s.duo) && s.source < 2);
+            if (!s.face)
+                continue;
+            CHECK(s.source < 2 && s.yawDeg == some[s.source].faces[0].yawDeg);
+            const qint64 from = i ? p.shots[i - 1].endMs : 0;
+            const qint64 middle = s.inMs + qint64(double(s.endMs - from) * s.speed / 2.0);
+            CHECK(s.source != 0 || std::abs(middle - 37500) > 7000);
+            for (const templates::MoveKey &k : s.keys)
+                CHECK(k.shape != templates::MoveKey::Shape::View || k.pitchDeg > 8.0);
+        }
+        if (style.order == Style::Order::Mixed)
+            CHECK(faces >= 3);
+        for (const Shot &s : p.shots)
+            if ((s.inset || s.duo) && s.source < 2)
+                CHECK(s.backYawDeg == some[s.source].faces[0].yawDeg && s.backPitchDeg > 10.0);
+    }
+    // A face always in one direction is a rider's; now here, now there isn't.
+    CHECK(riderYawDeg(some[1]) &&
+          std::abs(std::remainder(*riderYawDeg(some[1]) + 170.0, 360.0)) < 0.01);
+    CHECK(!riderYawDeg(some[2]) && !riderYawDeg(clips(1)[0]));
+    Source beach = clips(1)[0];
+    for (int i = 0; i < 6; ++i)
+        beach.faces.push_back({i * 1000, true, i * 60.0, 0.0, 12.0});
+    CHECK(!riderYawDeg(beach));
+    // No faces anywhere: as before, back along the road.
+    Options o;
+    o.style = QStringLiteral("moto-hype");
+    int back = 0;
+    for (const Shot &s : plan(clips(3), song, o).shots) {
+        CHECK(!s.face);
+        back += std::abs(std::remainder(s.yawDeg - 10.0 * s.source - 180.0, 360.0)) < 0.01;
+    }
+    CHECK(back >= 2);
+}
+
 void testVersions()
 {
     const QList<Source> sources = clips(5);
@@ -377,6 +435,7 @@ int main()
     testEveryStyle();
     testWordsAndCovers();
     testMoments();
+    testFaces();
     testVersions();
     testOrder();
     testEnergy();

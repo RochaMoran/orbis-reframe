@@ -1,5 +1,6 @@
 #include "Montage.h"
 
+#include "ClipItem.h"
 #include "LookPresets.h"
 #include "MotionTelemetry.h"
 #include "TitleClock.h"
@@ -9,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <limits>
 #include <numeric>
 #include <random>
@@ -58,6 +60,10 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("lyric-ride");
+        s.pulse = 0.05;
+        s.pulseEvery = 4;
+        s.followsSong = true;
+        s.ridesFirst = true;
         s.largeTitles = true;
         s.name = tr("Lyric Ride");
         s.toolTip = tr("One clip without a cut. Opens black with the video inside the title's "
@@ -73,12 +79,15 @@ QList<Style> makeStyles()
         s.cutout = true;
         s.openingBeats = 16;
         s.flashEvery = 8;
-        s.sings = true;
         list.push_back(s);
     }
     {
         Style s;
         s.id = id("velocity");
+        s.words = Style::Words::Stacked;
+        s.pulse = 0.06;
+        s.followsSong = true;
+        s.ridesFirst = true;
         s.largeTitles = true;
         s.name = tr("Velocity");
         s.toolTip = tr("Races along and brakes to real time on the beat, with a flash and a "
@@ -104,6 +113,9 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("beat-drop");
+        s.pulse = 0.08;
+        s.followsSong = true;
+        s.ridesFirst = true;
         s.largeTitles = true;
         s.name = tr("Beat Drop");
         s.toolTip = tr("Builds up slowly behind the title's letters, cuts to black, and bursts "
@@ -131,6 +143,9 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("glitch-hype");
+        s.pulse = 0.08;
+        s.followsSong = true;
+        s.ridesFirst = true;
         s.largeTitles = true;
         s.name = tr("Glitch Hype");
         s.toolTip = tr("Huge words that jump apart in cyan and red, a shaking view and hard, "
@@ -152,7 +167,6 @@ QList<Style> makeStyles()
         s.titlePreset = id("heading");
         s.wordByWord = true;
         s.glitch = true;
-        s.sings = true;
         s.fadeToBlack = true;
         list.push_back(s);
     }
@@ -179,6 +193,189 @@ QList<Style> makeStyles()
         s.cutout = true;
         s.months = true;
         s.yearTitle = true;
+        s.fadeToBlack = true;
+        list.push_back(s);
+    }
+    {
+        Style s;
+        s.id = id("kinetic-type");
+        s.name = tr("Kinetic Type");
+        s.toolTip = tr("The song's words build up line by line in white and yellow over fast "
+                       "riding shots that jump on the beat.");
+        s.beatMs = 480.0;
+        s.opening = {hit({4, View::Road, {}, 1.0, Cut::Hard, true})};
+        s.pattern = {
+            hit({4, View::Road, {}, 1.0, Cut::Hard, true}),
+            {2, View::Rider, {}, 1.0, Cut::Whip},
+            {2, View::Side, {}, 2.0, Cut::Whip},
+            {4, View::Road, id("sweep"), 1.0, Cut::Punch},
+            hit({2, View::Rider, {}, 1.0}),
+            {2, View::Road, id("crash-zoom"), 1.0},
+        };
+        s.ending = {hit({6, View::Road, id("pull-back"), 1.0})};
+        s.look = id(color::look::kTealOrange);
+        s.titlePreset = id("heading-pop");
+        s.largeTitles = true;
+        s.words = Style::Words::Stacked;
+        s.pulse = 0.07;
+        s.followsSong = true;
+        s.ridesFirst = true;
+        s.fadeToBlack = true;
+        list.push_back(s);
+    }
+    {
+        Style s;
+        s.id = id("sing-along");
+        s.name = tr("Sing Along");
+        s.toolTip = tr("One clip without a cut and the song's words a few at a time, each lit up "
+                       "as it is sung.");
+        s.beatMs = 520.0;
+        Step take;
+        take.path = {pathKey(0.0, 0.85), pathKey(0.3, 1.05, -20.0), pathKey(0.65, 0.95, 25.0),
+                     pathKey(1.0, 1.1, 0.0)};
+        s.pattern = {take};
+        s.order = Style::Order::OneTake;
+        s.titlePreset = id("heading");
+        s.largeTitles = true;
+        s.openingBeats = 4;
+        s.words = Style::Words::Karaoke;
+        s.accent = 0xff3d81;
+        s.pulse = 0.05;
+        s.pulseEvery = 2;
+        s.followsSong = true;
+        s.ridesFirst = true;
+        s.fadeToBlack = true;
+        list.push_back(s);
+    }
+    {
+        Style s;
+        s.id = id("freeze-frame");
+        s.name = tr("Freeze Frame");
+        s.toolTip = tr("The picture stops in black and white and your text slides in, then the "
+                       "ride goes on. One line of text for each stop.");
+        s.beatMs = 480.0;
+        Step stop{8, View::Rider, {}, 1.0};
+        stop.freeze = stop.flash = true;
+        Step road = stop;
+        road.view = View::Road;
+        s.opening = {stop};
+        s.pattern = {
+            hit({4, View::Road, {}, 1.0, Cut::Hard, true}),
+            {2, View::Side, {}, 2.0, Cut::Whip},
+            {2, View::Rider, {}, 1.0, Cut::Whip},
+            {2, View::Road, {}, 3.0, Cut::Punch},
+            road,
+            hit({4, View::Road, {}, 1.0, Cut::Hard, true}),
+            {2, View::Road, id("crash-zoom"), 1.0},
+            {2, View::Side, {}, 1.0, Cut::Whip},
+            stop,
+        };
+        s.ending = {hit({6, View::Road, id("planet-close"), 1.0})};
+        s.titlePreset = id("heading");
+        s.largeTitles = true;
+        s.words = Style::Words::Lines;
+        s.pulse = 0.06;
+        s.followsSong = true;
+        s.ridesFirst = true;
+        s.fadeToBlack = true;
+        list.push_back(s);
+    }
+    {
+        Style s;
+        s.id = id("countdown");
+        s.name = tr("Countdown");
+        s.toolTip = tr("3, 2, 1 with the video inside the numbers, and off into fast cuts on the "
+                       "beat.");
+        s.beatMs = 470.0;
+        // A number a beat, each on a shot of its own.
+        s.opening = {{1, View::Road, {}, 3.0},
+                     {1, View::Rider, {}, 1.0},
+                     {1, View::Side, {}, 3.0},
+                     {1, View::Road, {}, 4.0}};
+        s.pattern = {
+            hit({4, View::Road, {}, 1.0, Cut::Hard, true}),
+            {1, View::Side, {}, 3.0},
+            {1, View::Rider, {}, 1.0},
+            {2, View::Road, id("crash-zoom"), 1.0},
+            hit({4, View::Road, id("barrel-roll"), 2.0}),
+            {2, View::Rider, {}, 1.0, Cut::Whip},
+            {2, View::Side, {}, 2.0, Cut::Whip},
+        };
+        s.ending = {hit({6, View::Road, id("planet-close"), 1.0})};
+        s.look = id(color::look::kTealOrange);
+        s.titlePreset = id("heading-pop");
+        s.largeTitles = true;
+        s.cutout = true;
+        s.openingWords = {id("3"), id("2"), id("1"), tr("GO")};
+        s.words = Style::Words::Stacked;
+        s.accent = 0x33e0ff;
+        s.pulse = 0.08;
+        s.followsSong = true;
+        s.ridesFirst = true;
+        s.fadeToBlack = true;
+        list.push_back(s);
+    }
+    {
+        Style s;
+        s.id = id("trailer");
+        s.name = tr("Movie Trailer");
+        s.toolTip = tr("Slow shots between black bars, cards with the video inside your lines of "
+                       "text, and a faster end before the title.");
+        s.beatMs = 560.0;
+        Step card{4, View::Road, {}, 1.0};
+        card.card = true;
+        s.opening = {{6, View::Road, id("push-in"), 1.0}};
+        s.pattern = {
+            card,
+            {6, View::Side, id("sweep"), 1.0},
+            {4, View::Rider, id("push-in"), 1.0, Cut::Fade},
+            card,
+            {4, View::Road, {}, 1.0},
+            {2, View::Side, {}, 1.0},
+            {2, View::Rider, {}, 1.0},
+            card,
+            hit({2, View::Road, {}, 3.0}),
+            {1, View::Side, {}, 2.0},
+            {1, View::Road, {}, 3.0},
+            {2, View::Rider, {}, 1.0},
+        };
+        s.ending = {card, hit({6, View::Road, id("pull-back"), 1.0})};
+        s.look = id(color::look::kFaded);
+        s.cameraDb = -22.0;
+        s.titlePreset = id("heading");
+        s.largeTitles = true;
+        s.words = Style::Words::Lines;
+        s.ridesFirst = true;
+        s.bars = true;
+        s.fadeToBlack = true;
+        list.push_back(s);
+    }
+    {
+        Style s;
+        s.id = id("dual-cam");
+        s.name = tr("Dual Cam");
+        s.toolTip = tr("The road and the rider at once, half the frame each, broken up by full "
+                       "shots on the beat.");
+        s.beatMs = 500.0;
+        Step both{8, View::Road, {}, 1.0};
+        both.duo = true;
+        s.opening = {flash(both)};
+        s.pattern = {
+            hit({2, View::Rider, {}, 1.0}),
+            hit({4, View::Road, {}, 1.0, Cut::Hard, true}),
+            flash(both),
+            {2, View::Side, {}, 2.0},
+            hit({4, View::Road, id("crash-zoom"), 1.0}),
+            flash(both),
+        };
+        s.ending = {flash(both)};
+        s.titlePreset = id("heading-pop");
+        s.largeTitles = true;
+        s.words = Style::Words::Stacked;
+        s.accent = 0xff7a1a;
+        s.pulse = 0.05;
+        s.followsSong = true;
+        s.ridesFirst = true;
         s.fadeToBlack = true;
         list.push_back(s);
     }
@@ -321,6 +518,7 @@ private:
 };
 
 struct Grid {
+    QList<float> loud; // each beat's loudness over the usual one; empty: not known
     qint64 songInMs = 0;
     QList<double> at; // the beats of the video, ms, the first at 0, the last its end
 };
@@ -364,16 +562,20 @@ Song paced(Song song)
 
 // Which part of the song plays: from the start of a bar, where the music gets
 // louder just as the opening ends. Another seed takes another such place.
-Grid gridFor(const Song &raw, double beatMs, qint64 lengthMs, int openingBeats, Dice &dice,
+Grid gridFor(const Song &raw, double beatMs, const Options &options, int openingBeats, Dice &dice,
              bool best)
 {
     Grid g;
+    const qint64 lengthMs = options.lengthMs;
     const Song song = paced(raw);
     const int have = int(song.beatsMs.size());
     if (have < 8) {
         // No beat to go by: the style's pace, over what there is of a song.
         const qint64 length = song.durationMs > 0 ? std::min(lengthMs, song.durationMs) : lengthMs;
         const int beats = std::max(4, int(std::floor(double(length) / beatMs + 0.01)));
+        if (options.songFromMs > 0)
+            g.songInMs = std::clamp<qint64>(song.durationMs - std::llround(beats * beatMs), 0,
+                                            options.songFromMs);
         for (int i = 0; i <= beats; ++i)
             g.at.push_back(i * beatMs);
         return g;
@@ -396,7 +598,14 @@ Grid gridFor(const Song &raw, double beatMs, qint64 lengthMs, int openingBeats, 
         starts.push_back(
             {s, level(s + openingBeats, s + beats) - 0.6 * level(s, s + openingBeats)});
     int start = 0;
-    if (!starts.isEmpty()) {
+    if (options.songFromMs >= 0) {
+        const auto off = [&](int i) {
+            return std::abs(song.beatsMs[i] - double(options.songFromMs));
+        };
+        for (int i = 1; i + beats < have; ++i)
+            if (off(i) < off(start))
+                start = i;
+    } else if (!starts.isEmpty()) {
         std::stable_sort(starts.begin(), starts.end(),
                          [](const Start &a, const Start &b) { return a.score > b.score; });
         start = starts[best ? 0 : dice.below(std::min<int>(4, int(starts.size())))].beat;
@@ -404,6 +613,9 @@ Grid gridFor(const Song &raw, double beatMs, qint64 lengthMs, int openingBeats, 
     g.songInMs = std::llround(song.beatsMs[start]);
     for (int i = start; i <= start + beats; ++i)
         g.at.push_back(song.beatsMs[i] - song.beatsMs[start]);
+    if (const double usual = level(start, start + beats); usual > 1e-4)
+        for (int i = start; i < start + beats; ++i)
+            g.loud.push_back(float(song.loudness.value(i) / usual));
     return g;
 }
 
@@ -414,8 +626,17 @@ struct Placed {
     int to = 0; // beats
 };
 
-QList<Placed> layOut(const Style &style, int beats, int sources, Dice &dice, bool best)
+// The mean of `v` over [from, to), as far as it goes; 1 where it doesn't.
+double meanOf(const QList<float> &v, int from, int to)
 {
+    from = std::max(0, from);
+    to = std::min(to, int(v.size()));
+    return to > from ? std::accumulate(v.begin() + from, v.begin() + to, 0.0) / (to - from) : 1.0;
+}
+
+QList<Placed> layOut(const Style &style, const Grid &grid, int sources, Dice &dice, bool best)
+{
+    const int beats = int(grid.at.size()) - 1;
     QList<Placed> out;
     int at = 0;
     const auto put = [&](Step s, int length) {
@@ -455,7 +676,15 @@ QList<Placed> layOut(const Style &style, int beats, int sources, Dice &dice, boo
         const Step &s = style.pattern[k++ % style.pattern.size()];
         const int left = body - at;
         // No scrap of a shot before the ending.
-        const int n = left - s.beats < 2 ? left : s.beats;
+        int want = s.beats;
+        if (style.followsSong && !s.freeze && !s.ramp && !s.duo) {
+            const double level = meanOf(grid.loud, at, at + 4);
+            if (level < 0.7)
+                want *= 2;
+            else if (level > 1.25 && want >= 4 && s.move.isEmpty())
+                want /= 2;
+        }
+        const int n = left - want < 2 ? left : want;
         put(s, n);
     }
     for (const Step &s : style.ending)
@@ -665,6 +894,62 @@ void shake(QList<MoveKey> &keys, double side)
     keys = out + keys.mid(1);
 }
 
+// The view jumping closer by `much` at each of `atSec` and easing back, on
+// top of `keys`. Not inside a swing or a planet.
+void pulse(QList<MoveKey> &keys, const QList<double> &atSec, double much)
+{
+    constexpr double kIn = 0.045, kBack = 0.3;
+    QList<MoveKey> out;
+    qsizetype beat = 0;
+    for (qsizetype i = 0; i < keys.size(); ++i) {
+        out.push_back(keys[i]);
+        if (i + 1 == keys.size())
+            break;
+        const MoveKey &a = keys[i], &b = keys[i + 1];
+        const bool plain = a.ease == Ease::Linear && a.shape == MoveKey::Shape::View &&
+                           b.shape == MoveKey::Shape::View;
+        const auto between = [&](double sec, double zoom) {
+            const double f = (sec - a.sec) / (b.sec - a.sec);
+            const auto mid = [f](double x, double y) { return x + (y - x) * f; };
+            MoveKey k = a;
+            k.sec = sec;
+            k.yawDeg = mid(a.yawDeg, b.yawDeg);
+            k.pitchDeg = mid(a.pitchDeg, b.pitchDeg);
+            k.rollDeg = mid(a.rollDeg, b.rollDeg);
+            k.zoom = mid(a.zoom, b.zoom) * zoom;
+            return k;
+        };
+        for (; beat < atSec.size() && atSec[beat] < b.sec; ++beat) {
+            const double at = atSec[beat];
+            const double next = beat + 1 < atSec.size() ? atSec[beat + 1] - kIn : b.sec;
+            const double back = std::min(at + kBack, next - 0.01);
+            if (!plain || at - kIn <= a.sec + 0.01 || back >= b.sec - 0.01 || back <= at)
+                continue;
+            out.push_back(between(at - kIn, 1.0));
+            out.push_back(between(at, 1.0 - much));
+            out.push_back(between(back, 1.0));
+        }
+    }
+    keys = out;
+}
+
+// `text` broken into lines of about `width` letters.
+QString wrapped(const QString &text, int width)
+{
+    QString out;
+    int line = 0;
+    for (const QString &w : text.split(QLatin1Char(' '), Qt::SkipEmptyParts)) {
+        if (!out.isEmpty()) {
+            const bool more = line + 1 + int(w.size()) <= width;
+            out += QLatin1Char(more ? ' ' : '\n');
+            line = more ? line + 1 : 0;
+        }
+        out += w;
+        line += int(w.size());
+    }
+    return out;
+}
+
 // The swing into (or out of) a shot at a cut, `sec` long.
 void swing(QList<MoveKey> &keys, double sec, Cut cut, double side, bool in)
 {
@@ -745,6 +1030,14 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
             usable.push_back(i);
     if (usable.isEmpty())
         return out;
+    if (style.ridesFirst) {
+        // Two rides are enough to do without what was filmed by hand.
+        QList<int> rides;
+        std::copy_if(usable.begin(), usable.end(), std::back_inserter(rides),
+                     [&](int i) { return sources[i].ride; });
+        if (rides.size() >= (style.order == Style::Order::OneTake ? 1 : 2))
+            usable = rides;
+    }
     Dice dice(options.seed);
     const bool best = options.seed == 0;
 
@@ -752,12 +1045,11 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
     int openingBeats = oneTake ? style.openingBeats : 0;
     for (const Step &s : style.opening)
         openingBeats += s.beats;
-    const Grid grid = gridFor(song, style.beatMs, options.lengthMs, openingBeats, dice, best);
+    const Grid grid = gridFor(song, style.beatMs, options, openingBeats, dice, best);
     out.songInMs = grid.songInMs;
     out.lengthMs = std::llround(grid.at.last());
     const auto ms = [&](int beat) { return grid.at[std::clamp<int>(beat, 0, grid.at.size() - 1)]; };
-    const QList<Placed> placed =
-        layOut(style, int(grid.at.size()) - 1, int(usable.size()), dice, best);
+    const QList<Placed> placed = layOut(style, grid, int(usable.size()), dice, best);
     const QList<int> casting =
         cast(style, sources, usable, int(placed.size()), out.lengthMs, dice, best);
 
@@ -780,11 +1072,15 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
             r.middle = (p.from + p.to) / 2;
             r.first = 4.0;
         }
+        if (p.step.freeze && p.to - p.from >= 2) {
+            r.middle = (p.from + p.to) / 2;
+            r.second = ClipItem::kMinSpeed;
+        }
         const double need =
             (ms(r.middle) - ms(p.from)) * r.first + (ms(p.to) - ms(r.middle)) * r.second;
         const double fit = std::min(1.0, double(src.durationMs) / need);
         r.first *= fit;
-        r.second *= fit;
+        r.second = std::max(ClipItem::kMinSpeed, r.second * fit);
         r.spanMs = std::llround(need * fit);
         runs.push_back(r);
     }
@@ -844,6 +1140,7 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
         shot.speed = r.first;
         shot.yawDeg = yaws[i];
         shot.inset = p.step.inset && !src.flat;
+        shot.duo = p.step.duo && !src.flat;
         const Cut in = cutInto(i), after = cutInto(i + 1);
         const double fromMs = ms(p.from), toMs = ms(p.to), midMs = ms(r.middle);
         if (in == Cut::Fade || in == Cut::Dip) {
@@ -861,7 +1158,14 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
             second.speed = r.second;
             second.follows = true;
             second.transition.reset();
-            if (!src.flat) {
+            if (p.step.freeze)
+                second.look = id(color::look::kBlackWhite);
+            if (p.step.freeze && !src.flat) {
+                shot.keys = {viewKey(0.0, 1.1), viewKey((midMs - fromMs) / 1000.0, 1.0)};
+                second.keys = {viewKey(0.0, 0.8), viewKey((toMs - midMs) / 1000.0, 0.68)};
+                swing(shot.keys, 0.22, in, swingSide(i), true);
+                swing(second.keys, 0.22, after, swingSide(i + 1), false);
+            } else if (!src.flat) {
                 shot.keys = {viewKey(0.0, 0.95), viewKey((midMs - fromMs) / 1000.0, 1.2)};
                 second.keys = {viewKey(0.0, 1.2), viewKey((toMs - midMs) / 1000.0, 0.85)};
                 if (p.step.shake)
@@ -895,8 +1199,22 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
         lastSource = casting[i];
     }
 
-    // What covers the frame or comes on the beat besides.
     const int allBeats = int(grid.at.size()) - 1;
+    if (style.pulse > 0.0) {
+        qint64 fromMs = 0;
+        for (Shot &s : out.shots) {
+            QList<double> beats;
+            for (int b = 0; b < allBeats; b += std::max(1, style.pulseEvery))
+                if (ms(b) > double(fromMs) && ms(b) < double(s.endMs))
+                    beats.push_back((ms(b) - double(fromMs)) / 1000.0);
+            // (A stopped picture stays put.)
+            if (s.speed > ClipItem::kMinSpeed && !s.keys.isEmpty())
+                pulse(s.keys, beats, style.pulse);
+            fromMs = s.endMs;
+        }
+    }
+
+    // What covers the frame or comes on the beat besides.
     // Where the opening gives way: the end of its last shot, or for one take
     // the beat its style names, sooner in a short video.
     int drop = oneTake ? std::min(style.openingBeats, allBeats * 2 / 5) : 0;
@@ -928,6 +1246,13 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
     if (style.flashEvery > 0)
         for (int b = drop + style.flashEvery; b < allBeats - 1; b += style.flashEvery)
             flashes.push_back(ms(b));
+    if (style.followsSong)
+        // Where the song picks up.
+        for (int b = drop + 4; b < std::min(allBeats - 2, int(grid.loud.size())); ++b)
+            if (grid.loud[b] > 0.9 && grid.loud[b] > 1.35 * meanOf(grid.loud, b - 4, b)) {
+                flashes.push_back(ms(b));
+                b += 3;
+            }
 
     const QString title = [&] {
         QString t = title::escapeBraces(options.title.trimmed());
@@ -948,12 +1273,15 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
         using Kind = title::Cover::Kind;
         const double endMs = ms(drop);
         const double beat = endMs / drop;
-        const QStringList words = title.split(QLatin1Char(' '), Qt::SkipEmptyParts);
-        // The words over the first half, on beats.
+        const bool counts = !style.openingWords.isEmpty();
+        const QStringList words =
+            counts ? style.openingWords : title.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        // The words over the first half, on beats; a countdown over it all.
         int at = 0;
         if (!words.isEmpty()) {
-            const int shown = std::min<int>(int(words.size()), std::max(1, drop / 2));
-            const int each = std::max(1, drop / 2 / shown);
+            const int over = counts ? drop : drop / 2;
+            const int shown = std::min<int>(int(words.size()), std::max(1, over));
+            const int each = std::max(1, over / shown);
             for (int i = 0; i < shown; ++i, at += each) {
                 Title &t = cover(ms(at), ms(at + each), Kind::Letters);
                 // (More words than beats: the last shows the rest.)
@@ -961,25 +1289,85 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
                 t.cover.centerY = kCutoutY;
             }
         }
-        // Then a slit, that opens to a band and on to the whole frame. Black
-        // for the last of it, before the flash.
-        const double fromMs = ms(at), blackMs = endMs - 0.6 * beat;
-        const double all = blackMs - fromMs;
-        const title::Cover::Size slit{0.07f, 0.13f}, band{1.0f, 0.42f}, full{1.0f, 1.0f};
-        const auto window = [&](double a, double b, title::Cover::Size from,
-                                title::Cover::Size to) {
-            Title &t = cover(fromMs + a * all, fromMs + b * all, Kind::Window);
-            t.cover.centerY = kCutoutY;
-            t.cover.from = from;
-            t.cover.to = to;
-        };
-        window(0.0, 0.15, slit, slit);
-        window(0.15, 0.4, slit, band);
-        window(0.4, 0.6, band, band);
-        window(0.6, 0.95, band, full);
-        Title &black = cover(blackMs, endMs, Kind::Plain);
-        black.fadeInMs = black.spanMs * 2 / 3;
         flashes.push_back(endMs);
+        if (counts) {
+            if (!title.isEmpty()) {
+                const double to = ms(std::min(drop + 4, allBeats));
+                out.titles.push_back({qint64(std::llround(endMs)), qint64(std::llround(to - endMs)),
+                                      style.titlePreset, title});
+                out.titles.last().large = true;
+            }
+        } else {
+            // Then a slit, that opens to a band and on to the whole frame. Black
+            // for the last of it, before the flash.
+            const double fromMs = ms(at), blackMs = endMs - 0.6 * beat;
+            const double all = blackMs - fromMs;
+            const title::Cover::Size slit{0.07f, 0.13f}, band{1.0f, 0.42f}, full{1.0f, 1.0f};
+            const auto window = [&](double a, double b, title::Cover::Size from,
+                                    title::Cover::Size to) {
+                Title &t = cover(fromMs + a * all, fromMs + b * all, Kind::Window);
+                t.cover.centerY = kCutoutY;
+                t.cover.from = from;
+                t.cover.to = to;
+            };
+            window(0.0, 0.15, slit, slit);
+            window(0.15, 0.4, slit, band);
+            window(0.4, 0.6, band, band);
+            window(0.6, 0.95, band, full);
+            Title &black = cover(blackMs, endMs, Kind::Plain);
+            black.fadeInMs = black.spanMs * 2 / 3;
+        }
+    }
+    if (style.bars) {
+        Title &t = cover(0.0, ms(allBeats), title::Cover::Kind::Window);
+        t.cover.from = t.cover.to = {1.0f, 0.76f};
+    }
+    // On an upright frame short lines, so that the letters are large.
+    const int lineLetters = options.aspect < 1.0 ? 8 : 18;
+    // A line of the text on each stop or card, the title on the last card or
+    // the first stop; a card without one is a shot like any other.
+    if (style.words == Style::Words::Lines) {
+        QStringList lines;
+        for (const QString &l : options.words.lines)
+            lines << title::escapeBraces(l).toUpper();
+        QList<int> at;
+        for (int i = 0; i < placed.size(); ++i)
+            if (placed[i].step.card || placed[i].step.freeze)
+                at.push_back(i);
+        const bool cards = !at.isEmpty() && placed[at.first()].step.card;
+        if (cards && !title.isEmpty())
+            lines = lines.mid(0, at.size() - 1);
+        if (!title.isEmpty())
+            lines.insert(cards ? lines.size() : 0, title);
+        for (int k = 0; k < at.size() && !lines.isEmpty(); ++k) {
+            const Placed &p = placed[at[k]];
+            // The last card is the last line's.
+            const bool last = cards && k + 1 == at.size();
+            if (last ? false : cards && lines.size() == 1 && !title.isEmpty())
+                continue;
+            const QString text = wrapped(last ? lines.takeLast() : lines.takeFirst(), lineLetters);
+            if (cards) {
+                Title &t = cover(ms(p.from), ms(p.to), title::Cover::Kind::Letters);
+                t.text = text;
+                t.fadeInMs = std::min<qint64>(250, t.spanMs / 4);
+                continue;
+            }
+            const double fromMs = ms(runs[at[k]].middle);
+            Title t;
+            t.startMs = std::llround(fromMs);
+            t.spanMs = std::llround(ms(p.to)) - t.startMs;
+            t.preset = style.titlePreset;
+            t.text = text;
+            t.sung = t.coloured = true;
+            t.rgb = style.accent;
+            t.y = 0.7f;
+            t.size = 0.16f;
+            t.motion.in = {inset::Motion::Kind::Slide,
+                           k % 2 ? inset::Motion::Side::Right : inset::Motion::Side::Left, 350};
+            t.motion.out = {inset::Motion::Kind::Slide,
+                            k % 2 ? inset::Motion::Side::Left : inset::Motion::Side::Right, 200};
+            out.titles.push_back(t);
+        }
     }
     std::sort(flashes.begin(), flashes.end());
     double lastFlash = -1e9;
@@ -1012,14 +1400,40 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
         }
     }
 
+    // The beat a title over the opening goes on: clear of the first cut after
+    // it.
+    const int titleEnd = [&] {
+        if (title.isEmpty() || oneTake)
+            return drop;
+        int to = 0;
+        while (to + 1 < placed.size() && placed[to].to < std::max(4, openingBeats))
+            ++to;
+        // The song's words don't wait for a long first shot.
+        const int most = options.words.words.isEmpty() ? allBeats : std::max(4, openingBeats);
+        return std::min(placed[to].to, most);
+    }();
+
     // The song's words, from where the opening gives way to the end title.
-    if (style.sings && !options.words.words.isEmpty()) {
-        const double from = ms(drop), to = ms(std::max(drop, allBeats - 1));
+    if (style.words != Style::Words::Lines && !options.words.words.isEmpty()) {
+        // After the opening, and its title where one is still up.
+        const int begin = !style.cutout                  ? std::max(drop, titleEnd)
+                          : style.openingWords.isEmpty() ? drop
+                                                         : drop + 4;
+        const double from = ms(begin), to = ms(std::max(begin, allBeats - 1));
+        struct Sung {
+            double a, b;
+            QString text;
+        };
+        QList<Sung> sung;
         const auto word = [&](double a, double b, const QString &text) {
             a = std::max(a, from);
             b = std::min(b, to);
             if (b - a < 100.0)
                 return;
+            if (style.words != Style::Words::Single) {
+                sung.push_back({a, b, title::escapeBraces(text).toUpper()});
+                return;
+            }
             Title t;
             t.startMs = std::llround(a);
             t.spanMs = std::llround(b) - t.startMs;
@@ -1034,23 +1448,79 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
                 word(w.fromMs - double(grid.songInMs), w.toMs - double(grid.songInMs), w.text);
         } else {
             // One a beat; two when they wouldn't fit otherwise.
-            const int beats = std::max(0, allBeats - 1 - drop);
+            const int beats = std::max(0, allBeats - 1 - begin);
             const bool twice = words.size() > beats;
             for (int i = 0; i < words.size() && i < beats * (twice ? 2 : 1); ++i) {
-                const int b = drop + (twice ? i / 2 : i);
+                const int b = begin + (twice ? i / 2 : i);
                 const double a = ms(b), e = ms(b + 1), half = (a + e) / 2.0;
                 word(twice && i % 2 ? half : a, twice && !(i % 2) ? half : e, words[i].text);
             }
         }
+        // A few words at a time, one under the other: up to three, less where
+        // the singer stops.
+        const bool karaoke = style.words == Style::Words::Karaoke;
+        for (qsizetype i = 0; i < sung.size();) {
+            qsizetype n = 1;
+            const auto ends = [&](const Sung &s) {
+                return s.text.endsWith(QLatin1Char('.')) || s.text.endsWith(QLatin1Char(',')) ||
+                       s.text.endsWith(QLatin1Char('!')) || s.text.endsWith(QLatin1Char('?'));
+            };
+            while (n < 3 && i + n < sung.size() && sung[i + n].a - sung[i + n - 1].b < 500.0 &&
+                   !ends(sung[i + n - 1]))
+                ++n;
+            // One left over goes with these.
+            if (i + n + 1 == sung.size() && sung[i + n].a - sung[i + n - 1].b < 500.0)
+                ++n;
+            const double end = sung[i + n - 1].b;
+            qsizetype big = i;
+            for (qsizetype k = i; k < i + n; ++k)
+                if (sung[k].text.size() > sung[big].text.size())
+                    big = k;
+            // The size that fits across, as the builder has it.
+            const auto sizeOf = [&](qsizetype k) {
+                const double most = karaoke ? 0.085 : k == big ? 0.15 : 0.07;
+                return std::min(most, 1.05 * options.aspect /
+                                          double(std::max<qsizetype>(1, sung[k].text.size())));
+            };
+            double height = 0.0;
+            for (qsizetype k = i; k < i + n; ++k)
+                height += sizeOf(k) * 1.12;
+            double y = 0.36 - height / 2.0;
+            for (qsizetype k = i; k < i + n; ++k) {
+                const double size = sizeOf(k);
+                Title t;
+                t.preset = style.titlePreset;
+                t.text = sung[k].text;
+                t.sung = true;
+                t.y = float(y + size * 0.56);
+                t.size = float(size);
+                y += size * 1.12;
+                const auto put = [&](double a, double b, bool lit, float opacity) {
+                    if (b - a < 100.0)
+                        return;
+                    t.startMs = std::llround(a);
+                    t.spanMs = std::llround(b) - t.startMs;
+                    t.coloured = lit;
+                    t.rgb = lit ? style.accent : 0xffffff;
+                    t.opacity = opacity;
+                    out.titles.push_back(t);
+                };
+                if (karaoke) {
+                    put(sung[i].a, sung[k].a, false, 0.5f);
+                    put(sung[k].a, sung[k].b, true, 1.0f);
+                    put(sung[k].b, end, false, 1.0f);
+                } else {
+                    t.motion.in = {inset::Motion::Kind::Pop, inset::Motion::Side::Left, 160};
+                    put(sung[k].a, end, k == big && n > 1, 1.0f);
+                }
+            }
+            i += n;
+        }
     }
 
     // The title over the opening, clear of the first cut after it.
-    if (!title.isEmpty() && !style.cutout) {
-        int to = 0;
-        while (to < placed.size() && placed[to].to < std::max(4, openingBeats) &&
-               to + 1 < placed.size())
-            ++to;
-        const int end = placed[to].to;
+    if (!title.isEmpty() && !style.cutout && style.words != Style::Words::Lines) {
+        const int end = titleEnd;
         const QStringList words = title.split(QLatin1Char(' '), Qt::SkipEmptyParts);
         int at = 0;
         if (style.wordByWord && words.size() >= 2 && words.size() <= 4 && end > words.size() + 1)
@@ -1068,8 +1538,8 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
     if (const QString endTitle = title::escapeBraces(options.endTitle.trimmed());
         !endTitle.isEmpty()) {
         const Placed &last = placed.last();
-        const double from =
-            oneTake ? ms(std::max(0, allBeats - 4)) : (ms(last.from) + ms(last.to)) / 2.0;
+        const double from = oneTake || last.step.duo ? ms(std::max(last.from, allBeats - 4))
+                                                     : (ms(last.from) + ms(last.to)) / 2.0;
         // The song's words make way for it.
         for (Title &t : out.titles)
             if (t.sung)
@@ -1079,6 +1549,9 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
                               style.titlePreset, endTitle});
         out.titles.last().large = style.largeTitles;
     }
+    for (Title &t : out.titles)
+        if (t.large)
+            t.text = wrapped(t.text, lineLetters);
     if (style.glitch) {
         // Two copies in cyan and red, jumping out from under it as it comes.
         const QList<Title> plain = out.titles;

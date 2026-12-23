@@ -2,13 +2,15 @@
 
 #include <QDialog>
 
+#include "ClipPickList.h"
 #include "MontageProject.h"
+
+#include <optional>
 
 class QComboBox;
 class QDialogButtonBox;
 class QLabel;
 class QLineEdit;
-class QListWidget;
 class QPlainTextEdit;
 
 // File ▸ Create video…: which clips, which song, the style, length and shape
@@ -18,31 +20,37 @@ class CreateVideoDialog : public QDialog {
 
 public:
     // `clips`: offered from the start (the open project's). `songsFolder`:
-    // whose songs are listed.
-    CreateVideoDialog(const QStringList &clips, const QString &songsFolder,
-                      QWidget *parent = nullptr);
+    // whose songs are listed. `probe` and `thumbnail`: how the clips' facts
+    // and pictures are read (ClipPickList).
+    CreateVideoDialog(const QStringList &clips, const QString &songsFolder, ClipProbeFn probe,
+                      ClipPickList::ThumbnailFn thumbnail, QWidget *parent = nullptr);
 
     montageproject::Request request() const;
     // As a request had them ("Create video…" again).
     void setRequest(const montageproject::Request &request);
-    void addClips(const QStringList &paths);
 
     // Where songs to pick from are kept: Music/orbis-reframe.
     static QString songsFolder();
 
 private:
     void pickClips();
+    void pickFolder();
+    QString clipsFolder() const;
     void pickSong();
     void pickWords();
     void findWords();
     void selectSong(const QString &path);
+    // The song start as typed, "1:05" or "65"; -1 when empty, none when it
+    // isn't a time.
+    std::optional<qint64> songFromMs() const;
     void styleChanged();
     void validate();
 
-    QListWidget *m_clips = nullptr;
+    ClipPickList *m_clips = nullptr;
     QComboBox *m_style = nullptr;
     QLabel *m_styleHint = nullptr;
     QComboBox *m_song = nullptr;
+    QLineEdit *m_songFrom = nullptr;
     QComboBox *m_length = nullptr;
     QComboBox *m_shape = nullptr;
     QComboBox *m_facing = nullptr;

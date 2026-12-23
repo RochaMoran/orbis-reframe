@@ -103,6 +103,7 @@ public:
     void KeyframesAround(int64_t timestamp_ms, int64_t &before, int64_t &after) const override;
     Frame ReadFrame() override;
     void ReadFrameInto(Frame &into) override;
+    bool SkipFrame() override;
     const std::string &GetLastError() const override { return last_error_; }
     ReadFailure GetLastFailure() const override;
     GpuFallback GetGpuFallback() const override { return gpu_fallback_; }

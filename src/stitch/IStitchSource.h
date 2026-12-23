@@ -342,6 +342,12 @@ public:
     // or on error). Default: `into = ReadFrame()`.
     virtual void ReadFrameInto(Frame &into) { into = ReadFrame(); }
 
+    // Passes over the next frame: decoded, as the ones after it need it, but
+    // not stitched or measured. For a fast-forward's frames nobody sees. False
+    // when it can't (the clip's end, an error, a source that doesn't do it):
+    // the next read then says which. Default: it doesn't do it.
+    virtual bool SkipFrame() { return false; }
+
     virtual const std::string &GetLastError() const = 0;
 
     // Why the last read gave no frame, beside GetLastError()'s text.

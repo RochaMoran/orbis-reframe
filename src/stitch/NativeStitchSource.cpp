@@ -2065,6 +2065,26 @@ void NativeStitchSource::ReadFrameInto(Frame &into)
     NoFrame(into);
 }
 
+bool NativeStitchSource::SkipFrame()
+{
+    blur_refused_ = false;
+    ReleaseHeldPair(); // a held frame goes before the decoder moves on
+    if (!vdec_ || !resumeForRead() || !vdec_)
+        return false; // on the CPU the decode is the slow part
+    AVFrame *f0 = nullptr;
+    AVFrame *f1 = nullptr;
+    orbiscore::FramePts pts;
+    std::string err;
+    if (!readPairVk(f0, f1, &pts, err)) {
+        last_error_ = err; // empty at EOS
+        return false;
+    }
+    resume_from_us_ = last_clip_us_ + 1; // as a read
+    vdec_->freeFrame(f0);
+    vdec_->freeFrame(f1);
+    return true;
+}
+
 Frame NativeStitchSource::GetFrame(int64_t timestamp_ms)
 {
     if (!SeekTo(timestamp_ms))

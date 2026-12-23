@@ -535,6 +535,9 @@ if(FFMPEG_FOUND)
         src/ui/MontageProject.h
         src/ui/CreateVideoDialog.cpp
         src/ui/CreateVideoDialog.h
+        src/ui/ClipPickList.cpp
+        src/ui/ClipPickList.h
+        src/ui/MediaText.h
         src/ui/MainWindowSource.cpp
         src/ui/MainWindow.h
         src/ui/AudioPlayer.cpp

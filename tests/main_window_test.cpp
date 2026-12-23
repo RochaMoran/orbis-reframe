@@ -5724,6 +5724,51 @@ void testCreateVideo(const Ctx &c)
             view.setPixelColor(x, y, QColor(60, 70, 60));
     CHECK(montageproject::worthSeeing(view) && montageproject::worthSeeing(QImage()));
 
+    // A folder's videos: its own, or those below it when it has none.
+    const QDir card(QDir(c.dir).filePath(QStringLiteral("card")));
+    CHECK(card.mkpath(QStringLiteral("DCIM/Camera01")));
+    CHECK(ClipPickList::videosIn(card.path()).isEmpty());
+    for (const char *name : {"DCIM/Camera01/VID_b.insv", "DCIM/Camera01/VID_a.insv",
+                             "DCIM/Camera01/LRV_a.lrv", "DCIM/Camera01/song.wav"})
+        writeFile(card.filePath(QString::fromLatin1(name)));
+    CHECK((ClipPickList::videosIn(card.path()) ==
+           QStringList{card.filePath(QStringLiteral("DCIM/Camera01/VID_a.insv")),
+                       card.filePath(QStringLiteral("DCIM/Camera01/VID_b.insv"))}));
+    writeFile(card.filePath(QStringLiteral("own.mp4")));
+    CHECK(ClipPickList::videosIn(card.path()).size() == 1);
+    CHECK(montageproject::filmedAt(QStringLiteral("VID_20260314_072524_00_044.insv")) ==
+          QDateTime(QDate(2026, 3, 14), QTime(7, 25, 24)));
+
+    // A recording in two files is one row, by its first file, whichever of
+    // them was added; a file that can't be read has no tick.
+    {
+        const auto at = [&](const char *name) {
+            return card.filePath(QStringLiteral("DCIM/Camera01/") + QString::fromLatin1(name));
+        };
+        const QString one = at("VID_a.insv"), two = at("VID_b.insv"), bad = at("VID_c.insv");
+        writeFile(bad);
+        const auto probe = [&](const std::string &path, stitch::ClipProbe &out, std::string &err) {
+            if (path == bad.toStdString()) {
+                err = "broken";
+                return false;
+            }
+            out.clip_path = one.toStdString();
+            out.duration_ms = 90000;
+            out.parts = {{one.toStdString(), 0, 60000}, {two.toStdString(), 60000, 30000}};
+            return true;
+        };
+        for (const QStringList &added : {QStringList{one, two, bad}, QStringList{two, bad}}) {
+            ClipPickList list(probe, {});
+            auto *all = list.findChild<QCheckBox *>(QStringLiteral("montageChooseAll"));
+            list.add(added);
+            CHECK(waitFor([&] { return list.chosen() == QStringList{one}; }));
+            CHECK((list.paths() == QStringList{one, bad}));
+            CHECK(all && all->text().contains(QStringLiteral("1:30")));
+            list.add({two});
+            CHECK(list.paths().size() == 2);
+        }
+    }
+
     const QString song = QDir(c.dir).filePath(QStringLiteral("song.wav"));
     testmedia::writeWav(song.toStdString(), 40 * testmedia::kWavRate, [](int i) {
         const double in = std::fmod(double(i) / testmedia::kWavRate, 0.5);
@@ -5741,12 +5786,48 @@ void testCreateVideo(const Ctx &c)
         r.song = song;
         r.options.style = QStringLiteral("moto-hype");
         r.options.lengthMs = 15000;
+        r.options.songFromMs = 5500;
         r.options.title = QStringLiteral("SUNDAY RIDE");
         r.output.aspect = OutputSettings::Aspect::Portrait9x16;
+        dialog->setRequest(r);
+        // Unticked, a clip stays listed but isn't used; the box above the
+        // list ticks them all again.
+        auto *list = dialog->findChild<QListWidget *>(QStringLiteral("montageClips"));
+        auto *all = dialog->findChild<QCheckBox *>(QStringLiteral("montageChooseAll"));
+        CHECK(list && all);
+        if (!list || !all)
+            return dialog->reject();
+        for (int i = 0; i < list->count(); ++i)
+            list->item(i)->setCheckState(Qt::Unchecked);
+        CHECK(dialog->request().files.isEmpty() && all->checkState() == Qt::Unchecked);
+        list->item(0)->setCheckState(Qt::Checked);
+        CHECK(dialog->request().files.size() == 1);
+        CHECK(all->checkState() == Qt::PartiallyChecked);
+        all->click();
+        CHECK(dialog->request().files.size() == list->count());
+        // Each row says how long its file is once it is read.
+        CHECK(waitFor([&] { return !all->text().contains(QStringLiteral("reading")); }));
         dialog->setRequest(r);
         const montageproject::Request got = dialog->request();
         CHECK(got.files.size() == 3 && got.song == song && got.options.lengthMs == 15000);
         CHECK(got.output.width == 1080 && got.output.height == 1920);
+        // The song start: a time or nothing, and gone with the song.
+        auto *from = dialog->findChild<QLineEdit *>(QStringLiteral("montageSongFrom"));
+        auto *songs = dialog->findChild<QComboBox *>(QStringLiteral("montageSong"));
+        auto *ok = dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok);
+        CHECK(from && songs && got.options.songFromMs == 5500);
+        if (!from || !songs)
+            return dialog->reject();
+        const auto typed = [&](const char *text) {
+            from->setText(QString::fromLatin1(text));
+            return ok->isEnabled() ? dialog->request().options.songFromMs : qint64(-2);
+        };
+        CHECK(typed("1:05") == 65000 && typed("65") == 65000 && typed("0:07,5") == 7500);
+        CHECK(typed("") == -1 && typed("1:75") == -2 && typed("chorus") == -2);
+        songs->setCurrentIndex(0);
+        CHECK(from->text().isEmpty() && !from->isEnabled() && ok->isEnabled());
+        dialog->setRequest(r);
+        CHECK(dialog->request().options.songFromMs == 5500);
         dialog->accept();
     });
     trigger(c, "createVideoAction");
@@ -5769,6 +5850,7 @@ void testCreateVideo(const Ctx &c)
                 continue;
             ++songs;
             CHECK(a.startMs == 0 && std::abs(a.endMs() - c.timeline->totalDurationMs()) <= 40);
+            CHECK(std::abs(a.trimInMs - 5500) <= 260);
         }
     }
     CHECK(title && songs == 1);

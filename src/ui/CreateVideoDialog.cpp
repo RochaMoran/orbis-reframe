@@ -11,17 +11,21 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
-#include <QListWidget>
+#include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QRegularExpression>
+#include <QScreen>
 #include <QStandardPaths>
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <cmath>
 
 namespace {
-constexpr int kPathRole = Qt::UserRole;
-}
+// The window opens this big, or as big as the screen lets it.
+constexpr QSize kOpening(680, 940);
+} // namespace
 
 QString CreateVideoDialog::songsFolder()
 {
@@ -30,6 +34,7 @@ QString CreateVideoDialog::songsFolder()
 }
 
 CreateVideoDialog::CreateVideoDialog(const QStringList &clips, const QString &songsFolder,
+                                     ClipProbeFn probe, ClipPickList::ThumbnailFn thumbnail,
                                      QWidget *parent)
     : QDialog(parent)
 {
@@ -43,26 +48,26 @@ CreateVideoDialog::CreateVideoDialog(const QStringList &clips, const QString &so
     hint->setObjectName(QStringLiteral("dialogHint"));
     hint->setWordWrap(true);
 
-    m_clips = new QListWidget(this);
-    m_clips->setObjectName(QStringLiteral("montageClips"));
-    m_clips->setSelectionMode(QAbstractItemView::ExtendedSelection);
-    m_clips->setMinimumHeight(130);
+    m_clips = new ClipPickList(std::move(probe), std::move(thumbnail), this);
     auto *add = new QPushButton(tr("&Add clips…"), this);
     add->setObjectName(QStringLiteral("montageAddClips"));
     add->setAutoDefault(false);
+    auto *addFolder = new QPushButton(tr("Add &folder…"), this);
+    addFolder->setObjectName(QStringLiteral("montageAddFolder"));
+    addFolder->setAutoDefault(false);
+    addFolder->setToolTip(tr("Every video in a folder, or on a camera's card"));
     auto *remove = new QPushButton(tr("&Remove"), this);
     remove->setObjectName(QStringLiteral("montageRemoveClips"));
     remove->setAutoDefault(false);
     remove->setEnabled(false);
     connect(add, &QPushButton::clicked, this, &CreateVideoDialog::pickClips);
-    connect(remove, &QPushButton::clicked, this, [this] {
-        qDeleteAll(m_clips->selectedItems());
-        validate();
-    });
-    connect(m_clips, &QListWidget::itemSelectionChanged, this,
-            [this, remove] { remove->setEnabled(!m_clips->selectedItems().isEmpty()); });
+    connect(addFolder, &QPushButton::clicked, this, &CreateVideoDialog::pickFolder);
+    connect(remove, &QPushButton::clicked, m_clips, &ClipPickList::removeSelected);
+    connect(m_clips, &ClipPickList::selectionChanged, this,
+            [this, remove] { remove->setEnabled(m_clips->hasSelection()); });
     auto *clipButtons = new QHBoxLayout;
     clipButtons->addWidget(add);
+    clipButtons->addWidget(addFolder);
     clipButtons->addWidget(remove);
     clipButtons->addStretch(1);
 
@@ -94,6 +99,19 @@ CreateVideoDialog::CreateVideoDialog(const QStringList &clips, const QString &so
     songRow->addWidget(m_song, 1);
     songRow->addWidget(browse);
 
+    m_songFrom = new QLineEdit(this);
+    m_songFrom->setObjectName(QStringLiteral("montageSongFrom"));
+    m_songFrom->setPlaceholderText(tr("Automatic, or a time in the song like 1:05"));
+    m_songFrom->setToolTip(tr("Which part of the song the video starts with. Automatic picks a "
+                              "place where the music gets going."));
+    connect(m_songFrom, &QLineEdit::textChanged, this, &CreateVideoDialog::validate);
+    // A time in one song means nothing in another.
+    connect(m_song, &QComboBox::currentIndexChanged, this, [this] {
+        m_songFrom->clear();
+        m_songFrom->setEnabled(!m_song->currentData().toString().isEmpty());
+    });
+    m_songFrom->setEnabled(!m_song->currentData().toString().isEmpty());
+
     m_length = new QComboBox(this);
     m_length->setObjectName(QStringLiteral("montageLength"));
     for (int s : {15, 30, 60, 90})
@@ -121,9 +139,6 @@ CreateVideoDialog::CreateVideoDialog(const QStringList &clips, const QString &so
 
     m_words = new QPlainTextEdit(this);
     m_words->setObjectName(QStringLiteral("montageWords"));
-    m_words->setPlaceholderText(tr("Paste the song's words, or open an .lrc or .srt file to have "
-                                   "them come just as they are sung. Without times they come one "
-                                   "a beat."));
     m_words->setMaximumHeight(90);
     m_words->setTabChangesFocus(true);
     auto *openWords = new QPushButton(tr("&Open…"), this);
@@ -154,6 +169,7 @@ CreateVideoDialog::CreateVideoDialog(const QStringList &clips, const QString &so
     auto *songLabel = new QLabel(tr("&Music"), this);
     songLabel->setBuddy(m_song);
     form->addRow(songLabel, songRow);
+    form->addRow(tr("Song sta&rt"), m_songFrom);
     form->addRow(tr("&Length"), m_length);
     form->addRow(tr("S&hape"), m_shape);
     form->addRow(tr("&Title"), m_title);
@@ -168,11 +184,13 @@ CreateVideoDialog::CreateVideoDialog(const QStringList &clips, const QString &so
     layout->addWidget(m_problem);
     layout->addWidget(m_buttons);
     setMinimumWidth(560);
+    resize(kOpening.boundedTo(screen()->availableSize() * 0.9));
 
     connect(m_style, &QComboBox::currentIndexChanged, this, &CreateVideoDialog::styleChanged);
     styleChanged();
     findWords();
-    addClips(clips);
+    connect(m_clips, &ClipPickList::chosenChanged, this, &CreateVideoDialog::validate);
+    m_clips->add(clips);
     validate();
 }
 
@@ -180,8 +198,12 @@ void CreateVideoDialog::styleChanged()
 {
     if (const montage::Style *s = montage::findStyle(m_style->currentData().toString())) {
         m_styleHint->setText(s->toolTip);
-        m_wordsLabel->setVisible(s->sings);
-        m_wordsRow->setVisible(s->sings);
+        const bool lines = s->words == montage::Style::Words::Lines;
+        m_wordsLabel->setText(lines ? tr("Te&xt") : tr("Lyri&cs"));
+        m_words->setPlaceholderText(
+            lines ? tr("One line for each place this style shows text.")
+                  : tr("Paste the song's words, or open an .lrc or .srt file to have them come "
+                       "just as they are sung. Without times they come one a beat."));
         m_title->setPlaceholderText(s->yearTitle ? tr("The year, if left empty")
                                                  : tr("e.g. SUNDAY RIDE"));
     }
@@ -222,37 +244,34 @@ void CreateVideoDialog::pickWords()
         m_words->setPlainText(textOf(path));
 }
 
-void CreateVideoDialog::addClips(const QStringList &paths)
+// Where the clips added last are, for the next.
+QString CreateVideoDialog::clipsFolder() const
 {
-    for (const QString &path : paths) {
-        const auto kind = media::kindForPath(path);
-        if (kind != MediaItem::Kind::Clip360 && kind != MediaItem::Kind::Video)
-            continue;
-        const QString file = QFileInfo(path).absoluteFilePath();
-        bool have = false;
-        for (int i = 0; i < m_clips->count(); ++i)
-            have = have || m_clips->item(i)->data(kPathRole).toString() == file;
-        if (have)
-            continue;
-        auto *item = new QListWidgetItem(QFileInfo(file).fileName(), m_clips);
-        item->setData(kPathRole, file);
-        item->setToolTip(QDir::toNativeSeparators(file));
-    }
-    validate();
+    const QStringList have = m_clips->paths();
+    return have.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::MoviesLocation)
+                          : QFileInfo(have.last()).absolutePath();
 }
 
 void CreateVideoDialog::pickClips()
 {
-    const QString from =
-        m_clips->count() > 0
-            ? QFileInfo(m_clips->item(m_clips->count() - 1)->data(kPathRole).toString())
-                  .absolutePath()
-            : QStandardPaths::writableLocation(QStandardPaths::MoviesLocation);
-    addClips(QFileDialog::getOpenFileNames(
-        this, tr("Add clips"), from,
+    m_clips->add(QFileDialog::getOpenFileNames(
+        this, tr("Add clips"), clipsFolder(),
         tr("Videos (%1)")
             .arg(media::fileGlobs(media::extensions(MediaItem::Kind::Clip360) +
                                   media::extensions(MediaItem::Kind::Video)))));
+}
+
+void CreateVideoDialog::pickFolder()
+{
+    const QString folder = QFileDialog::getExistingDirectory(this, tr("Add folder"), clipsFolder());
+    if (folder.isEmpty())
+        return;
+    const QStringList videos = ClipPickList::videosIn(folder);
+    if (videos.isEmpty())
+        QMessageBox::information(
+            this, tr("Add folder"),
+            tr("There are no videos in:\n%1").arg(QDir::toNativeSeparators(folder)));
+    m_clips->add(videos);
 }
 
 void CreateVideoDialog::pickSong()
@@ -275,19 +294,37 @@ void CreateVideoDialog::selectSong(const QString &path)
     m_song->setCurrentIndex(i);
 }
 
+std::optional<qint64> CreateVideoDialog::songFromMs() const
+{
+    const QString text = m_songFrom->text().trimmed();
+    if (text.isEmpty())
+        return -1;
+    static const QRegularExpression time(
+        QStringLiteral(R"(^(?:(\d{1,3}):)?(\d{1,4}(?:[.,]\d+)?)$)"));
+    const QRegularExpressionMatch m = time.match(text);
+    const double seconds = m.captured(2).replace(QLatin1Char(','), QLatin1Char('.')).toDouble();
+    if (!m.hasMatch() || (m.hasCaptured(1) && seconds >= 60.0))
+        return std::nullopt;
+    return std::llround((m.captured(1).toInt() * 60 + seconds) * 1000.0);
+}
+
 void CreateVideoDialog::validate()
 {
-    const bool any = m_clips->count() > 0;
-    m_problem->setText(any ? QString() : tr("Add the clips to make the video from."));
-    m_problem->setVisible(!any);
-    m_buttons->button(QDialogButtonBox::Ok)->setEnabled(any);
+    const QString problem =
+        m_clips->paths().isEmpty()    ? tr("Add the clips to make the video from.")
+        : m_clips->chosen().isEmpty() ? tr("Tick the clips to make the video from.")
+        : !songFromMs() ? tr("Write the song start as minutes and seconds, like 1:05, or leave it "
+                             "empty.")
+                        : QString();
+    m_problem->setText(problem);
+    m_problem->setVisible(!problem.isEmpty());
+    m_buttons->button(QDialogButtonBox::Ok)->setEnabled(problem.isEmpty());
 }
 
 montageproject::Request CreateVideoDialog::request() const
 {
     montageproject::Request r;
-    for (int i = 0; i < m_clips->count(); ++i)
-        r.files << m_clips->item(i)->data(kPathRole).toString();
+    r.files = m_clips->chosen();
     r.song = m_song->currentData().toString();
     r.facing = montageproject::Facing(m_facing->currentData().toInt());
     r.output.aspect = OutputSettings::Aspect(m_shape->currentData().toInt());
@@ -297,6 +334,7 @@ montageproject::Request CreateVideoDialog::request() const
     r.output.height = size.h;
     r.options.style = m_style->currentData().toString();
     r.options.lengthMs = m_length->currentData().toInt();
+    r.options.songFromMs = songFromMs().value_or(-1);
     r.options.title = m_title->text();
     r.options.endTitle = m_endTitle->text();
     r.words = m_words->toPlainText();
@@ -310,11 +348,20 @@ void CreateVideoDialog::setRequest(const montageproject::Request &r)
         if (const int i = box->findData(data); i >= 0)
             box->setCurrentIndex(i);
     };
-    addClips(r.files);
+    m_clips->setChosen(r.files);
     if (r.song.isEmpty())
         m_song->setCurrentIndex(0);
     else if (QFileInfo::exists(r.song))
         selectSong(r.song);
+    m_songFrom->clear();
+    if (const qint64 ms = r.options.songFromMs;
+        ms >= 0 && m_song->currentData().toString() == r.song) {
+        const double s = double(ms % 60000) / 1000.0;
+        m_songFrom->setText(QStringLiteral("%1:%2%3")
+                                .arg(ms / 60000)
+                                .arg(s < 10.0 ? QStringLiteral("0") : QString())
+                                .arg(s));
+    }
     pick(m_facing, int(r.facing));
     pick(m_shape, int(r.output.aspect));
     pick(m_style, r.options.style);

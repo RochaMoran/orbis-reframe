@@ -6,11 +6,13 @@
 
 #include "CreateVideoDialog.h"
 #include "EditToolbar.h"
+#include "MediaProbe.h"
 #include "MontageProject.h"
 #include "ProjectFiles.h"
 #include "ProjectLibraryPage.h"
 #include "TelemetryCache.h"
 #include "TemplatesPanel.h"
+#include "ThumbnailCache.h"
 #include "../core/MediaPool.h"
 #include "../core/Project.h"
 #include "../core/ProjectFolder.h"
@@ -33,7 +35,15 @@ void MainWindow::createVideo()
     for (const MediaItem &m : m_project->mediaPool()->items())
         if (!m.missing && m.kind != MediaItem::Kind::Audio)
             clips << m.path;
-    CreateVideoDialog dlg(clips, CreateVideoDialog::songsFolder(), this);
+    // Pictures of files that may never be in this project: the user's cache,
+    // not the project's.
+    const auto pictures = std::make_shared<ThumbnailCache>();
+    CreateVideoDialog dlg(
+        clips, CreateVideoDialog::songsFolder(), m_clipBackend.probe,
+        [pictures](const MediaItem &item, const QSize &size) {
+            return pictures->get(item, size, &mediaThumbnail);
+        },
+        this);
     if (m_montage)
         dlg.setRequest(*m_montage);
     if (dlg.exec() != QDialog::Accepted)

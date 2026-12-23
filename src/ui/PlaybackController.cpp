@@ -577,14 +577,16 @@ void PlaybackController::statsTick(bool playing, size_t queued)
         std::lock_guard<std::mutex> lk(m_mx);
         std::swap(read, m_statsReadMs);
     }
-    std::fprintf(stderr,
-                 "[stats] playback @%.1fs: shown %d, skipped %d, buffering ticks %d, min queue "
-                 "%zu | late mean %.1f max %.1f ms | decoder read n %zu mean %.2f p99 %.2f max "
-                 "%.2f ms | stab lookup n %zu mean %.3f max %.3f ms\n",
-                 m_positionMs / 1000.0, s.shown, s.skipped, s.bufferingTicks,
-                 s.minQueue == SIZE_MAX ? size_t(0) : s.minQueue, s.lateMs.mean(), s.lateMs.max(),
-                 read.count(), read.mean(), read.pct(0.99), read.max(), s.stabMs.count(),
-                 s.stabMs.mean(), s.stabMs.max());
+    std::fprintf(
+        stderr,
+        "[stats] playback @%.1fs: shown %d, skipped %d, buffering ticks %d, waiting ticks %d, "
+        "min queue "
+        "%zu | late mean %.1f max %.1f ms | decoder read n %zu mean %.2f p99 %.2f max "
+        "%.2f ms | stab lookup n %zu mean %.3f max %.3f ms\n",
+        m_positionMs / 1000.0, s.shown, s.skipped, s.bufferingTicks, s.waitingTicks,
+        s.minQueue == SIZE_MAX ? size_t(0) : s.minQueue, s.lateMs.mean(), s.lateMs.max(),
+        read.count(), read.mean(), read.pct(0.99), read.max(), s.stabMs.count(), s.stabMs.mean(),
+        s.stabMs.max());
     s = Stats{};
     s.windowStart = now;
 }
@@ -657,6 +659,7 @@ void PlaybackController::tick()
         // the frames up to it still show, catching the picture up.
         m_clockBaseMs = m_positionMs;
         m_clock.restart();
+        ++m_stats.waitingTicks;
     } else if (playing) {
         clockMs = std::clamp<qint64>(m_clockBaseMs + clockElapsedMs(), 0, m_totalMs);
     }

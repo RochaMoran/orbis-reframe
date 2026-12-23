@@ -716,6 +716,7 @@ build/make_hlg_lut --check "resources/luts/HLG to Rec.709.cube"
 **File ▸ Create video…** without the window: the project it makes from some
 clips and a song, and with `--export` the video too. It prints which way each
 clip travels, the song's tempo, and every shot with its source time and speed.
+`--song-start S` plays the song from there instead of where it picks up.
 
 **When:** changing a style, the planner (`src/core/Montage.cpp`) or the beat
 finder. Look at the video on real clips; the tests only check that the cuts

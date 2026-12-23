@@ -26,10 +26,13 @@ void usage()
 {
     std::printf("make_montage --out F.orp [options] clip...\n"
                 "  --montage ID      lyric-ride, velocity, beat-drop, glitch-hype,\n"
+                "                    kinetic-type, sing-along, freeze-frame, countdown,\n"
+                "                    trailer, dual-cam,\n"
                 "                    year-recap, moto-hype, road-trip, cinematic,\n"
                 "                    rider-pov, day-recap\n"
                 "  --lyrics F        an .lrc, .srt or text file\n"
                 "  --song F          an audio file\n"
+                "  --song-start SEC  default: where the music picks up\n"
                 "  --length SEC      default 30\n"
                 "  --seed N          another version\n"
                 "  --title T         --end-title T\n"
@@ -69,6 +72,8 @@ int main(int argc, char **argv)
             r.options.style = v;
         else if (k == QLatin1String("--song"))
             r.song = QFileInfo(v).absoluteFilePath();
+        else if (k == QLatin1String("--song-start"))
+            r.options.songFromMs = qint64(v.toDouble() * 1000.0);
         else if (k == QLatin1String("--lyrics")) {
             QFile f(v);
             if (!f.open(QIODevice::ReadOnly)) {

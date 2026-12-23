@@ -26,6 +26,7 @@
 
 #include "DoubleClickToAddList.h"
 #include "DurationText.h"
+#include "MediaText.h"
 #include "Theme.h"
 
 namespace {
@@ -43,16 +44,6 @@ constexpr double kMinThumbScale = 0.5;
 constexpr double kMaxListScale = 3.0;
 constexpr double kMaxGridScale = 2.5;
 
-QString fpsText(double fps)
-{
-    QString s = QString::number(fps, 'f', 2);
-    while (s.endsWith(QLatin1Char('0')))
-        s.chop(1);
-    if (s.endsWith(QLatin1Char('.')))
-        s.chop(1);
-    return QObject::tr("%1 fps").arg(s);
-}
-
 QString kindText(MediaItem::Kind kind)
 {
     switch (kind) {
@@ -64,21 +55,6 @@ QString kindText(MediaItem::Kind kind)
         break;
     }
     return QObject::tr("Audio");
-}
-
-// "5.7K · 30 fps" for a 360 clip whose camera names its mode (as the Media
-// information panel does), "1920×1080 · 25 fps" for a flat video, or a 360
-// clip whose mode isn't known (yet).
-QString formatText(const MediaItem &m, const QString &mode)
-{
-    QStringList parts;
-    if (!mode.isEmpty())
-        parts << mode;
-    else if (m.width > 0 && m.height > 0)
-        parts << QStringLiteral("%1×%2").arg(m.width).arg(m.height);
-    if (m.fps > 0)
-        parts << fpsText(m.fps);
-    return parts.join(QStringLiteral(" · "));
 }
 
 QString iconFor(MediaItem::Kind kind)

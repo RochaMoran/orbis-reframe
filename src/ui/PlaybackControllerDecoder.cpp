@@ -107,6 +107,20 @@ void PlaybackController::balanceGpuMemory(uint64_t need, bool includeActive, con
     m_lastGpuCheck = std::chrono::steady_clock::now();
     core::GpuMemory mem = core::sharedDeviceMemory();
     const auto roomy = [&] { return mem.known && mem.headroom() >= gpuMargin(mem) + need; };
+    // First what is only there to have a cut ready sooner.
+    if (!roomy() && !m_spares.empty()) {
+        m_spares.clear();
+        mem = core::sharedDeviceMemory();
+    }
+    if (!roomy()) {
+        const auto idle = std::remove_if(m_ahead.begin(), m_ahead.end(), [](const auto &p) {
+            return p->done.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+        });
+        if (idle != m_ahead.end()) {
+            m_ahead.erase(idle, m_ahead.end());
+            mem = core::sharedDeviceMemory();
+        }
+    }
     // Coldest first; releasing changes neither the cache nor the LRU.
     for (const QString &path : std::as_const(m_srcLru)) {
         if (roomy())
@@ -186,6 +200,8 @@ void PlaybackController::stopDecoder()
     invalidatePrefetch(); // a lent source back from its layer
     takeBackLentOut(true);
     m_prefetch.reset(); // waits for a job still running
+    m_ahead.clear();
+    m_spares.clear();
     for (const std::shared_ptr<LayerLease> &lease : m_lender->takeAsks())
         lease->decline();
     for (const std::shared_ptr<LayerLease> &lease : std::exchange(m_layerAsksLater, {}))
@@ -569,8 +585,107 @@ bool PlaybackController::holdFailedRead(const std::string &err, bool playing)
     return true;
 }
 
+bool PlaybackController::jumpsTo(int index) const
+{
+    const Segment &seg = m_decPlaced[index].seg;
+    const Segment &before = m_decPlaced[index - 1].seg;
+    return seg.sourcePath != before.sourcePath || seg.inMs != before.outMs;
+}
+
+void PlaybackController::reapAhead()
+{
+    std::erase_if(m_ahead, [&](std::unique_ptr<Prefetch> &p) {
+        return (p->stale || p->segIndex <= m_decSegIndex) &&
+               p->done.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+    });
+    std::erase_if(m_spares, [&](const auto &s) { return !spareWanted(s.first); });
+}
+
+bool PlaybackController::spareWanted(const QString &path) const
+{
+    if (m_decSegIndex < 0 || m_decSegIndex >= m_decPlaced.size())
+        return false;
+    const qint64 until = m_decPlaced[m_decSegIndex].endMs() + kSpareForMs;
+    for (int i = m_decSegIndex + 1; i < m_decPlaced.size() && m_decPlaced[i].startMs <= until; ++i)
+        if (m_decPlaced[i].seg.sourcePath == path && jumpsTo(i))
+            return true;
+    return false;
+}
+
+void PlaybackController::promoteAhead(int next)
+{
+    if (m_prefetch && !m_prefetch->stale && m_prefetch->segIndex == next)
+        return;
+    const auto it = std::find_if(m_ahead.begin(), m_ahead.end(),
+                                 [&](const auto &p) { return !p->stale && p->segIndex == next; });
+    if (it == m_ahead.end())
+        return;
+    if (m_prefetch &&
+        m_prefetch->done.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+        return; // a job no longer wanted, still running
+    m_prefetch = std::move(*it);
+    m_ahead.erase(it);
+}
+
+// The segments after the next one, while they too start soon.
+void PlaybackController::startAhead(qint64 timelineMs)
+{
+    const int next = m_decSegIndex + 1;
+    const bool nextReady = next < m_decPlaced.size() &&
+                           (!jumpsTo(next) || (m_prefetch && m_prefetch->segIndex == next));
+    if (!nextReady || !m_layerAsksLater.empty() || m_lentOut)
+        return; // the next cut, and a crossfade's layers, come first
+    const auto running = [](const std::unique_ptr<Prefetch> &p) {
+        return p && p->done.wait_for(std::chrono::seconds(0)) != std::future_status::ready;
+    };
+    if (int(running(m_prefetch)) + std::count_if(m_ahead.begin(), m_ahead.end(), running) >=
+            kMaxAheadJobs ||
+        m_ahead.size() >= size_t(kMaxAhead))
+        return;
+    for (int i = next + 1; i < m_decPlaced.size() && i <= next + kMaxAhead; ++i) {
+        const Placed &p = m_decPlaced[i];
+        if (p.startMs - timelineMs > kBoundaryPrefetchMs)
+            return;
+        if (!jumpsTo(i) || p.seg.missing || p.seg.flat ||
+            std::any_of(m_ahead.begin(), m_ahead.end(),
+                        [&](const auto &a) { return !a->stale && a->segIndex == i; }))
+            continue;
+        if (m_aheadDeclined == i)
+            return;
+        // Only into room nobody else needs: nothing is given back for it.
+        // Twice over, as a job still opening isn't in the figures yet.
+        const bool spare = std::any_of(m_spares.begin(), m_spares.end(),
+                                       [&](const auto &s) { return s.first == p.seg.sourcePath; });
+        const core::GpuMemory mem = core::sharedDeviceMemory();
+        if (!spare &&
+            (!mem.known || mem.headroom() < gpuMargin(mem) + 2 * sourceGpuNeed(p.seg.sourcePath))) {
+            m_aheadDeclined = i;
+            return;
+        }
+        m_ahead.push_back(makePrefetch(i, nullptr));
+        return;
+    }
+}
+
+int PlaybackController::framesToSkip(const Placed &cur) const
+{
+    const int stride = int(cur.seg.speed);
+    // After a seek or a cut, the very frame there. A crossfade's layer
+    // takes the source over at the clip's last frame (lendAtTrimOut).
+    if (stride < 2 || cur.seg.flat || m_decLastSourceMs < 0 || !m_layerAsksLater.empty())
+        return 0;
+    const double fps = m_activeSource->GetInfo().fps;
+    if (fps <= 0.0)
+        return 0;
+    // No further than the first frame past the trim-out: the next clip may
+    // carry on from it.
+    const double left = double(cur.seg.outMs - m_decLastSourceMs) * fps / 1000.0;
+    return std::clamp(int(std::ceil(left - 0.1)) - 1, 0, stride - 1);
+}
+
 void PlaybackController::startPrefetch(const Placed &cur, qint64 timelineMs)
 {
+    promoteAhead(m_decSegIndex + 1);
     if (m_prefetch) {
         if (!m_prefetch->stale)
             return; // already under way for this boundary
@@ -617,6 +732,12 @@ bool PlaybackController::roomForPrefetch(int next)
 
 void PlaybackController::launchPrefetch(int next, std::shared_ptr<LayerLease> lease)
 {
+    m_prefetch = makePrefetch(next, std::move(lease));
+}
+
+std::unique_ptr<PlaybackController::Prefetch>
+PlaybackController::makePrefetch(int next, std::shared_ptr<LayerLease> lease)
+{
     const Placed &np = m_decPlaced[next];
     auto p = std::make_unique<Prefetch>();
     p->segIndex = next;
@@ -625,13 +746,22 @@ void PlaybackController::launchPrefetch(int next, std::shared_ptr<LayerLease> le
     if (m_lentOut && m_lentOut->path == p->path)
         takeBackLentOut(true);
     // A cached source other than the active one is the job's until taken; a
-    // jump within the active file needs a second one (opened by the job).
+    // jump within the active file needs a second one: a spare, or opened by
+    // the job.
     if (p->path != m_activePath) {
         auto it = m_srcCache.find(p->path);
         if (it != m_srcCache.end()) {
             p->src = std::move(it->second);
             m_srcCache.erase(it);
             m_srcLru.removeAll(p->path);
+        }
+    }
+    if (!p->src) {
+        const auto it = std::find_if(m_spares.begin(), m_spares.end(),
+                                     [&](const auto &s) { return s.first == p->path; });
+        if (it != m_spares.end()) {
+            p->src = std::move(it->second);
+            m_spares.erase(it);
         }
     }
     const int clipId = np.seg.clipId;
@@ -670,11 +800,12 @@ void PlaybackController::launchPrefetch(int next, std::shared_ptr<LayerLease> le
                                    job->frame, job->lens);
         job->opened = true;
     });
-    m_prefetch = std::move(p);
+    return p;
 }
 
 bool PlaybackController::takePrefetch(int next)
 {
+    promoteAhead(next);
     if (!m_prefetch || m_prefetch->stale || m_prefetch->segIndex != next)
         return false;
     setHardStall(true);      // cleared by the next read, as after a SeekTo()
@@ -704,7 +835,11 @@ bool PlaybackController::takePrefetch(int next)
     }
     if (m_activeSource)
         m_activeSource->TrimLensFrames(); // as switchToSegment
-    m_srcCache[p->path] = p->src;         // a jump within the file replaces the active one
+    // A jump within the file replaces the active one, which the next jump
+    // takes in turn.
+    std::shared_ptr<stitch::IStitchSource> left = std::exchange(m_srcCache[p->path], p->src);
+    if (left && left != p->src && !left->GetGpuFallback().any())
+        m_spares.emplace_back(p->path, std::move(left));
     m_activeSource = std::move(p->src);
     m_activePath = p->path;
     touchSourceLru(m_activePath);
@@ -725,8 +860,11 @@ void PlaybackController::invalidatePrefetch()
             m_prefetch->lease->takeBack(false, atEnd);
         }
     }
+    for (const std::unique_ptr<Prefetch> &p : m_ahead)
+        p->stale = true;
     m_heldRead.reset();
     m_prefetchDeclined = -1;
+    m_aheadDeclined = -1;
 }
 
 void PlaybackController::serveLayerAsks(bool playing)
@@ -976,8 +1114,10 @@ void PlaybackController::decoderLoop()
             m_readRetries = 0;
         }
 
-        if (tlChanged || cfgChanged)
+        if (tlChanged || cfgChanged) {
             takeBackLentOut(true); // the layers ask again for what they want now
+            m_spares.clear();      // opened with settings that may have changed
+        }
         if (tlChanged) {
             pruneSourcesToTimeline(); // drop sources no longer on the timeline
             for (const QString &p : reopen) {
@@ -1113,19 +1253,23 @@ void PlaybackController::decoderLoop()
         std::shared_ptr<render::LensFrame> lens;
         bool got = false;
         const bool timed = !m_heldRead;
+        int skipped = 0;
         if (m_heldRead) {
             frame = std::move(m_heldRead->frame);
             lens = std::move(m_heldRead->lens);
             got = m_heldRead->got;
             m_heldRead.reset();
         } else {
+            const int skip = playing ? framesToSkip(cur) : 0;
+            while (skipped < skip && m_activeSource->SkipFrame())
+                ++skipped;
             got = readSourceFrame(*m_activeSource, useLens, frame, lens);
         }
         noteGpuFallback(cur.seg.clipId);
         noteProxy();
         const auto t1 = std::chrono::steady_clock::now();
         notePace(cur.seg.clipId, playing, timed && got,
-                 std::chrono::duration<double, std::milli>(t1 - t0).count());
+                 std::chrono::duration<double, std::milli>(t1 - t0).count() / (skipped + 1));
         if (render::framestats::Enabled() && got) {
             std::lock_guard<std::mutex> lk(m_mx);
             m_statsReadMs.add(render::framestats::MsBetween(t0, t1));
@@ -1205,8 +1349,11 @@ void PlaybackController::decoderLoop()
         const qint64 sourceUs = frame.timestamp_us;
         m_decLastSourceMs = sourceMs;
         frame.timestamp_ms = cur.startMs + cur.seg.localAtSourceMs(frame.timestamp_ms);
-        if (playing)
+        if (playing) {
+            reapAhead();
             startPrefetch(cur, frame.timestamp_ms);
+            startAhead(frame.timestamp_ms);
+        }
 
         {
             std::lock_guard<std::mutex> lk(m_mx);

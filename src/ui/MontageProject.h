@@ -7,6 +7,7 @@
 #include "../core/OutputSettings.h"
 #include "../core/SourceStitch.h"
 
+#include <QDateTime>
 #include <QHash>
 #include <QList>
 #include <QString>
@@ -24,6 +25,10 @@ class Project;
 // planner needs from the clips and the song, and putting its plan on a new
 // project's timeline.
 namespace montageproject {
+
+// When a clip was filmed: by the date and time cameras put in its name
+// (VID_20260314_072524_...), else its file's.
+QDateTime filmedAt(const QString &path);
 
 // Which way the camera was mounted: what "the road" is.
 enum class Facing {

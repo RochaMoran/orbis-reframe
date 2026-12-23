@@ -69,6 +69,9 @@ inline size_t queueCapFor(size_t frameBytes)
 // worker: a seek decodes from the keyframe up to the trim-in, ~0.3 s for an
 // 8K clip, which the decoder can't do in time while the queue holds ~0.2 s.
 constexpr qint64 kBoundaryPrefetchMs = 1500;
+// A source left at a jump within its file is kept for the next one when that
+// comes within this long (timeline).
+constexpr qint64 kSpareForMs = 5000;
 // A crossfade's layer asking for the next clip's source after the prefetch
 // above read it from the trim-in: sought back to the layer's start only with
 // at least this long (timeline, from the newest decoded frame) to the cut --

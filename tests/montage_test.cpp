@@ -78,7 +78,7 @@ void checkPlan(const Plan &p, const QList<Source> &sources, const Song &song, co
 
 void testEveryStyle()
 {
-    CHECK(styles().size() == 10 && styles().first().id == QStringLiteral("lyric-ride"));
+    CHECK(styles().size() == 16 && styles().first().id == QStringLiteral("lyric-ride"));
     for (const Style &style : styles()) {
         CHECK(style.order != Style::Order::OneTake || style.pattern.size() == 1);
         for (const Step &s : style.opening + style.pattern + style.ending)
@@ -156,6 +156,78 @@ void testWordsAndCovers()
         }
     CHECK(found == 1);
 
+    // Every style, words and lines of text with and without times: nothing
+    // past the end, and words of a few at a time never on each other.
+    for (const Style &style : styles())
+        for (bool timed : {false, true})
+            for (qint64 length : {15000, 30000}) {
+                Options w;
+                w.style = style.id;
+                w.lengthMs = length;
+                w.title = QStringLiteral("SUNDAY RIDE");
+                w.endTitle = QStringLiteral("BYE");
+                w.words = lyrics::parse(
+                    timed ? QStringLiteral("[00:01]one two three\n[00:14]four five, six seven\n"
+                                           "[00:22]eight nine ten eleven")
+                          : QStringLiteral("this road is mine\nnever slow down\nlet it go"));
+                const QList<Source> from = clips(3);
+                const Plan made = plan(from, song, w);
+                checkPlan(made, from, song, qPrintable(style.id));
+                int text = 0;
+                qint64 sungFrom = made.lengthMs;
+                for (const Title &a : made.titles)
+                    if (a.sung && !a.ghost && style.words != Style::Words::Lines)
+                        sungFrom = std::min(sungFrom, a.startMs);
+                for (int i = 0; i < made.titles.size(); ++i) {
+                    const Title &a = made.titles[i];
+                    // The opening's title is gone when the words come.
+                    if (!a.sung && !a.ghost && !a.cover.on() && a.text.contains(u"SUNDAY"))
+                        CHECK(a.startMs + a.spanMs <= sungFrom + 1);
+                    text += a.sung || a.cover.kind == Kind::Letters;
+                    for (int k = i + 1; k < made.titles.size(); ++k) {
+                        const Title &b = made.titles[k];
+                        CHECK(!a.sung || !b.sung || a.ghost || b.ghost || a.y != b.y ||
+                              a.startMs + a.spanMs <= b.startMs ||
+                              b.startMs + b.spanMs <= a.startMs);
+                    }
+                }
+                CHECK(text > 0 || (timed && style.words == Style::Words::Lines));
+            }
+
+    // A countdown is a number a beat, right after each other.
+    {
+        Options w;
+        w.style = QStringLiteral("countdown");
+        const Plan made = plan(clips(4), steadySong(500.0, 80), w);
+        QStringList counted;
+        for (const Title &t : made.titles)
+            if (t.cover.kind == Kind::Letters) {
+                CHECK(std::abs(t.startMs - 500 * counted.size()) <= 20);
+                CHECK(std::abs(t.spanMs - 500) <= 20);
+                counted << t.text;
+            }
+        CHECK(counted.size() == 4 && counted.first() == QLatin1String("3"));
+    }
+
+    // Where the song picks up there is a flash, and what was filmed by hand
+    // stays out while there are rides.
+    {
+        Song rising = steadySong(500.0, 80);
+        for (int i = 0; i < 80; ++i)
+            rising.loudness[i] = i < 40 ? 0.2f : 0.6f;
+        QList<Source> mixed = clips(4);
+        mixed[1].ride = false;
+        Options w;
+        w.style = QStringLiteral("velocity");
+        for (const Shot &s : plan(mixed, rising, w).shots)
+            CHECK(s.source != 1);
+        mixed[0].ride = mixed[2].ride = mixed[3].ride = false;
+        QSet<int> used;
+        for (const Shot &s : plan(mixed, rising, w).shots)
+            used.insert(s.source);
+        CHECK(used.size() == 4);
+    }
+
     // A year: its own title, and each month's name once, in order.
     QList<Source> year = clips(6);
     for (int i = 0; i < 6; ++i) {
@@ -210,6 +282,30 @@ void testMoments()
     CHECK(again <= 2);
     // The music gets going at beat 40: the video starts just before it.
     CHECK(p.songInMs > 300 + 28 * 468 && p.songInMs <= 300 + 40 * 469);
+    // Asked for a place in the song: its nearest beat, whatever the version;
+    // too near the end, as late as the video still fits.
+    const Song song = steadySong(468.75, 400);
+    for (unsigned seed : {0u, 5u}) {
+        o.seed = seed;
+        for (qint64 from : {0, 61000}) {
+            o.songFromMs = from;
+            const Plan asked = plan(one, song, o);
+            CHECK(std::abs(asked.songInMs - from) <= 301);
+            checkPlan(asked, one, song, "song start");
+        }
+        o.songFromMs = 10000000;
+        const Plan late = plan(one, song, o);
+        CHECK(late.lengthMs > 13000 && late.songInMs > 150000);
+        CHECK(late.songInMs + late.lengthMs <= song.durationMs);
+    }
+    // Without a beat too.
+    Song flat;
+    flat.durationMs = 60000;
+    o.songFromMs = 20000;
+    CHECK(plan(one, flat, o).songInMs == 20000);
+    o.songFromMs = 59000;
+    const Plan end = plan(one, flat, o);
+    CHECK(end.songInMs > 40000 && end.songInMs + end.lengthMs <= 60000);
 }
 
 void testVersions()

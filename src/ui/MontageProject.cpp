@@ -64,20 +64,21 @@ void setHeavyFont(title::Style &style)
     }
 }
 
-// When a clip was filmed: by the date cameras put in its name
-// (VID_20260314_...), else its file's.
-QDate filmedOn(const QString &path)
+} // namespace
+
+QDateTime filmedAt(const QString &path)
 {
-    static const QRegularExpression digits(QStringLiteral("(?<!\\d)(20\\d{6})(?!\\d)"));
+    static const QRegularExpression digits(
+        QStringLiteral("(?<!\\d)(20\\d{6})(?:_(\\d{6}))?(?!\\d)"));
     const QFileInfo file(path);
     if (const auto m = digits.match(file.fileName()); m.hasMatch())
         if (const QDate d = QDate::fromString(m.captured(1), QStringLiteral("yyyyMMdd"));
-            d.isValid())
-            return d;
-    return file.lastModified().date();
+            d.isValid()) {
+            const QTime t = QTime::fromString(m.captured(2), QStringLiteral("HHmmss"));
+            return QDateTime(d, t.isValid() ? t : QTime(0, 0));
+        }
+    return file.lastModified();
 }
-
-} // namespace
 
 Media read(const Request &request, const ClipBackend &backend, const ReadMotion &motion,
            const std::function<bool(const QString &, double)> &progress)
@@ -116,7 +117,7 @@ Media read(const Request &request, const ClipBackend &backend, const ReadMotion 
         s.durationMs = item->durationMs;
         s.fps = item->fps > 0.0 ? item->fps : 30.0;
         s.flat = item->kind == MediaItem::Kind::Video;
-        if (const QDate day = filmedOn(item->path); day.isValid()) {
+        if (const QDate day = filmedAt(item->path).date(); day.isValid()) {
             s.year = day.year();
             s.month = day.month();
         }
@@ -142,6 +143,7 @@ Media read(const Request &request, const ClipBackend &backend, const ReadMotion 
             else if (request.facing == Facing::Auto)
                 out.facingUnknown << name;
             f.handheld = !travel;
+            s.ride = travel.has_value();
         }
         out.files.push_back(f);
     }
@@ -286,7 +288,9 @@ bool build(Project &project, const Media &media, const Request &request,
         sources.push_back(f.source);
     const montage::Style *found = montage::findStyle(request.options.style);
     const montage::Style &style = found ? *found : montage::styles().first();
-    const montage::Plan plan = montage::plan(sources, media.song, request.options);
+    montage::Options options = request.options;
+    options.aspect = request.output.aspectRatio();
+    const montage::Plan plan = montage::plan(sources, media.song, options);
     if (plan.shots.isEmpty())
         return false;
 
@@ -351,6 +355,14 @@ bool build(Project &project, const Media &media, const Request &request,
                 const std::vector<Timeline::PanePose> panes{{0, base}, {1, back}};
                 timeline->setClipSplit(id, split, clip.trimInMs, &panes);
             }
+            if (shot.duo) {
+                pane::Split split;
+                split.layout = aspect < 1.0 ? pane::Layout::Stacked : pane::Layout::SideBySide;
+                ReframePose back = base;
+                back.yaw += std::numbers::pi_v<float>;
+                const std::vector<Timeline::PanePose> panes{{0, base}, {1, back}};
+                timeline->setClipSplit(id, split, clip.trimInMs, &panes);
+            }
             const double length = shot.keys.isEmpty() ? 0.0 : shot.keys.last().sec;
             QList<ReframeKey> keys;
             for (const templates::MoveKey &k : shot.keys) {
@@ -366,10 +378,11 @@ bool build(Project &project, const Media &media, const Request &request,
             if (!keys.isEmpty())
                 timeline->replaceClipReframeSpan(id, clip.trimInMs, clip.trimOutMs, keys);
         }
-        if (!style.look.isEmpty()) {
+        const QString wanted = shot.look.isEmpty() ? style.look : shot.look;
+        if (!wanted.isEmpty()) {
             fx::ClipEffects e;
             e.look = fx::Look{};
-            e.look->preset = style.look.toStdString();
+            e.look->preset = wanted.toStdString();
             timeline->setClipEffects(id, e);
         }
         if (before && shot.transition)
@@ -425,13 +438,15 @@ bool build(Project &project, const Media &media, const Request &request,
         const float fits = fittingSize(shown, words, aspect) * (heavy ? 0.88f : 1.0f);
         look.width =
             std::min(t.large  ? 0.3f
-                     : t.sung ? kSungSize
+                     : t.sung ? (t.size > 0.0f ? t.size : kSungSize)
                               : look.width * (t.preset == QLatin1String("caption") ? 0.75f : 1.6f),
                      fits);
         inset::Motion motion = preset->motion;
         if (t.sung) {
-            motion = {};
-            look.centerY = kSungY;
+            motion = t.motion;
+            look.centerY = t.y > 0.0f ? t.y : kSungY;
+            if (t.coloured)
+                words.rgb = t.rgb;
         }
         if (t.ghost) {
             motion = {};

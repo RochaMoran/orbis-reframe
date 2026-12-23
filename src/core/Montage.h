@@ -51,8 +51,9 @@ struct Source {
         double yawDeg = 0.0;
     };
     QList<Dud> duds;
-    int year = 0;  // when it was filmed; 0: not known
-    int month = 0; // 1..12
+    int year = 0;     // when it was filmed; 0: not known
+    int month = 0;    // 1..12
+    bool ride = true; // filmed on something moving, not by hand
 };
 // `energy` from a clip's lean and G-forces.
 QList<float> energyOf(const MotionTelemetry &motion, qint64 durationMs);
@@ -88,9 +89,12 @@ struct Step {
     Cut cut = Cut::Hard;
     // Its first half fast, dropping to real time on the beat.
     bool ramp = false;
-    bool inset = false; // the other way in a small pane
-    bool flash = false; // a flash of white on its first beat (a ramp's: where it drops)
-    bool shake = false; // the view shakes as it starts
+    bool inset = false;  // the other way in a small pane
+    bool flash = false;  // a flash of white on its first beat (a ramp's: where it drops)
+    bool shake = false;  // the view shakes as it starts
+    bool freeze = false; // stops half way, in black and white, with a line of text
+    bool card = false;   // black, the video inside a line of text
+    bool duo = false;    // the way ahead and the way back, half the frame each
     // Instead of `move`: the view over the shot, `sec` being 0..1 of it.
     QList<templates::MoveKey> path;
 };
@@ -119,9 +123,24 @@ struct Style {
     // behind them, then a window opening to the whole frame. `openingBeats`
     // long, ending on a flash where the music gets going.
     bool cutout = false;
-    int openingBeats = 0;     // OneTake's; the others' is `opening`'s length
-    int flashEvery = 0;       // beats between flashes after the opening; 0: none
-    bool sings = false;       // Options::words one at a time after the opening
+    int openingBeats = 0; // OneTake's; the others' is `opening`'s length
+    int flashEvery = 0;   // beats between flashes after the opening; 0: none
+    // How Options::words are written over the picture after the opening.
+    enum class Words {
+        Single,  // one at a time, in the upper part
+        Stacked, // a few build up line by line, one of them big and in `accent`
+        Karaoke, // a few at once, the one being sung in `accent`
+        Lines    // not sung: a line of the text on each freeze or card
+    };
+    Words words = Words::Single;
+    uint32_t accent = 0xffd400;
+    double pulse = 0.0;       // the view jumps closer by this much on the beat
+    int pulseEvery = 1;       // ... on every so many
+    bool followsSong = false; // longer shots where it is quiet, shorter where it is loud,
+                              // a flash where it picks up
+    bool ridesFirst = false;  // clips filmed by hand only when there is little else
+    QStringList openingWords; // `cutout`'s words, one a beat and no window; the title after
+    bool bars = false;        // a film's black bars above and below
     bool months = false;      // the month's name where a new one starts
     bool yearTitle = false;   // without a title: the year the clips are from
     bool glitch = false;      // titles jump apart in cyan and red as they come
@@ -134,11 +153,15 @@ const Style *findStyle(const QString &id);
 struct Options {
     QString style;
     qint64 lengthMs = 30000;
+    // Where in the song the video starts, to the nearest beat, or as late as
+    // leaves the length; -1: where the music picks up.
+    qint64 songFromMs = -1;
     unsigned seed = 0; // 0: the best moments; others trade some for variety
     QString title;     // empty: none
     QString endTitle;
     // The words for a style that sings. Without times: one a beat.
     lyrics::Lyrics words;
+    double aspect = 9.0 / 16.0; // the frame's, for how large words can be
 };
 
 struct Shot {
@@ -152,6 +175,8 @@ struct Shot {
     QList<templates::MoveKey> keys;
     double yawDeg = 0.0;
     bool inset = false;
+    bool duo = false;
+    QString look; // instead of the style's
     // The transition into it.
     std::optional<Transition::Type> transition;
     qint64 transitionMs = 0;
@@ -167,6 +192,11 @@ struct Title {
     qint64 fadeInMs = 0;
     qint64 fadeOutMs = 0;
     float opacity = 1.0f;
+    // A sung word's place and size, fractions of the frame's height; 0: the usual.
+    float y = 0.0f;
+    float size = 0.0f;
+    inset::Motion motion;
+    bool coloured = false; // in `rgb`
     // A copy under another title, moved across by `dx` (of the width), in
     // `rgb` (a glitch's cyan and red).
     bool ghost = false;

@@ -529,6 +529,7 @@ private:
         int shown = 0;
         int skipped = 0;        // decoded but never shown: the clock had passed them
         int bufferingTicks = 0; // ticks spent frozen, waiting for the decoder
+        int waitingTicks = 0;   // ... and frozen with the picture behind (kMaxBehindMs)
         size_t minQueue = SIZE_MAX;
         render::framestats::Samples lateMs; // clock minus the shown frame's time
         render::framestats::Samples stabMs; // the stabilization lookup
@@ -581,6 +582,10 @@ private:
 
     // --- decoder-thread only ---
     static constexpr int kMaxCachedSources = 4;
+    // Segments after the next one read ahead too, for shots shorter than a
+    // seek takes; and the jobs reading ahead at one time.
+    static constexpr int kMaxAhead = 2;
+    static constexpr int kMaxAheadJobs = 2;
     QList<Placed> m_decPlaced;
     // Preview-stitch config the decoder opens sources with. Updated from
     // m_pendingPreviewConfig when m_previewConfigDirty is seen.
@@ -635,6 +640,13 @@ private:
         std::future<void> done; // last: destroyed (waited for) first
     };
     std::unique_ptr<Prefetch> m_prefetch;
+    // The same for the segments after that one (startAhead), each the
+    // m_prefetch once it's next.
+    std::vector<std::unique_ptr<Prefetch>> m_ahead;
+    int m_aheadDeclined = -1; // as m_prefetchDeclined
+    // Second sources of files with more jumps to come, left at a cut: a
+    // prefetch seeks one of these rather than open the file again.
+    std::vector<std::pair<QString, std::shared_ptr<stitch::IStitchSource>>> m_spares;
     // The segment startPrefetch found no graphics memory for: not tried
     // again until the next seek or edit (invalidatePrefetch).
     int m_prefetchDeclined = -1;
@@ -709,6 +721,19 @@ private:
     // Open segment `next` ahead of the cut on a worker: its first frame
     // read, or with `lease` sought to the layer's start and lent to it.
     void launchPrefetch(int next, std::shared_ptr<LayerLease> lease); // decoder thread
+    std::unique_ptr<Prefetch> makePrefetch(int index,
+                                           std::shared_ptr<LayerLease> lease); // decoder thread
+    // The decoder can't read on into segment `index` from the one before it:
+    // another file, or another place in it.
+    bool jumpsTo(int index) const;               // decoder thread
+    void startAhead(qint64 timelineMs);          // decoder thread
+    void promoteAhead(int next);                 // decoder thread
+    void reapAhead();                            // decoder thread
+    bool spareWanted(const QString &path) const; // decoder thread
+    // How many frames to pass over before reading the next to show: a
+    // fast-forward shows as many a second as the clip has at 1x, which is
+    // what an export of it has too.
+    int framesToSkip(const Placed &cur) const; // decoder thread
     // Answer the layers' asks (LayerLender): a first half's when its clip
     // comes next and nothing has read it ahead yet (or it can be sought
     // back in time), a second half's at the playing clip's trim-out

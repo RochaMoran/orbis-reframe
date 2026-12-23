@@ -242,15 +242,21 @@ QSlider::sub-page:horizontal:disabled {
 QCheckBox, QRadioButton {
     spacing: 6px;
 }
-QCheckBox::indicator, QRadioButton::indicator {
+QCheckBox::indicator, QRadioButton::indicator, QListWidget#montageClips::indicator {
     width: 15px;
     height: 15px;
     border: 1px solid @borderHover;
     border-radius: 3px;
     background: @panel;
 }
-QCheckBox::indicator:checked, QRadioButton::indicator:checked {
+QCheckBox::indicator:checked, QRadioButton::indicator:checked,
+QListWidget#montageClips::indicator:checked {
     background: @accent;
+    border-color: @accent;
+}
+/* Some of them ticked, not all. */
+QCheckBox::indicator:indeterminate {
+    background: @accentSoft;
     border-color: @accent;
 }
 /* Disabled boxes grey out like the fields next to them; a ticked one keeps
@@ -265,6 +271,18 @@ QCheckBox::indicator:checked:disabled, QRadioButton::indicator:checked:disabled 
 }
 QRadioButton::indicator {
     border-radius: 8px;
+}
+
+/* Create video's list of clips: a quiet selection, its rows' text keeps its
+   own colours. */
+QListWidget#montageClips::item {
+    border: none;
+}
+QListWidget#montageClips::item:hover {
+    background: @button;
+}
+QListWidget#montageClips::item:selected {
+    background: @accentSoft;
 }
 
 /* ---- Scroll areas / bars ---- */

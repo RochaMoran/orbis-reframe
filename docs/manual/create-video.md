@@ -16,12 +16,18 @@ clips and the project you had open stay as they are.
 
 1. Choose **File ▸ Create video…**, or **Create video…** on the start screen
    or in the media sidebar's **Templates** tab.
-2. **Add clips…**: 360° clips and flat videos, one or many. The open
-   project's are there already. The more clips, the more varied the video.
-3. Pick the **Style**, the **Music**, the **Length** and the **Shape**
+2. **Add clips…** takes 360° clips and flat videos, one or many; **Add
+   folder…** takes every video in a folder. Pick a camera's card itself and
+   it finds the videos in its folders. The open project's are there already.
+3. Each video shows its picture, length, format, date and size. **Tick** the
+   ones to use; the box above the list ticks all or none, and shows how much
+   you have chosen. The more clips, the more varied the video. A recording the
+   camera split over several files is one row.
+4. Pick the **Style**, the **Music**, the **Length** and the **Shape**
    (vertical for Reels, TikTok and Shorts, horizontal for YouTube, or
-   square). Write a **Title** and an **End title** if you want them.
-4. Press **Create**. It reads each clip's motion data, which takes a few
+   square). **Song start** picks [which part of the song](#music) plays.
+   Write a **Title** and an **End title** if you want them.
+5. Press **Create**. It reads each clip's motion data, which takes a few
    seconds for a long one on a memory card.
 
 The new project opens in your projects folder, named after the style and the
@@ -40,6 +46,12 @@ until you close orbis-reframe.
 | **Beat Drop** | Builds up behind the title's letters, cuts to black and bursts into fast cuts where the music gets going |
 | **Glitch Hype** | Huge words that jump apart in cyan and red, a shaking view, hard cuts, *Black & White*. Shows the song's words too |
 | **Year Recap** | Opens with your video inside the year (or your title), then goes through the clips in order, with the name of each new month |
+| **Kinetic Type** | The song's words build up line by line, white and yellow, over riding shots that jump on the beat |
+| **Sing Along** | One clip without a cut and the words a few at a time, each lit up as it is sung |
+| **Freeze Frame** | The picture stops in black and white while a line of your text slides in, then the ride goes on |
+| **Countdown** | *3, 2, 1, GO*, one a beat, with the video inside the numbers, then fast cuts |
+| **Movie Trailer** | Black bars, slow shots, cards with the video inside your lines of text, and a faster end before the title |
+| **Dual Cam** | The road and the rider at once, half the frame each, broken up by full shots |
 | **Moto Hype** | Fast cuts on the beat, whips from clip to clip, stretches that race and drop to real time, the title one word a beat, *Teal & orange* |
 | **Road Trip** | The clips in the order you filmed them, with planets, sweeps, crossfades and the date, *Deep sky* |
 | **Cinematic** | Long takes, slow moves, dips to black, *Faded film* |
@@ -51,14 +63,17 @@ it would stutter.
 
 ## The song's words
 
-**Lyric Ride** and **Glitch Hype** put the song's words on the picture. Paste
-them under **Lyrics**, or press **Open…** for a file:
+Every style can put the song's words on the picture. Paste them under
+**Lyrics**, or press **Open…** for a file:
 
 - an **.lrc** or **.srt** file has times, so each word comes as it is sung;
 - without times the words come one a beat, two when there are many.
 
 A file with the song's name next to it (`song.mp3` and `song.lrc`) is picked
 up by itself.
+
+**Freeze Frame** and **Movie Trailer** show your own **Text** instead: one
+line for each stop or card, in order.
 
 ## Changing the effects
 
@@ -88,6 +103,14 @@ front lens faces and make the video again.
 The **Music** list shows the songs in the folder `orbis-reframe` inside your
 Music folder; **Browse…** takes one from anywhere. The cuts follow the song's
 beat, and the video starts where the music picks up just after the opening.
+To choose the part yourself, write its time in **Song start**, like `1:05` or
+`65`; the video starts on the nearest beat. Empty means automatic. If too
+little of the song is left after that time, it starts earlier, so the video
+still gets its length. Picking another song empties the field.
+Most styles also follow it closer: the view jumps on the beat, shots are
+longer where the song is quiet and shorter where it is loud, and a flash comes
+where it picks up. They leave out clips filmed by hand when there are at least
+two rides (one for **Lyric Ride** and **Sing Along**).
 The clips' own sound is off under the song in *Moto Hype* and quiet in the
 other styles: change it with the camera mic track's level and mute button. A
 song without a steady beat, or no music, is cut at the style's own pace.

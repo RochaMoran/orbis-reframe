@@ -1,7 +1,6 @@
 #include "Lyrics.h"
 
 #include <QRegularExpression>
-#include <QStringList>
 
 #include <algorithm>
 
@@ -123,6 +122,9 @@ Lyrics parse(const QString &text)
     Lyrics out;
     for (const QString &w : wordsOf(t))
         out.words.push_back({0.0, 0.0, w});
+    for (const QString &l : lines)
+        if (!l.trimmed().isEmpty())
+            out.lines << l.simplified();
     return out;
 }
 

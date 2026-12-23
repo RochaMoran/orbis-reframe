@@ -93,6 +93,7 @@ public:
 signals:
     void openRequested(const QString &path);
     void newProjectRequested();
+    void createVideoRequested();
     void openOtherRequested();
     // The projects folder changed (Change… on the page).
     void projectsFolderChanged();

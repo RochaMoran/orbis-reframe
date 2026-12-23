@@ -174,6 +174,8 @@ if(FFMPEG_FOUND)
         orbis-core/audio/HissHumReducer.cpp
         orbis-core/audio/AudioPeaks.h
         orbis-core/audio/AudioPeaks.cpp
+        orbis-core/audio/Beats.h
+        orbis-core/audio/Beats.cpp
     )
     target_include_directories(orbiscore_media PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
     target_link_libraries(orbiscore_media PUBLIC orbiscore Vulkan::Vulkan PRIVATE PkgConfig::FFMPEG)

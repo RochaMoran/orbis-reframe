@@ -465,6 +465,15 @@ QWidget[sidebarPart="strip"] QToolButton:hover {
     padding: 0 12px 8px 12px;
 }
 
+/* Templates tab. */
+#templatesPanel, #templateList, #moveList, #templatesScroll, #templatesPage {
+    background-color: @panel;
+}
+#templatesHint {
+    color: @textDim;
+    padding: 0 12px 8px 12px;
+}
+
 /* ================= Project library (start screen) ================= */
 
 #projectLibrary {

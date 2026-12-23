@@ -76,6 +76,8 @@
 #include "TitlesPanel.h"
 #include "TransitionsPanel.h"
 #include "EffectsPanel.h"
+#include "TemplatesPanel.h"
+#include "MontageProject.h"
 #include "PlaybackController.h"
 #include "ProjectFiles.h"
 #include "ProjectSettingsDialog.h"
@@ -149,6 +151,7 @@ MainWindow::MainWindow(QVulkanInstance *vulkanInstance, ClipBackend clipBackend,
     connectReframe();
     connectColour();
     connectEffects();
+    connectTemplates();
     connectMeasurements();
     connectPrivacy();
     connectTransitions();
@@ -359,6 +362,8 @@ void MainWindow::setupSourcesSidebar()
     m_sourcesSidebar->addTab(m_transitionsPanel, QStringLiteral("blend"), tr("Transitions"));
     m_effectsPanel = new EffectsPanel;
     m_sourcesSidebar->addTab(m_effectsPanel, QStringLiteral("sparkles"), tr("Effects"));
+    m_templatesPanel = new TemplatesPanel;
+    m_sourcesSidebar->addTab(m_templatesPanel, QStringLiteral("clapperboard"), tr("Templates"));
     m_sourcesSidebar->setToggleKeys(
         QKeySequence(Qt::CTRL | Qt::Key_B).toString(QKeySequence::NativeText));
     m_sourcesSidebar->setOpen(
@@ -533,6 +538,8 @@ void MainWindow::setupPages()
     });
     connect(m_libraryPage, &ProjectLibraryPage::openRequested, this, &MainWindow::openProject);
     connect(m_libraryPage, &ProjectLibraryPage::newProjectRequested, this, &MainWindow::newProject);
+    connect(m_libraryPage, &ProjectLibraryPage::createVideoRequested, this,
+            &MainWindow::createVideo);
     connect(m_libraryPage, &ProjectLibraryPage::openOtherRequested, this,
             &MainWindow::openProjectFile);
     m_pages = new QStackedWidget(this);
@@ -827,7 +834,10 @@ void MainWindow::connectTimeline()
             [this](const QStringList &paths, int trackId, qint64 atMs) {
                 selectAdded(m_trackFiles->addVideo(paths, trackId, atMs));
             });
-    connect(m_timelineWidget, &TimelineWidget::titleDropped, this, &MainWindow::addTitle);
+    connect(m_timelineWidget, &TimelineWidget::titleDropped, this,
+            [this](int trackId, qint64 atMs, const QString &presetId) {
+                addTitle(trackId, atMs, presetId);
+            });
 }
 
 void MainWindow::connectOverlaysAndAudio()
@@ -1288,6 +1298,14 @@ void MainWindow::setupMenus()
     newProjectAction->setObjectName(QStringLiteral("newProjectAction"));
     newProjectAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_N));
     newProjectAction->setIcon(theme::icon(QStringLiteral("file-plus-2")));
+    QAction *createVideoAction =
+        fileMenu->addAction(tr("&Create video…"), this, &MainWindow::createVideo);
+    createVideoAction->setObjectName(QStringLiteral("createVideoAction"));
+    createVideoAction->setIcon(theme::icon(QStringLiteral("clapperboard")));
+    m_anotherVersionAction =
+        fileMenu->addAction(tr("Another &version"), this, &MainWindow::createVideoAgain);
+    m_anotherVersionAction->setObjectName(QStringLiteral("anotherVersionAction"));
+    m_anotherVersionAction->setEnabled(false);
     QAction *openProjectAction =
         fileMenu->addAction(tr("&Open project…"), this, &MainWindow::openProjectFile);
     openProjectAction->setObjectName(QStringLiteral("openProjectAction"));
@@ -2484,10 +2502,10 @@ void MainWindow::selectAdded(std::optional<int> lastClipId)
         selectTrackClip(*lastClipId);
 }
 
-void MainWindow::addTitle(int trackId, qint64 atMs, const QString &presetId)
+int MainWindow::addTitle(int trackId, qint64 atMs, const QString &presetId, qint64 spanMs)
 {
     if (m_timeline->count() == 0)
-        return; // the main track sets the length
+        return 0; // the main track sets the length
     const titlepresets::GaugePreset *gaugePreset = titlepresets::findGauge(presetId);
     const titlepresets::Preset *preset = gaugePreset ? nullptr : titlepresets::find(presetId);
     if (!preset && !gaugePreset) {
@@ -2495,9 +2513,11 @@ void MainWindow::addTitle(int trackId, qint64 atMs, const QString &presetId)
         preset = &titlepresets::all().front();
     }
     atMs = std::clamp<qint64>(atMs, 0, m_timeline->totalDurationMs());
+    if (spanMs <= 0)
+        spanMs = title::kDefaultSpanMs;
     // The track given if it has room there, else the first that has, else a
     // new one.
-    const qint64 endMs = atMs + title::kDefaultSpanMs;
+    const qint64 endMs = atMs + spanMs;
     const int given = m_timeline->freeTrackFor(
         atMs, endMs, true, [trackId](const Track &t) { return t.id == trackId; });
     trackId = given
@@ -2508,14 +2528,15 @@ void MainWindow::addTitle(int trackId, qint64 atMs, const QString &presetId)
     const int id =
         gaugePreset
             ? m_timeline->addGaugeClip(trackId, atMs, titlepresets::gaugeStyleFor(*gaugePreset),
-                                       title::kDefaultSpanMs, gaugePreset->look)
-            : m_timeline->addTitleClip(trackId, atMs, titlepresets::styleFor(*preset),
-                                       title::kDefaultSpanMs, preset->look, preset->motion);
+                                       spanMs, gaugePreset->look)
+            : m_timeline->addTitleClip(trackId, atMs, titlepresets::styleFor(*preset), spanMs,
+                                       preset->look, preset->motion);
     if (!id)
-        return;
+        return 0;
     selectTrackClip(id);
     m_sidebar->setCurrentIndex(SettingsSidebar::TitleTab);
     m_sidebar->setOpen(true);
+    return id;
 }
 
 void MainWindow::pushInsetsToController()

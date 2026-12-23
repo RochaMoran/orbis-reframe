@@ -1,0 +1,730 @@
+#include "Montage.h"
+
+#include "LookPresets.h"
+#include "MotionTelemetry.h"
+#include "TitleClock.h"
+
+#include <QCoreApplication>
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <numeric>
+#include <random>
+
+namespace montage {
+namespace {
+
+using templates::MoveKey;
+using Ease = keytrack::Ease;
+
+QString tr(const char *text) { return QCoreApplication::translate("Montage", text); }
+QString id(const char *text) { return QString::fromLatin1(text); }
+
+// How far round a dud its view is taken to be no better.
+constexpr qint64 kDudMs = 2500;
+// A shot no shorter than this gets a move on its cut.
+constexpr double kMinSwungSec = 0.7;
+// Frames a second slow motion must still show to look smooth.
+constexpr double kMinSlowFps = 23.5;
+
+QList<Style> makeStyles()
+{
+    QList<Style> list;
+    {
+        Style s;
+        s.id = id("moto-hype");
+        s.name = tr("Moto Hype");
+        s.toolTip = tr("Fast cuts on the beat, whips from one clip to the next, stretches that "
+                       "race and drop to real time, and a big title.");
+        s.beatMs = 460.0;
+        s.opening = {{6, View::Road, id("planet-open")}};
+        s.pattern = {
+            {4, View::Road, {}, 1.0, Cut::Punch, true},
+            {2, View::Rider, {}, 1.0, Cut::Whip},
+            {2, View::Road, {}, 2.0, Cut::Whip},
+            {1, View::Side, {}, 2.0},
+            {1, View::Rider, {}, 1.0},
+            {2, View::Road, id("crash-zoom"), 1.0},
+            {4, View::Road, id("barrel-roll"), 2.0, Cut::Punch},
+            {2, View::Side, {}, 1.0, Cut::Whip},
+            {2, View::Rider, {}, 0.5, Cut::Whip},
+            {4, View::Road, id("look-back"), 1.0, Cut::Punch},
+            {1, View::Road, {}, 3.0},
+            {1, View::Side, {}, 3.0},
+            {2, View::Road, {}, 3.0, Cut::Punch},
+        };
+        s.ending = {{6, View::Road, id("planet-close"), 1.0, Cut::Punch}};
+        s.look = id(color::look::kTealOrange);
+        s.titlePreset = id("heading-pop");
+        s.wordByWord = true;
+        list.push_back(s);
+    }
+    {
+        Style s;
+        s.id = id("road-trip");
+        s.name = tr("Road Trip");
+        s.toolTip = tr("The places you passed, in the order you did: planets, slow sweeps, "
+                       "crossfades, and the date over each clip.");
+        s.beatMs = 520.0;
+        s.opening = {{8, View::Road, id("planet-open")}};
+        s.pattern = {
+            {6, View::Side, id("sweep"), 1.0, Cut::Fade},
+            {4, View::Road, {}, 4.0},
+            {6, View::Rider, {}, 1.0, Cut::Fade},
+            {4, View::Side, {}, 1.0, Cut::Whip},
+            {8, View::Road, id("planet-spin"), 2.0, Cut::Fade},
+            {4, View::Road, {}, 1.0},
+            {6, View::Road, id("pull-back"), 1.0, Cut::Fade},
+        };
+        s.ending = {{8, View::Road, id("planet-close"), 1.0, Cut::Fade}};
+        s.order = Style::Order::InOrder;
+        s.look = id(color::look::kDeepSky);
+        s.cameraDb = -18.0;
+        s.titlePreset = id("heading");
+        s.dateText = title::kDateField;
+        list.push_back(s);
+    }
+    {
+        Style s;
+        s.id = id("cinematic");
+        s.name = tr("Cinematic");
+        s.toolTip = tr("Long takes, slow moves, faded film colours and a quiet title, with dips "
+                       "to black.");
+        s.beatMs = 700.0;
+        s.opening = {{8, View::Road, id("push-in")}};
+        s.pattern = {
+            {8, View::Side, {}, 0.5, Cut::Dip},
+            {6, View::Rider, id("push-in"), 1.0, Cut::Fade},
+            {8, View::Road, id("sweep"), 1.0, Cut::Fade},
+            {6, View::Road, {}, 0.5, Cut::Dip},
+            {8, View::Road, id("pull-back"), 1.0, Cut::Fade},
+        };
+        s.ending = {{8, View::Road, id("push-in"), 0.5, Cut::Dip}};
+        s.order = Style::Order::InOrder;
+        s.look = id(color::look::kFaded);
+        s.cameraDb = -20.0;
+        s.titlePreset = id("heading");
+        list.push_back(s);
+    }
+    {
+        Style s;
+        s.id = id("rider-pov");
+        s.name = tr("Rider POV");
+        s.toolTip = tr("The road and the rider by turns, and both at once with a small pane in "
+                       "the corner.");
+        s.beatMs = 500.0;
+        s.opening = {{4, View::Road, {}, 1.0}, {4, View::Rider, {}, 1.0, Cut::Whip}};
+        s.pattern = {
+            {8, View::Road, {}, 1.0, Cut::Whip, false, true},
+            {4, View::Rider, {}, 1.0, Cut::Whip},
+            {4, View::Road, {}, 2.0, Cut::Punch},
+            {4, View::Side, {}, 1.0, Cut::Whip},
+            {6, View::Road, id("look-back"), 1.0},
+            {2, View::Road, {}, 3.0, Cut::Punch},
+        };
+        s.ending = {{6, View::Rider, id("planet-close"), 1.0, Cut::Whip}};
+        s.titlePreset = id("heading-outlined");
+        s.cameraDb = -14.0;
+        list.push_back(s);
+    }
+    {
+        Style s;
+        s.id = id("day-recap");
+        s.name = tr("Day Recap");
+        s.toolTip = tr("The best moment of each clip, in the order you filmed them, with the time "
+                       "of day.");
+        s.beatMs = 500.0;
+        s.pattern = {
+            {4, View::Road, id("planet-open")},
+            {4, View::Rider, {}, 1.0, Cut::Whip},
+            {4, View::Side, {}, 1.0, Cut::Whip},
+            {4, View::Road, {}, 1.0, Cut::Punch, true},
+        };
+        s.order = Style::Order::OneEach;
+        s.cameraDb = -16.0;
+        s.titlePreset = id("heading-pop");
+        s.dateText = title::kDateField + QStringLiteral(" · ") + title::kTimeField;
+        list.push_back(s);
+    }
+    return list;
+}
+
+// Random numbers that come out the same with every standard library.
+class Dice {
+public:
+    explicit Dice(unsigned seed)
+        : m_engine(seed * 7919u + 17u)
+    {
+    }
+    double unit() { return double(m_engine()) / 4294967296.0; }
+    int below(int n) { return std::min(n - 1, int(unit() * n)); }
+    template <class T> void shuffle(QList<T> &list)
+    {
+        for (int i = int(list.size()) - 1; i > 0; --i)
+            list.swapItemsAt(i, below(i + 1));
+    }
+
+private:
+    std::mt19937 m_engine;
+};
+
+struct Grid {
+    qint64 songInMs = 0;
+    QList<double> at; // the beats of the video, ms, the first at 0, the last its end
+};
+
+// The song's beats at a pace to cut to: 0.35 to 0.75 s.
+Song paced(Song song)
+{
+    if (song.beatsMs.size() < 2)
+        return song;
+    const auto mean = [&] {
+        return (song.beatsMs.last() - song.beatsMs.first()) / double(song.beatsMs.size() - 1);
+    };
+    while (mean() < 350.0 && song.beatsMs.size() > 4) {
+        Song slow = song;
+        slow.beatsMs.clear();
+        slow.loudness.clear();
+        for (int i = song.downbeat % 2; i < song.beatsMs.size(); i += 2) {
+            slow.beatsMs.push_back(song.beatsMs[i]);
+            slow.loudness.push_back(song.loudness.value(i));
+        }
+        slow.downbeat = song.downbeat / 2;
+        song = slow;
+    }
+    while (mean() > 750.0) {
+        Song fast = song;
+        fast.beatsMs.clear();
+        fast.loudness.clear();
+        for (int i = 0; i < song.beatsMs.size(); ++i) {
+            fast.beatsMs.push_back(song.beatsMs[i]);
+            fast.loudness.push_back(song.loudness.value(i));
+            if (i + 1 < song.beatsMs.size()) {
+                fast.beatsMs.push_back((song.beatsMs[i] + song.beatsMs[i + 1]) / 2.0);
+                fast.loudness.push_back(song.loudness.value(i));
+            }
+        }
+        fast.downbeat = song.downbeat * 2 % 4;
+        song = fast;
+    }
+    return song;
+}
+
+// Which part of the song plays: from the start of a bar, where the music gets
+// louder just as the opening ends. Another seed takes another such place.
+Grid gridFor(const Song &raw, double beatMs, qint64 lengthMs, int openingBeats, Dice &dice,
+             bool best)
+{
+    Grid g;
+    const Song song = paced(raw);
+    const int have = int(song.beatsMs.size());
+    if (have < 8) {
+        // No beat to go by: the style's pace, over what there is of a song.
+        const qint64 length = song.durationMs > 0 ? std::min(lengthMs, song.durationMs) : lengthMs;
+        const int beats = std::max(4, int(std::floor(double(length) / beatMs + 0.01)));
+        for (int i = 0; i <= beats; ++i)
+            g.at.push_back(i * beatMs);
+        return g;
+    }
+    const double mean = (song.beatsMs.last() - song.beatsMs.first()) / (have - 1);
+    const int wanted = std::max(8, int(std::lround(double(lengthMs) / mean / 4.0)) * 4);
+    const int beats = std::min(wanted, have - 1);
+    struct Start {
+        int beat;
+        double score;
+    };
+    QList<Start> starts;
+    const auto level = [&](int from, int to) {
+        double s = 0.0;
+        for (int i = from; i < to; ++i)
+            s += song.loudness.value(i);
+        return to > from ? s / (to - from) : 0.0;
+    };
+    for (int s = song.downbeat % 4; s + beats < have; s += 4)
+        starts.push_back(
+            {s, level(s + openingBeats, s + beats) - 0.6 * level(s, s + openingBeats)});
+    int start = 0;
+    if (!starts.isEmpty()) {
+        std::stable_sort(starts.begin(), starts.end(),
+                         [](const Start &a, const Start &b) { return a.score > b.score; });
+        start = starts[best ? 0 : dice.below(std::min<int>(4, int(starts.size())))].beat;
+    }
+    g.songInMs = std::llround(song.beatsMs[start]);
+    for (int i = start; i <= start + beats; ++i)
+        g.at.push_back(song.beatsMs[i] - song.beatsMs[start]);
+    return g;
+}
+
+// A step with its place on the grid.
+struct Placed {
+    Step step;
+    int from = 0;
+    int to = 0; // beats
+};
+
+QList<Placed> layOut(const Style &style, int beats, int sources, Dice &dice, bool best)
+{
+    QList<Placed> out;
+    int at = 0;
+    const auto put = [&](Step s, int length) {
+        out.push_back({s, at, at + length});
+        at += length;
+    };
+    if (style.order == Style::Order::OneEach) {
+        // One shot for each source (a lone one: several moments of it),
+        // sharing the beats out evenly.
+        const int shots = std::clamp(sources == 1 ? beats / 4 : sources, 1, std::max(1, beats / 2));
+        for (int i = 0; i < shots; ++i) {
+            Step s = style.pattern[i == 0 ? 0 : 1 + (i - 1) % (int(style.pattern.size()) - 1)];
+            put(s, beats * (i + 1) / shots - at);
+        }
+        return out;
+    }
+    const auto length = [](const QList<Step> &steps) {
+        return std::accumulate(steps.begin(), steps.end(), 0,
+                               [](int n, const Step &s) { return n + s.beats; });
+    };
+    // A short video opens and ends quicker.
+    const int ends = length(style.opening) + length(style.ending);
+    const double squeeze = std::min(1.0, 0.5 * beats / std::max(1, ends));
+    const auto squeezed = [&](int n) { return std::max(1, int(std::lround(n * squeeze))); };
+    for (const Step &s : style.opening)
+        put(s, squeezed(s.beats));
+    int ending = 0;
+    for (const Step &s : style.ending)
+        ending += squeezed(s.beats);
+    const int body = beats - ending;
+    int k = best ? 0 : dice.below(int(style.pattern.size()));
+    while (at < body) {
+        const Step &s = style.pattern[k++ % style.pattern.size()];
+        const int left = body - at;
+        // No scrap of a shot before the ending.
+        const int n = left - s.beats < 2 ? left : s.beats;
+        put(s, n);
+    }
+    for (const Step &s : style.ending)
+        put(s, std::min(squeezed(s.beats), beats - at));
+    return out;
+}
+
+// How much is worth seeing in [from, from + span] of `s`.
+class Scores {
+public:
+    explicit Scores(const Source &s)
+        : m_source(s)
+        , m_sum(1, 0.0)
+    {
+        for (float e : s.energy)
+            m_sum.push_back(m_sum.back() + e);
+    }
+    double of(qint64 fromMs, qint64 spanMs, double yawDeg) const
+    {
+        const qint64 toMs = fromMs + spanMs;
+        for (const Source::Gap &g : m_source.gaps)
+            if (g.fromMs < toMs && g.toMs > fromMs)
+                return -100.0;
+        double score = 0.0;
+        if (const int n = int(m_source.energy.size()); n > 0) {
+            const int a = std::clamp(int(fromMs / kSliceMs), 0, n - 1);
+            const int b = std::clamp(int(toMs / kSliceMs), a, n - 1);
+            score = (m_sum[b + 1] - m_sum[a]) / (b + 1 - a);
+        }
+        for (qint64 m : m_source.marks)
+            if (m >= fromMs && m <= toMs) {
+                score += 1.5;
+                break;
+            }
+        for (const Source::Dud &d : m_source.duds)
+            if (d.atMs >= fromMs - kDudMs && d.atMs <= toMs + kDudMs &&
+                std::abs(std::remainder(d.yawDeg - yawDeg, 360.0)) < 60.0)
+                score -= 4.0;
+        // Hands on the camera at either end of a clip.
+        if (m_source.durationMs > 15000 && (fromMs < 3000 || toMs > m_source.durationMs - 3000))
+            score -= 1.0;
+        return score;
+    }
+
+private:
+    const Source &m_source;
+    QList<double> m_sum;
+};
+
+// What a shot needs of its source.
+struct Wanted {
+    qint64 spanMs = 0;
+    double yawDeg = 0.0;
+};
+
+// Where in `s` each of `shots` starts: the best moment for it, clear of the
+// others' as long as there is room. `inOrder`: each from its own stretch of
+// the clip, so they play as filmed.
+QList<qint64> moments(const Source &s, const QList<Wanted> &shots, bool inOrder, Dice &dice,
+                      bool best, double *top = nullptr)
+{
+    const Scores scores(s);
+    const int count = int(shots.size());
+    QList<qint64> out;
+    for (int k = 0; k < count; ++k) {
+        const qint64 span = shots[k].spanMs;
+        const qint64 room = std::max<qint64>(0, s.durationMs - span);
+        const qint64 from = inOrder ? room * k / count : 0;
+        const qint64 to = inOrder ? std::max(from, room * (k + 1) / count) : room;
+        struct Candidate {
+            qint64 at;
+            double score;
+        };
+        QList<Candidate> all;
+        for (qint64 at = from; at <= to; at += kSliceMs)
+            all.push_back(
+                {at, scores.of(at, span, shots[k].yawDeg) + (best ? 0.05 : 0.7) * dice.unit()});
+        // Apart from the others by a share of the clip, by less if that
+        // leaves nothing, at last not at all.
+        double apart = inOrder ? 0.0 : double(s.durationMs) / (2.5 * count);
+        int pick = -1;
+        while (pick < 0) {
+            for (int i = 0; i < all.size(); ++i) {
+                if (pick >= 0 && all[i].score <= all[pick].score)
+                    continue;
+                bool clear = true;
+                for (int o = 0; clear && o < out.size(); ++o)
+                    clear = apart <= 0.0 || (all[i].at >= out[o] + shots[o].spanMs + apart ||
+                                             all[i].at + span + apart <= out[o]);
+                if (clear)
+                    pick = i;
+            }
+            apart = apart < kSliceMs ? 0.0 : apart / 2.0;
+        }
+        if (top && k == 0)
+            *top = all[pick].score;
+        out.push_back(all[pick].at);
+    }
+    return out;
+}
+
+// Which source each of `shots` shots shows.
+QList<int> cast(const Style &style, const QList<Source> &sources, const QList<int> &usable,
+                int shots, Dice &dice, bool best)
+{
+    QList<int> out;
+    const int n = int(usable.size());
+    if (style.order != Style::Order::Mixed) {
+        // Fewer shots than sources: the ones with the most in them.
+        QList<int> kept = usable;
+        if (n > shots) {
+            QList<std::pair<double, int>> rank;
+            for (int i : usable) {
+                double top = 0.0;
+                moments(sources[i],
+                        {{std::min<qint64>(2000, sources[i].durationMs), sources[i].roadYawDeg}},
+                        false, dice, best, &top);
+                rank.push_back({top, i});
+            }
+            std::stable_sort(rank.begin(), rank.end(),
+                             [](const auto &a, const auto &b) { return a.first > b.first; });
+            kept.clear();
+            for (int i = 0; i < shots; ++i)
+                kept.push_back(rank[i].second);
+            std::sort(kept.begin(), kept.end());
+        }
+        for (int i = 0; i < shots; ++i)
+            out.push_back(kept[int(qint64(i) * kept.size() / shots)]);
+        return out;
+    }
+    QList<int> round;
+    while (out.size() < shots) {
+        if (round.isEmpty()) {
+            round = usable;
+            dice.shuffle(round);
+            if (n > 1 && !out.isEmpty() && round.last() == out.last())
+                round.swapItemsAt(0, n - 1);
+        }
+        out.push_back(round.takeLast());
+    }
+    return out;
+}
+
+MoveKey viewKey(double sec, double zoom = 1.0, double yaw = 0.0, Ease ease = Ease::Linear)
+{
+    MoveKey k;
+    k.sec = sec;
+    k.zoom = zoom;
+    k.yawDeg = yaw;
+    k.ease = ease;
+    return k;
+}
+
+// The least a move can take before it is only a jolt.
+double leastSec(const QString &move)
+{
+    if (move == id("barrel-roll") || move == id("crash-zoom"))
+        return 0.8;
+    if (move == id("push-in"))
+        return 1.0;
+    if (move == id("planet-spin"))
+        return 3.0;
+    return 1.6;
+}
+
+// The view over a shot `sec` long: its move, or a slow drift.
+QList<MoveKey> bodyKeys(const QString &move, double sec, bool closing)
+{
+    const templates::Move *m = move.isEmpty() ? nullptr : templates::findMove(move);
+    if (!m || sec < leastSec(move))
+        return {viewKey(0.0, closing ? 1.0 : 0.9), viewKey(sec, closing ? 0.9 : 1.0)};
+    QList<MoveKey> keys = m->keys;
+    for (MoveKey &k : keys)
+        k.sec *= sec / m->seconds();
+    return keys;
+}
+
+// The swing into (or out of) a shot at a cut, `sec` long.
+void swing(QList<MoveKey> &keys, double sec, Cut cut, double side, bool in)
+{
+    if (cut != Cut::Whip && cut != Cut::Punch)
+        return;
+    const MoveKey edge = in ? keys.first() : keys.last();
+    if (edge.shape != MoveKey::Shape::View)
+        return;
+    const double length = keys.last().sec;
+    const double part = std::min(sec, length * 0.35);
+    for (MoveKey &k : keys)
+        k.sec = (in ? part : 0.0) + k.sec * (length - part) / length;
+    MoveKey k = edge;
+    k.sec = in ? 0.0 : length;
+    if (cut == Cut::Whip)
+        k.yawDeg += (in ? -75.0 : 75.0) * side;
+    else
+        k.zoom *= in ? 1.4 : 0.55;
+    if (in) {
+        k.ease = Ease::Out;
+        keys.prepend(k);
+    } else {
+        keys.last().ease = Ease::In;
+        keys.append(k);
+    }
+}
+
+} // namespace
+
+QList<float> energyOf(const MotionTelemetry &motion, qint64 durationMs)
+{
+    QList<float> out;
+    if (motion.isEmpty())
+        return out;
+    constexpr int kSamples = 5;
+    for (qint64 at = 0; at < durationMs; at += kSliceMs) {
+        double sum = 0.0, most = 0.0, leanLo = 1e9, leanHi = -1e9;
+        int n = 0;
+        for (int i = 0; i < kSamples; ++i) {
+            const auto v = motion.at(double(at) + double(kSliceMs) * i / kSamples);
+            if (!v)
+                continue;
+            const double g = std::hypot(v->lateralG, v->forwardG);
+            sum += std::abs(v->leanDeg) / 15.0 + g / 0.25;
+            most = std::max(most, g);
+            leanLo = std::min(leanLo, v->leanDeg);
+            leanHi = std::max(leanHi, v->leanDeg);
+            ++n;
+        }
+        const bool still = n > 0 && most < 0.015 && leanHi - leanLo < 0.15;
+        out.push_back(n == 0 ? 0.0f : still ? -1.0f : float(std::min(3.0, sum / n)));
+    }
+    return out;
+}
+
+const QList<Style> &styles()
+{
+    static const QList<Style> list = makeStyles();
+    return list;
+}
+
+const Style *findStyle(const QString &styleId)
+{
+    for (const Style &s : styles())
+        if (s.id == styleId)
+            return &s;
+    return nullptr;
+}
+
+Plan plan(const QList<Source> &sources, const Song &song, const Options &options)
+{
+    Plan out;
+    const Style *found = findStyle(options.style);
+    const Style &style = found ? *found : styles().first();
+    QList<int> usable;
+    for (int i = 0; i < sources.size(); ++i)
+        if (sources[i].durationMs >= kMinSourceMs)
+            usable.push_back(i);
+    if (usable.isEmpty())
+        return out;
+    Dice dice(options.seed);
+    const bool best = options.seed == 0;
+
+    int openingBeats = 0;
+    for (const Step &s : style.opening)
+        openingBeats += s.beats;
+    const Grid grid = gridFor(song, style.beatMs, options.lengthMs, openingBeats, dice, best);
+    out.songInMs = grid.songInMs;
+    out.lengthMs = std::llround(grid.at.last());
+    const auto ms = [&](int beat) { return grid.at[std::clamp<int>(beat, 0, grid.at.size() - 1)]; };
+    const QList<Placed> placed =
+        layOut(style, int(grid.at.size()) - 1, int(usable.size()), dice, best);
+    const QList<int> casting = cast(style, sources, usable, int(placed.size()), dice, best);
+
+    // The speed each runs at: slow motion only where the clip has the frames
+    // for it, and nothing longer than the clip.
+    struct Run {
+        double first = 1.0, second = 1.0; // a ramp's two speeds
+        int middle = 0;                   // the beat it drops on
+        qint64 spanMs = 0;
+    };
+    QList<Run> runs;
+    for (int i = 0; i < placed.size(); ++i) {
+        const Placed &p = placed[i];
+        const Source &src = sources[casting[i]];
+        Run r;
+        r.first = r.second =
+            p.step.speed < 1.0 && src.fps * p.step.speed < kMinSlowFps ? 1.0 : p.step.speed;
+        r.middle = p.to;
+        if (p.step.ramp && p.to - p.from >= 2) {
+            r.middle = (p.from + p.to) / 2;
+            r.first = 4.0;
+        }
+        const double need =
+            (ms(r.middle) - ms(p.from)) * r.first + (ms(p.to) - ms(r.middle)) * r.second;
+        const double fit = std::min(1.0, double(src.durationMs) / need);
+        r.first *= fit;
+        r.second *= fit;
+        r.spanMs = std::llround(need * fit);
+        runs.push_back(r);
+    }
+
+    // What each looks at, a Side shot to one side and the next to the other.
+    double side = best || dice.unit() < 0.5 ? 1.0 : -1.0;
+    QList<double> yaws;
+    for (int i = 0; i < placed.size(); ++i) {
+        double yaw = sources[casting[i]].roadYawDeg;
+        if (placed[i].step.view == View::Rider) {
+            yaw += 180.0;
+        } else if (placed[i].step.view == View::Side) {
+            yaw += 75.0 * side;
+            side = -side;
+        }
+        yaws.push_back(yaw);
+    }
+
+    // Each source's moments for its shots.
+    QList<qint64> starts(placed.size(), 0);
+    for (int source : usable) {
+        QList<int> shots;
+        QList<Wanted> wanted;
+        for (int i = 0; i < placed.size(); ++i)
+            if (casting[i] == source) {
+                shots.push_back(i);
+                wanted.push_back({runs[i].spanMs, yaws[i]});
+            }
+        const QList<qint64> at =
+            moments(sources[source], wanted, style.order != Style::Order::Mixed, dice, best);
+        for (int k = 0; k < shots.size(); ++k)
+            starts[shots[k]] = at[k];
+    }
+
+    // How each cut is made: a swing needs a 360 clip on both sides of it with
+    // the time for one.
+    const auto cutInto = [&](int i) {
+        if (i <= 0 || i >= placed.size())
+            return Cut::Hard;
+        const Cut c = placed[i].step.cut;
+        if (c == Cut::Whip || c == Cut::Punch)
+            for (int k : {i - 1, i})
+                if (sources[casting[k]].flat ||
+                    ms(placed[k].to) - ms(placed[k].from) < kMinSwungSec * 1000.0)
+                    return Cut::Hard;
+        return c;
+    };
+    const auto swingSide = [](int cut) { return cut % 2 ? 1.0 : -1.0; };
+    int lastSource = -1;
+    for (int i = 0; i < placed.size(); ++i) {
+        const Placed &p = placed[i];
+        const Run &r = runs[i];
+        const Source &src = sources[casting[i]];
+        Shot shot;
+        shot.source = casting[i];
+        shot.inMs = starts[i];
+        shot.speed = r.first;
+        shot.yawDeg = yaws[i];
+        shot.inset = p.step.inset && !src.flat;
+        const Cut in = cutInto(i), after = cutInto(i + 1);
+        const double fromMs = ms(p.from), toMs = ms(p.to), midMs = ms(r.middle);
+        if (in == Cut::Fade || in == Cut::Dip) {
+            const double before = fromMs - ms(placed[i - 1].from);
+            shot.transition =
+                in == Cut::Fade ? Transition::Type::Crossfade : Transition::Type::DipToBlack;
+            shot.transitionMs =
+                std::llround(std::min(700.0, 0.4 * std::min(before, toMs - fromMs)));
+        }
+        if (r.middle < p.to) {
+            // Fast and widening, then real time and closing in.
+            Shot second = shot;
+            shot.endMs = std::llround(midMs);
+            second.endMs = std::llround(toMs);
+            second.speed = r.second;
+            second.follows = true;
+            second.transition.reset();
+            if (!src.flat) {
+                shot.keys = {viewKey(0.0, 0.95), viewKey((midMs - fromMs) / 1000.0, 1.2)};
+                second.keys = {viewKey(0.0, 1.2), viewKey((toMs - midMs) / 1000.0, 0.85)};
+                swing(shot.keys, 0.22, in, swingSide(i), true);
+                swing(second.keys, 0.22, after, swingSide(i + 1), false);
+            }
+            out.shots.push_back(shot);
+            out.shots.push_back(second);
+        } else {
+            shot.endMs = std::llround(toMs);
+            if (!src.flat) {
+                shot.keys = bodyKeys(p.step.move, (toMs - fromMs) / 1000.0, i % 2 == 0);
+                swing(shot.keys, 0.22, in, swingSide(i), true);
+                swing(shot.keys, 0.22, after, swingSide(i + 1), false);
+            }
+            out.shots.push_back(shot);
+        }
+        // The date over a clip's first shot, after the title.
+        if (!style.dateText.isEmpty() && casting[i] != lastSource && toMs - fromMs >= 1200.0 &&
+            (i > 0 || options.title.trimmed().isEmpty()))
+            out.titles.push_back({qint64(std::llround(fromMs)), qint64(std::llround(toMs - fromMs)),
+                                  id("caption"), style.dateText});
+        lastSource = casting[i];
+    }
+
+    // The title over the opening, clear of the first cut after it.
+    const QString title = title::escapeBraces(options.title.trimmed());
+    if (!title.isEmpty()) {
+        int to = 0;
+        while (to < placed.size() && placed[to].to < std::max(4, openingBeats) &&
+               to + 1 < placed.size())
+            ++to;
+        const int end = placed[to].to;
+        const QStringList words = title.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        int at = 0;
+        if (style.wordByWord && words.size() >= 2 && words.size() <= 4 && end > words.size() + 1)
+            for (const QString &w : words) {
+                out.titles.push_back({qint64(std::llround(ms(at))),
+                                      qint64(std::llround(ms(at + 1) - ms(at))), style.titlePreset,
+                                      w});
+                ++at;
+            }
+        out.titles.push_back({qint64(std::llround(ms(at))), qint64(std::llround(ms(end) - ms(at))),
+                              style.titlePreset, title});
+    }
+    if (const QString endTitle = title::escapeBraces(options.endTitle.trimmed());
+        !endTitle.isEmpty()) {
+        const Placed &last = placed.last();
+        const double from = (ms(last.from) + ms(last.to)) / 2.0;
+        out.titles.push_back({qint64(std::llround(from)), qint64(std::llround(ms(last.to) - from)),
+                              style.titlePreset, endTitle});
+    }
+    return out;
+}
+
+} // namespace montage

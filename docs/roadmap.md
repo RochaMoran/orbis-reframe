@@ -516,12 +516,11 @@ each is in its document in [`formats/`](formats/README.md).
   noise filters as presets.
 - **Keyframes**: hold keys, a smooth curve through all keys (no overshoot on
   the field of view), a default easing for new keys.
-- **Move presets**: popular camera moves dropped on a clip as ordinary
-  keyframes -- spin, tiny planet out and back, planet spin, tunnel dive,
-  barrel roll, planet to globe, look back, drone pull-back, crash zoom,
-  pan sweep, tilt reveal, slow push-in, fisheye pop. Full turns need keys
-  that can turn more than half way round (intermediate keys first,
-  unwrapped angles later).
+- **Move presets**: built as the Templates tab (`src/core/Templates.*`), the
+  moves dropped on a clip as ordinary keyframes and templates made of a move,
+  a look, a title, a speed or a split. Still to come: planet to globe, tilt
+  reveal, fisheye pop; full turns that are one move between two keys
+  (unwrapped angles; today a full turn has keys on the way).
 - **Transitions**: more types -- dip to a colour, wipes (straight, clock,
   iris, barn door), a whip pan, push / slide, zoom blur, spin blur, luma
   fade, blur dissolve, flash and glitch; and 360 ones that move the view
@@ -588,7 +587,9 @@ Bigger, not researched far yet -- talk first.
   "Blur a plate…"; things fixed to the vehicle (speedometer, phone) stay put
   on the sphere with no tracking.
 - **AI quick edit** (a first cut made automatically, as an ordinary
-  editable timeline).
+  editable timeline): started as Create video (`src/core/Montage.*`), which
+  picks moments by the motion sensor and cuts them to a song's beat. Still to
+  come: picking by what the picture shows.
 - **AMD and Intel**: best-effort today; testing on real cards is welcome.
 - **Windows build**: cross-compiled with MinGW-w64, with the same bundled
   FFmpeg as the AppImage.

@@ -219,7 +219,11 @@ MotionTrack BuildMotion(const ImuTrack &track, const std::function<bool()> &stop
                     scaled({c1 * forward[0] + c2 * right[0], c1 * forward[1] + c2 * right[1],
                             c1 * forward[2] + c2 * right[2]},
                            -1.0));
+                const V3 ahead = forward; // the camera's own
                 forward = cross(meanUp, right);
+                out.travelYawDeg =
+                    std::atan2(dot(cross(ahead, forward), meanUp), dot(ahead, forward)) * 180.0 /
+                    3.14159265358979323846;
                 out.travelFit = fit;
             }
         }

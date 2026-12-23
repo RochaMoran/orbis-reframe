@@ -302,6 +302,10 @@ add_library(reframe_model STATIC
     src/core/OffsetTrack.h
     src/core/ReframeTrack.cpp
     src/core/ReframeTrack.h
+    src/core/Templates.cpp
+    src/core/Templates.h
+    src/core/Montage.cpp
+    src/core/Montage.h
     src/core/MotionTelemetry.cpp
     src/core/MotionTelemetry.h
     src/core/SourceTimeMap.cpp
@@ -524,6 +528,12 @@ if(FFMPEG_FOUND)
         src/ui/MainWindowExport.cpp
         src/ui/MainWindowTransitions.cpp
         src/ui/MainWindowEffects.cpp
+        src/ui/MainWindowTemplates.cpp
+        src/ui/MainWindowMontage.cpp
+        src/ui/MontageProject.cpp
+        src/ui/MontageProject.h
+        src/ui/CreateVideoDialog.cpp
+        src/ui/CreateVideoDialog.h
         src/ui/MainWindowSource.cpp
         src/ui/MainWindow.h
         src/ui/AudioPlayer.cpp
@@ -572,6 +582,10 @@ if(FFMPEG_FOUND)
         src/ui/TransitionsPanel.h
         src/ui/EffectsPanel.cpp
         src/ui/EffectsPanel.h
+        src/ui/TemplatePreview.cpp
+        src/ui/TemplatePreview.h
+        src/ui/TemplatesPanel.cpp
+        src/ui/TemplatesPanel.h
         src/ui/LookNames.h
         src/ui/ClipViewSource.cpp
         src/ui/ClipViewSource.h
@@ -1014,7 +1028,8 @@ endif()
 # the binaries directly).
 foreach(model_test clip_item_test timeline_test timeline_tracks_test stabilization_test
         project_test color_lut_test pane_layout_test guide_geometry_test view_projection_test
-        zip_reader_test telemetry_test open_range_test)
+        zip_reader_test telemetry_test open_range_test templates_test
+        montage_test)
     add_executable(${model_test} tests/${model_test}.cpp tests/support/ModelTest.h)
     target_include_directories(${model_test} PRIVATE tests)
     target_link_libraries(${model_test} PRIVATE reframe_model)
@@ -1086,6 +1101,15 @@ if(TARGET orbis_app)
     add_executable(playback_pace_test tests/playback_pace_test.cpp)
     target_link_libraries(playback_pace_test PRIVATE orbis_app)
     add_test(NAME playback_pace_test COMMAND playback_pace_test)
+
+    # A song's beats: click tracks at known tempos, and one read from a file.
+    add_executable(beats_test tests/beats_test.cpp)
+    target_link_libraries(beats_test PRIVATE orbis_app test_media)
+    add_test(NAME beats_test COMMAND beats_test)
+
+    # tools/make_montage: Create video from the command line, exported too.
+    add_executable(make_montage tools/make_montage/main.cpp)
+    target_link_libraries(make_montage PRIVATE orbis_app)
 
     # A clip at 16x exports every 16th frame of its 1x export. Needs a
     # hardware encoder (77, skipped, without).

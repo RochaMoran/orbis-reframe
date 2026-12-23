@@ -33,6 +33,7 @@ Insta360's trailer themselves, so they take `.insv` files only.
 | [`plate_scan`](#plate_scan) | scan for number plates, check the blur by eye | GPU, OpenCV, ncnn |
 | [`audio_filter_bench`](#audio_filter_bench) | try and score the audio noise filters | FFmpeg |
 | [`make_hlg_lut`](#make_hlg_lut) | regenerate the HLG to Rec.709 LUT the app ships | — |
+| [`make_montage`](#make_montage) | make a Create video montage, and its export, without the app | GPU, hw encoder for `--export` |
 
 "GPU" means the app's own requirements: Vulkan with video decode, plus
 FFmpeg. "OpenCV contrib" is `libopencv-contrib-dev`
@@ -708,4 +709,19 @@ an HLG clip with the new LUT.
 ```sh
 build/make_hlg_lut "resources/luts/HLG to Rec.709.cube"
 build/make_hlg_lut --check "resources/luts/HLG to Rec.709.cube"
+```
+
+## make_montage
+
+**File ▸ Create video…** without the window: the project it makes from some
+clips and a song, and with `--export` the video too. It prints which way each
+clip travels, the song's tempo, and every shot with its source time and speed.
+
+**When:** changing a style, the planner (`src/core/Montage.cpp`) or the beat
+finder. Look at the video on real clips; the tests only check that the cuts
+land on beats and inside the clips.
+
+```sh
+build/make_montage --out tmp/ride.orp --montage moto-hype --song song.mp3 \
+    --length 30 --title "SUNDAY RIDE" --export tmp/ride.mp4 clip1.insv clip2.insv
 ```

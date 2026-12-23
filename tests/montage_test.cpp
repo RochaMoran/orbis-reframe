@@ -1,0 +1,222 @@
+// Create video's planner (montage::plan): every style over one, two and many
+// clips, with and without a song -- the shots fill the video on its beats,
+// stay inside their clips, take the busy moments and skip gaps; the same seed
+// gives the same video and another a different one.
+
+#include "support/ModelTest.h"
+
+#include "Montage.h"
+#include "MotionTelemetry.h"
+#include "Templates.h"
+
+#include <QSet>
+
+using namespace montage;
+
+namespace {
+
+Song steadySong(double beatMs, int beats)
+{
+    Song s;
+    for (int i = 0; i < beats; ++i) {
+        s.beatsMs.push_back(300.0 + i * beatMs);
+        s.loudness.push_back(i < 40 ? 0.1f : 0.5f); // it gets going at beat 40
+    }
+    s.durationMs = qint64(300.0 + beats * beatMs);
+    return s;
+}
+
+QList<Source> clips(int n, qint64 ms = 60000)
+{
+    QList<Source> out;
+    for (int i = 0; i < n; ++i) {
+        Source s;
+        s.durationMs = ms;
+        s.fps = 59.94;
+        s.roadYawDeg = 10.0 * i;
+        out.push_back(s);
+    }
+    return out;
+}
+
+void checkPlan(const Plan &p, const QList<Source> &sources, const Song &song, const char *what)
+{
+    bool ok = !p.shots.isEmpty() && p.shots.last().endMs == p.lengthMs;
+    qint64 at = 0;
+    for (int i = 0; i < p.shots.size(); ++i) {
+        const Shot &s = p.shots[i];
+        const Source &src = sources[s.source];
+        ok = ok && s.endMs > at && s.inMs >= 0;
+        const double needMs = double(s.endMs - at) * s.speed;
+        ok = ok && double(s.inMs) + needMs <= double(src.durationMs) + 2.0;
+        ok = ok && s.speed >= ClipItem::kMinSpeed && s.speed <= ClipItem::kMaxSpeed;
+        ok = ok && (!s.follows || (i > 0 && p.shots[i - 1].source == s.source));
+        if (src.flat) {
+            ok = ok && s.keys.isEmpty() && !s.inset;
+        } else {
+            ok = ok && s.keys.size() >= 2 && s.keys.first().sec == 0.0 &&
+                 std::abs(s.keys.last().sec * 1000.0 - double(s.endMs - at)) < 2.0;
+            for (int k = 1; k < s.keys.size(); ++k)
+                ok = ok && s.keys[k].sec > s.keys[k - 1].sec;
+        }
+        if (!song.beatsMs.isEmpty()) { // each cut on a beat (or half way to the next)
+            double off = 1e9;
+            const double beat = song.beatsMs[1] - song.beatsMs[0];
+            for (double b : song.beatsMs)
+                for (double half : {0.0, beat / 2.0})
+                    off = std::min(off, std::abs(b + half - double(p.songInMs + s.endMs)));
+            ok = ok && off < 3.0;
+        }
+        at = s.endMs;
+    }
+    for (const Title &t : p.titles)
+        ok = ok && t.startMs >= 0 && t.spanMs > 0 && t.startMs + t.spanMs <= p.lengthMs + 1;
+    if (!ok)
+        std::printf("      %s\n", what);
+    CHECK(ok);
+}
+
+void testEveryStyle()
+{
+    CHECK(styles().size() == 5 && styles().first().id == QStringLiteral("moto-hype"));
+    for (const Style &style : styles()) {
+        for (const Step &s : style.opening + style.pattern + style.ending)
+            CHECK(s.move.isEmpty() || templates::findMove(s.move));
+        for (int n : {1, 2, 7, 40})
+            for (qint64 length : {15000, 30000, 60000})
+                for (int kind = 0; kind < 4; ++kind) {
+                    // None, a middling song, a fast and a slow one.
+                    const Song song = kind == 0   ? Song{}
+                                      : kind == 1 ? steadySong(468.75, 400)
+                                      : kind == 2 ? steadySong(300.0, 600)
+                                                  : steadySong(900.0, 300);
+                    QList<Source> sources = clips(n);
+                    if (n == 7)
+                        sources[3].flat = true;
+                    Options o;
+                    o.style = style.id;
+                    o.lengthMs = length;
+                    o.title = QStringLiteral("SUNDAY RIDE");
+                    o.endTitle = QStringLiteral("THE END");
+                    const Plan p = plan(sources, song, o);
+                    const QByteArray what = QStringLiteral("%1, %2 clips, %3 s, song %4")
+                                                .arg(style.id)
+                                                .arg(n)
+                                                .arg(length / 1000)
+                                                .arg(kind)
+                                                .toUtf8();
+                    checkPlan(p, sources, song, what.constData());
+                    CHECK(std::abs(p.lengthMs - length) < 2000);
+                }
+    }
+}
+
+void testMoments()
+{
+    // Two busy stretches, one marked; a gap where it would else look.
+    QList<Source> one = clips(1, 300000);
+    one[0].energy = QList<float>(600, 0.1f);
+    for (int i = 200; i < 260; ++i)
+        one[0].energy[i] = 2.0f;
+    one[0].marks = {200000};
+    Options o;
+    o.style = QStringLiteral("moto-hype");
+    o.lengthMs = 15000;
+    const Plan p = plan(one, steadySong(468.75, 400), o);
+    int busy = 0, marked = 0;
+    for (const Shot &s : p.shots) {
+        busy += s.inMs >= 97000 && s.inMs <= 131000;
+        marked += s.inMs <= 200000 && s.inMs >= 188000;
+    }
+    CHECK(busy >= 3 && marked >= 1);
+    one[0].gaps = {{90000, 140000}};
+    const Plan around = plan(one, steadySong(468.75, 400), o);
+    for (const Shot &s : around.shots)
+        CHECK(s.inMs >= 140000 || s.inMs < 90000);
+    // A view found dark isn't shown again near there.
+    QList<Source> dull = clips(1);
+    const Plan before = plan(dull, {}, o);
+    for (const Shot &s : before.shots)
+        dull[0].duds.push_back({s.inMs, s.yawDeg});
+    const Plan after = plan(dull, {}, o);
+    int again = 0;
+    for (int i = 0; i < before.shots.size() && i < after.shots.size(); ++i)
+        again += before.shots[i].inMs == after.shots[i].inMs;
+    CHECK(again <= 2);
+    // The music gets going at beat 40: the video starts just before it.
+    CHECK(p.songInMs > 300 + 28 * 468 && p.songInMs <= 300 + 40 * 469);
+}
+
+void testVersions()
+{
+    const QList<Source> sources = clips(5);
+    const Song song = steadySong(468.75, 400);
+    Options o;
+    o.style = QStringLiteral("moto-hype");
+    const auto starts = [&](unsigned seed) {
+        o.seed = seed;
+        QList<qint64> out;
+        for (const Shot &s : plan(sources, song, o).shots)
+            out << s.source * 1000000 + s.inMs;
+        return out;
+    };
+    CHECK(starts(0) == starts(0) && starts(3) == starts(3));
+    CHECK(starts(0) != starts(1) && starts(1) != starts(2));
+    // All the clips are in it.
+    QSet<int> seen;
+    o.seed = 0;
+    for (const Shot &s : plan(sources, song, o).shots)
+        seen.insert(s.source);
+    CHECK(seen.size() == 5);
+}
+
+void testOrder()
+{
+    Options o;
+    o.style = QStringLiteral("day-recap");
+    const Plan recap = plan(clips(6), steadySong(500.0, 400), o);
+    int last = -1;
+    for (const Shot &s : recap.shots) {
+        CHECK(s.source == last || s.source == last + 1);
+        last = s.source;
+    }
+    CHECK(last == 5);
+    o.style = QStringLiteral("road-trip");
+    last = 0;
+    for (const Shot &s : plan(clips(4), steadySong(500.0, 400), o).shots) {
+        CHECK(s.source >= last);
+        last = s.source;
+    }
+    // Clips too short to use are left out; none left, no video.
+    CHECK(plan(clips(3, 900), {}, o).shots.isEmpty());
+    CHECK(plan({}, {}, o).shots.isEmpty());
+}
+
+void testEnergy()
+{
+    orbiscore::MotionTrack t;
+    t.travelFit = 0.6;
+    t.travelYawDeg = 30.0;
+    for (int i = 0; i < 1500; ++i) { // standing, straight on, a corner
+        t.leanDeg.push_back(i < 500 ? 0.0f : i < 1000 ? float(std::sin(i * 0.1)) : 25.0f);
+        t.lateralG.push_back(i < 500 ? 0.0f : i < 1000 ? 0.03f : 0.4f);
+        t.forwardG.push_back(0.0f);
+    }
+    const MotionTelemetry m(t);
+    CHECK(m.travelYawDeg() == 30.0);
+    const QList<float> e = energyOf(m, 15000);
+    CHECK(e.size() == 30 && e[2] < 0.0f && e[14] >= 0.0f && e[14] < 0.5f && e[25] > 1.5f);
+    CHECK(energyOf(MotionTelemetry(), 15000).isEmpty());
+}
+
+} // namespace
+
+int main()
+{
+    testEveryStyle();
+    testMoments();
+    testVersions();
+    testOrder();
+    testEnergy();
+    return modeltest::finish("montage_test");
+}

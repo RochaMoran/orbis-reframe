@@ -46,14 +46,15 @@ follow a view, you set **reframe keyframes**, covered in
 ## The media sidebar
 
 The sidebar on the left of the viewport holds what you put on the
-timeline, on four tabs: **Media** (<img src="images/icons/tab-media.png" width="24" alt="">),
+timeline, on five tabs: **Media** (<img src="images/icons/tab-media.png" width="24" alt="">),
 the files you work with, **Overlays** (<img src="images/icons/tab-overlays.png" width="24" alt="">),
 ready-made titles to put over the video (see [Titles](titles.md)), **Transitions**
 (<img src="images/icons/tab-transitions.png" width="24" alt="">), to go
-over from one clip to the next at a cut (see [Transitions](transitions.md)), and
+over from one clip to the next at a cut (see [Transitions](transitions.md)),
 **Effects** (<img src="images/icons/tab-effects.png" width="24" alt="">), to
-change the look of a clip, such as a vignette (see [Effects](effects.md)). The icons along its
-top pick the tab. The `<` button at its top-left closes the
+change the look of a clip, such as a vignette (see [Effects](effects.md)), and **Templates** (a
+clapperboard), ready-made 360° edits and camera moves (see
+[Templates](templates.md)). The icons along its top pick the tab. The `<` button at its top-left closes the
 sidebar and leaves a slim strip at the window's edge; the `>` button on the
 strip opens it again. `Ctrl+B` does both. To make it wider or narrower,
 for example to read long file names, drag its right edge (the pointer

@@ -39,6 +39,9 @@ struct MotionTrack {
     // How well the turn rate follows the tilt about the fitted travel axis
     // (a correlation, 0..1); 0 when the camera's forward was taken.
     double travelFit = 0.0;
+    // The way it travels as a view's yaw, degrees: 0 the camera's own
+    // forward, positive to its left. 0 without a fit.
+    double travelYawDeg = 0.0;
 
     bool empty() const { return leanDeg.empty(); }
     size_t size() const { return leanDeg.size(); }

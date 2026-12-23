@@ -1,0 +1,93 @@
+#pragma once
+
+#include "ClipBackend.h"
+#include "RenderJobs.h"
+#include "../core/MediaPool.h"
+#include "../core/Montage.h"
+#include "../core/OutputSettings.h"
+#include "../core/SourceStitch.h"
+
+#include <QHash>
+#include <QList>
+#include <QString>
+#include <QStringList>
+
+#include <functional>
+#include <memory>
+
+class MotionTelemetry;
+class QImage;
+struct ClipItem;
+class Project;
+
+// Create video (montage::plan) between files and a project: reading what the
+// planner needs from the clips and the song, and putting its plan on a new
+// project's timeline.
+namespace montageproject {
+
+// Which way the camera was mounted: what "the road" is.
+enum class Facing {
+    Auto,  // from the motion: the way the vehicle travels
+    Road,  // the front lens looks ahead
+    Rider, // ... and back at the rider
+};
+
+struct Request {
+    QStringList files; // 360 clips and flat videos
+    QString song;      // empty: none
+    Facing facing = Facing::Auto;
+    OutputSettings output;
+    montage::Options options;
+};
+
+// What was read, one entry for each file that could be.
+struct Media {
+    struct File {
+        MediaItem item;
+        stitch::LensGuardProfiles lensGuards = stitch::LensGuardProfiles::all();
+        int audioStreams = 0;
+        montage::Source source;
+        // Its motion shows no vehicle's: carried by hand, or standing.
+        bool handheld = false;
+    };
+    QList<File> files;
+    MediaItem songItem;
+    montage::Song song;
+    QStringList refused; // "name: why"
+    // Files filmed so that the way they travel couldn't be told (Facing::
+    // Auto): taken as facing the road.
+    QStringList facingUnknown;
+};
+
+// A file's motion, waited for: null when it has none, or `progress` (0..1)
+// returned false.
+using ReadMotion = std::function<std::shared_ptr<const MotionTelemetry>(
+    const QString &path, const std::function<bool(double)> &progress)>;
+
+// Reads them all, in the order they were filmed (by name). Seconds per clip:
+// off the GUI thread. `progress` says what is read and how far it has come,
+// 0..1; false stops it, and the result is then without files.
+Media read(const Request &request, const ClipBackend &backend, const ReadMotion &motion,
+           const std::function<bool(const QString &label, double fraction)> &progress);
+
+// Looks at the picture in the middle of each shot the plan makes, and marks
+// those with nothing to see in them (montage::Source::duds) so that build()
+// takes others; a few rounds, as new shots are looked at too. `still` renders
+// one small, on the calling thread; a null picture counts as good. False when
+// `progress` stopped it.
+using Still = std::function<QImage(const ClipItem &clip, qint64 sourceMs, int width, int height)>;
+bool review(Media &media, const Request &request, const Still &still,
+            const std::function<bool(const QString &label, double fraction)> &progress);
+// Whether `picture` is worth showing: not nearly all dark, nor all one tone.
+bool worthSeeing(const QImage &picture);
+// The app's `still`, on the graphics card: steadied as the video will be, from
+// the files' IMU tracks (`tracks`), each file's stabilizer built once.
+Still stillRenderer(const renderjobs::Tracks &tracks);
+
+// Puts a video made from `media` on `project`, which is new and empty. False
+// when no file is long enough to use. `stitch` gives a file's stitch
+// settings (Project::setStitchDefaults); empty: the timeline's own.
+bool build(Project &project, const Media &media, const Request &request,
+           const std::function<SourceStitch(const Media::File &)> &stitch = {});
+
+} // namespace montageproject

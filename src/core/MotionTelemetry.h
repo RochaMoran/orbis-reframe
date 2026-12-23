@@ -30,6 +30,12 @@ public:
     explicit MotionTelemetry(orbiscore::MotionTrack track);
 
     bool isEmpty() const { return m_track.empty(); }
+    // The way the vehicle travels as a view's yaw, degrees
+    // (orbiscore::MotionTrack::travelYawDeg); nullopt where it wasn't found.
+    std::optional<double> travelYawDeg() const
+    {
+        return m_track.travelFit > 0.0 ? std::optional(m_track.travelYawDeg) : std::nullopt;
+    }
     // The values at `sourceMs` of the clip's video, nullopt where there's no
     // data.
     std::optional<Values> at(double sourceMs) const;

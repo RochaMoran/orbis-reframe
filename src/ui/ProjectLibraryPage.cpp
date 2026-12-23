@@ -226,6 +226,11 @@ ProjectLibraryPage::ProjectLibraryPage(ProjectLibrary *library, QWidget *parent)
         new QPushButton(theme::icon(QStringLiteral("file-plus-2")), tr("&New project…"), this);
     newProject->setObjectName(QStringLiteral("newProjectButton"));
     newProject->setDefault(true);
+    auto *createVideo =
+        new QPushButton(theme::icon(QStringLiteral("clapperboard")), tr("&Create video…"), this);
+    createVideo->setObjectName(QStringLiteral("createVideoButton"));
+    createVideo->setToolTip(tr("Make a short video from several clips, cut to a song"));
+    connect(createVideo, &QPushButton::clicked, this, &ProjectLibraryPage::createVideoRequested);
     connect(openOther, &QPushButton::clicked, this, &ProjectLibraryPage::openOtherRequested);
     connect(newProject, &QPushButton::clicked, this, &ProjectLibraryPage::newProjectRequested);
 
@@ -233,6 +238,7 @@ ProjectLibraryPage::ProjectLibraryPage(ProjectLibrary *library, QWidget *parent)
     header->addWidget(title);
     header->addStretch(1);
     header->addWidget(openOther);
+    header->addWidget(createVideo);
     header->addWidget(newProject);
 
     m_list = new ProjectCardList(this);

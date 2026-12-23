@@ -36,6 +36,8 @@
 #include "TitlePresets.h"
 #include "TitlesPanel.h"
 #include "TransitionsPanel.h"
+#include "TemplatesPanel.h"
+#include "CreateVideoDialog.h"
 #include "UntestedCameraNotice.h"
 #include "WaveformCache.h"
 #include "panels/MediaInfoPanel.h"
@@ -48,6 +50,7 @@
 #include "../core/MediaPool.h"
 #include "../core/LookPresets.h"
 #include "../core/Project.h"
+#include "../core/Templates.h"
 #include "../core/ProjectFolder.h"
 #include "../core/Timeline.h"
 #include "../render/EquirectViewportWindow.h"
@@ -2973,6 +2976,91 @@ void testSplitPaneKeyCopyPaste(const Ctx &c)
     settle(c);
 }
 
+// Templates: each one and each camera move goes on the clip at the playhead
+// and comes off with a single undo; what the bigger ones set; and a clip end
+// with no room is refused.
+void testTemplates(const Ctx &c)
+{
+    QAction *undo = action(c, "undoAction");
+    auto *panel = c.w->findChild<TemplatesPanel *>();
+    CHECK(panel && undo);
+    if (!panel || !undo || c.timeline->count() < 1)
+        return;
+    settle(c);
+    CHECK(seekTo(c, 0));
+    settle(c);
+    const auto now = [&]() -> const ClipItem & { return c.timeline->clipAt(0); };
+    const ClipItem before = now();
+    const int tracks = c.timeline->trackCount();
+    const auto same = [&] {
+        return now().reframe.keyTimes() == before.reframe.keyTimes() &&
+               now().panes[0].keyTimes() == before.panes[0].keyTimes() &&
+               now().split == before.split && now().speed == before.speed &&
+               now().effects == before.effects && now().stabilization == before.stabilization &&
+               c.timeline->trackCount() == tracks;
+    };
+    const auto apply = [&](const QString &id) {
+        emit panel->applyRequested(id, 1.0);
+        QCoreApplication::processEvents();
+    };
+    const auto takeBack = [&](const QString &id) {
+        settle(c);
+        undo->trigger();
+        settle(c);
+        if (!same())
+            std::printf("      after %s\n", qPrintable(id));
+        CHECK(same());
+        CHECK(seekTo(c, 0));
+        settle(c);
+    };
+    QStringList ids;
+    for (const templates::Template &t : templates::all())
+        ids << t.id;
+    for (const templates::Move &m : templates::moves())
+        ids << m.id;
+    for (const QString &id : ids) {
+        apply(id);
+        if (same())
+            std::printf("      nothing done by %s\n", qPrintable(id));
+        CHECK(!same());
+        takeBack(id);
+    }
+
+    apply(QStringLiteral("reaction-ride"));
+    CHECK(now().split.layout == pane::Layout::Inset && !now().panes[0].isEmpty());
+    CHECK(now().stabilization.mode != orbiscore::StabMode::Off);
+    takeBack(QStringLiteral("reaction-ride"));
+
+    apply(QStringLiteral("hyper-ride"));
+    CHECK(now().speed == 8.0);
+    for (int i = 0; i < c.timeline->trackCount(); ++i)
+        for (const TrackClip &a : c.timeline->trackAt(i).clips)
+            CHECK(a.linkedClipId != now().id || a.muted);
+    CHECK(!now().reframe.isEmpty() && now().reframe.keys().last().timeMs == now().trimOutMs);
+    takeBack(QStringLiteral("hyper-ride"));
+
+    // A title from it, over the clip's start.
+    apply(QStringLiteral("planet-intro"));
+    bool title = false;
+    for (int i = 0; i < c.timeline->trackCount(); ++i)
+        for (const TrackClip &a : c.timeline->trackAt(i).clips)
+            title =
+                title || (a.title && a.title->text == QStringLiteral("MY RIDE") && a.startMs == 0 &&
+                          a.timelineDurationMs() <= now().timelineDurationMs());
+    CHECK(title);
+    takeBack(QStringLiteral("planet-intro"));
+
+    // At the clip's end there's no room for a move from the playhead.
+    CHECK(seekTo(c, now().timelineDurationMs() - 50));
+    settle(c);
+    apply(QStringLiteral("spin"));
+    CHECK(same());
+    if (auto *sidebar = c.w->findChild<SettingsSidebar *>())
+        sidebar->setCurrentIndex(SettingsSidebar::VideoTab); // a title opened its own
+    CHECK(seekTo(c, 0));
+    settle(c);
+}
+
 // Effects: the Effects tab's Add puts a vignette on the clip at the
 // playhead, the Video tab's Effects section showing it and the viewport
 // drawing it; the section edits it and turns it off; a drop onto the other
@@ -5243,6 +5331,11 @@ void testSingleClickDesktop()
         check(&effects, "effectList", &EffectsPanel::addEffectRequested);
         check(&effects, "lookList", &EffectsPanel::addEffectRequested);
     }
+    {
+        TemplatesPanel templates;
+        check(&templates, "templateList", &TemplatesPanel::applyRequested);
+        check(&templates, "moveList", &TemplatesPanel::applyRequested);
+    }
 }
 
 // Save As into a project folder takes the clips' LUTs and looks along, each
@@ -5603,6 +5696,94 @@ void testLateImportAsksAgain(const Ctx &c)
 
     pool->remove({late, lateOpen});
     CHECK(c.project->save(current));
+}
+
+// Create video: from the clips picked and a song, a new project of its own
+// opens with the whole montage on the timeline -- cut to the song's length,
+// keyed, titled, saved -- the clips' own sound off under it; Another version
+// makes a different one beside it, and Cancel nothing.
+void testCreateVideo(const Ctx &c)
+{
+    std::printf("  create video\n");
+    CHECK(c.project->save(c.project->filePath()));
+    const QString before = c.project->filePath();
+    QAction *again = action(c, "anotherVersionAction");
+    CHECK(again && !again->isEnabled());
+    whenDialog([](QWidget *w) { static_cast<QDialog *>(w)->reject(); });
+    trigger(c, "createVideoAction");
+    CHECK(c.project->filePath() == before);
+
+    // Which pictures a shot is given up for: the dark, one tone, not a view.
+    QImage view(64, 64, QImage::Format_RGB32);
+    view.fill(QColor(20, 20, 20));
+    CHECK(!montageproject::worthSeeing(view));
+    view.fill(QColor(140, 140, 140));
+    CHECK(!montageproject::worthSeeing(view));
+    for (int y = 32; y < 64; ++y)
+        for (int x = 0; x < 64; ++x)
+            view.setPixelColor(x, y, QColor(60, 70, 60));
+    CHECK(montageproject::worthSeeing(view) && montageproject::worthSeeing(QImage()));
+
+    const QString song = QDir(c.dir).filePath(QStringLiteral("song.wav"));
+    testmedia::writeWav(song.toStdString(), 40 * testmedia::kWavRate, [](int i) {
+        const double in = std::fmod(double(i) / testmedia::kWavRate, 0.5);
+        return 0.7 * std::exp(-in * 18.0) * std::sin(2.0 * M_PI * 60.0 * in);
+    });
+    const QString other = QDir(c.dir).filePath(QStringLiteral("VID_20260101_140000_00_004.insv"));
+    writeFile(other);
+    whenDialog([&](QWidget *w) {
+        auto *dialog = qobject_cast<CreateVideoDialog *>(w);
+        CHECK(dialog);
+        if (!dialog)
+            return static_cast<QDialog *>(w)->reject();
+        montageproject::Request r = dialog->request();
+        r.files = QStringList{c.clipA, other, c.mp4};
+        r.song = song;
+        r.options.style = QStringLiteral("moto-hype");
+        r.options.lengthMs = 15000;
+        r.options.title = QStringLiteral("SUNDAY RIDE");
+        r.output.aspect = OutputSettings::Aspect::Portrait9x16;
+        dialog->setRequest(r);
+        const montageproject::Request got = dialog->request();
+        CHECK(got.files.size() == 3 && got.song == song && got.options.lengthMs == 15000);
+        CHECK(got.output.width == 1080 && got.output.height == 1920);
+        dialog->accept();
+    });
+    trigger(c, "createVideoAction");
+    const QString first = c.project->filePath();
+    CHECK(first != before && QFile::exists(first) && !c.project->modified());
+    CHECK(c.project->output().height == 1920);
+    CHECK(c.timeline->count() >= 8);
+    CHECK(std::abs(c.timeline->totalDurationMs() - 15000) < 1100);
+    int keyed = 0, songs = 0;
+    bool title = false;
+    for (int i = 0; i < c.timeline->count(); ++i)
+        keyed += !c.timeline->clipAt(i).reframe.isEmpty();
+    CHECK(keyed >= 5);
+    for (int i = 0; i < c.timeline->trackCount(); ++i) {
+        const Track &t = c.timeline->trackAt(i);
+        CHECK(!t.isStreamTrack() || t.muted);
+        for (const TrackClip &a : t.clips) {
+            title = title || (a.title && a.title->text == QLatin1String("SUNDAY RIDE"));
+            if (a.sourcePath != song)
+                continue;
+            ++songs;
+            CHECK(a.startMs == 0 && std::abs(a.endMs() - c.timeline->totalDurationMs()) <= 40);
+        }
+    }
+    CHECK(title && songs == 1);
+
+    const auto cuts = [&] {
+        QList<qint64> out;
+        for (int i = 0; i < c.timeline->count(); ++i)
+            out << c.timeline->clipAt(i).trimInMs;
+        return out;
+    };
+    const QList<qint64> one = cuts();
+    CHECK(again && again->isEnabled());
+    trigger(c, "anotherVersionAction");
+    CHECK(c.project->filePath() != first && QFile::exists(first));
+    CHECK(cuts() != one);
 }
 
 // A new project starts from scratch: the settings shown for the last
@@ -6081,6 +6262,7 @@ int main(int argc, char **argv)
             testSplitScreen(c);
             testSplitPaneKeyCopyPaste(c);
             testEffects(c);
+            testTemplates(c);
             testDuplicateClip(c);
             testMediaPool(c);
             testDeleteKeyFollowsFocus(c);
@@ -6119,6 +6301,7 @@ int main(int argc, char **argv)
             testCloseWithChanges(c);
             testNewProject(c);
             testLateImportAsksAgain(c);
+            testCreateVideo(c);
             testNewProjectResets(c);
             testNaturalReachesViewport(c);
             testPitchOverTheTop(c);

@@ -78,6 +78,10 @@ class TitleLookPanel;
 class TitleTextPanel;
 class TransitionsPanel;
 class EffectsPanel;
+class TemplatesPanel;
+namespace montageproject {
+struct Request;
+}
 class ClipEffectsPanel;
 class TransitionPanel;
 class SettingsSidebar;
@@ -195,6 +199,19 @@ private:
     // zip with them), copy it into the project's looks/, make it clip
     // `clipId`'s look. Nothing changes when the user cancels.
     void loadLook(int clipId);
+    // MainWindowTemplates.cpp: put the template or camera move `id` names on
+    // the clip at the playhead, its move's length times `lengthFactor` -- one
+    // undo step. Refused, with a notice, where it can't go.
+    void connectTemplates();
+    void applyTemplate(const QString &id, double lengthFactor);
+    // MainWindowMontage.cpp: File ▸ Create video… asks for clips, a song and a
+    // style, and opens a new project with a video made from them
+    // (montageproject); Another version makes the last one again with other
+    // moments.
+    void createVideo();
+    void createVideoAgain();
+    void makeVideo(const montageproject::Request &request);
+    void updateMontageActions();
     void connectMeasurements();
     void connectPrivacy();
     void connectTransitions();
@@ -517,7 +534,8 @@ private:
     // A new title at `atMs` (clamped to the timeline) on overlay track
     // `trackId` if it has room there (else the first that has, else a new
     // one), selected, with the Picture in picture tab showing to edit it.
-    void addTitle(int trackId, qint64 atMs, const QString &presetId);
+    // `spanMs` long (0: a title's usual length). Returns the clip's id, or 0.
+    int addTitle(int trackId, qint64 atMs, const QString &presetId, qint64 spanMs = 0);
     // The overlay clips to playback's InsetFeed.
     void pushInsetsToController();
     // What the titles' fields and the gauges read from the main track's
@@ -745,6 +763,10 @@ private:
     TitlesPanel *m_titlesPanel = nullptr;
     TransitionsPanel *m_transitionsPanel = nullptr;
     EffectsPanel *m_effectsPanel = nullptr;
+    TemplatesPanel *m_templatesPanel = nullptr;
+    // What the last Create video was asked for, this session; null: none yet.
+    std::unique_ptr<montageproject::Request> m_montage;
+    QAction *m_anotherVersionAction = nullptr;
     MediaImporter *m_mediaImport = nullptr; // Import files… / folder…, drops, Locate file…
     QList<QShortcut *> m_editorShortcuts;
     QActionGroup *m_previewSize = nullptr;

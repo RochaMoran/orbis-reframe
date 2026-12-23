@@ -460,7 +460,7 @@ exports you save yourself, it only writes:
   and the projects folder. Deleting it empties the list (projects in the
   projects folder still show up); no project is deleted.
 - `~/.config/orbis-reframe/orbis-reframe.conf`: your settings, such as the
-  theme, the window's size and layout, and which startup warnings,
+  theme, the language, the window's size and layout, and which startup warnings,
   untested-camera and untested-mode notices you've chosen not to see again.
   Delete it to go back to the defaults.
 

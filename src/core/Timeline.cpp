@@ -1299,10 +1299,15 @@ bool Timeline::setTrackName(int trackId, const QString &name)
         return false;
     const QString old = t->name;
     t->name = n;
+    // The name it was given, in the app's language or, from a project made in
+    // English, as it was then.
+    const auto givenName = [&old](const QString &name) {
+        return name == tr("%1 audio").arg(old) || name == QStringLiteral("%1 audio").arg(old);
+    };
     if (t->kind == Track::Kind::Video)
         for (Track &s : m_tracks)
             if (s.role == Track::Role::OverlayAudio && s.ownerTrackId == trackId &&
-                s.name == tr("%1 audio").arg(old))
+                givenName(s.name))
                 s.name = tr("%1 audio").arg(n);
     emit tracksChanged();
     return true;

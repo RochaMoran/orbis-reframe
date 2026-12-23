@@ -35,7 +35,7 @@
 namespace montageproject {
 namespace {
 
-QString tr(const char *text) { return QCoreApplication::translate("MontageProject", text); }
+QString tr(const char *text) { return QCoreApplication::translate("montageproject", text); }
 
 // How steady the clips are held: Lean follow, as the templates.
 constexpr float kSteady = 0.6f;

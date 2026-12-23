@@ -4496,6 +4496,17 @@ void testViewMenu(const Ctx &c)
     trigger(c, "theme_ember_Action");
     CHECK(settings.value(QStringLiteral("ui/theme")).toString() == QLatin1String("ember"));
 
+    // Language: kept for the next start, which it offers; nothing to restart
+    // for when it is the one running (English, in the tests).
+    if (QAction *a = action(c, "languageAutomaticAction"))
+        CHECK(a->isChecked());
+    answerMessageBox(QStringLiteral("Later"), QStringLiteral("Español"));
+    trigger(c, "language_es_Action");
+    CHECK(settings.value(QStringLiteral("ui/language")).toString() == QLatin1String("es"));
+    trigger(c, "language_en_Action");
+    CHECK(settings.value(QStringLiteral("ui/language")).toString() == QLatin1String("en"));
+    settings.remove(QStringLiteral("ui/language"));
+
     // Preview size: a part of the project's stitch settings, undoable.
     QList<QAction *> sizes;
     for (QAction *a : c.w->findChildren<QAction *>())

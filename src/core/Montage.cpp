@@ -22,7 +22,7 @@ namespace {
 using templates::MoveKey;
 using Ease = keytrack::Ease;
 
-QString tr(const char *text) { return QCoreApplication::translate("Montage", text); }
+QString tr(const char *text) { return QCoreApplication::translate("montage", text); }
 QString id(const char *text) { return QString::fromLatin1(text); }
 
 // How far round a dud its view is taken to be no better.

@@ -28,7 +28,7 @@ namespace {
 
 using title::Design;
 
-QString tr(const char *text) { return QCoreApplication::translate("TitleDesign", text); }
+QString tr(const char *text) { return QCoreApplication::translate("titledesign", text); }
 
 // --- Movement ---------------------------------------------------------------
 

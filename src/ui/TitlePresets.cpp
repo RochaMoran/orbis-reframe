@@ -10,7 +10,7 @@
 namespace titlepresets {
 namespace {
 
-QString tr(const char *text) { return QCoreApplication::translate("TitlePresets", text); }
+QString tr(const char *text) { return QCoreApplication::translate("titlepresets", text); }
 
 inset::Look at(float x, float y, float size)
 {

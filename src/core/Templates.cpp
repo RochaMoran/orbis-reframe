@@ -16,7 +16,7 @@ constexpr double kDegToRad = std::numbers::pi / 180.0;
 using Ease = keytrack::Ease;
 using Shape = MoveKey::Shape;
 
-QString tr(const char *text) { return QCoreApplication::translate("Templates", text); }
+QString tr(const char *text) { return QCoreApplication::translate("templates", text); }
 
 // Whole quarter turns, `turn` degrees in all of yaw or roll, from `startSec`
 // on: a view turns the shorter way between two keys, so a full turn needs

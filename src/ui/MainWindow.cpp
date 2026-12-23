@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "AppLanguage.h"
 #include "AppSettings.h"
 #include "Theme.h"
 
@@ -3211,7 +3212,39 @@ void MainWindow::setupViewMenu()
         appSettings().setValue(QStringLiteral("ui/theme"), id);
     });
 
+    setupLanguageMenu(viewMenu);
     setupGraphicsCardMenu(viewMenu);
+}
+
+void MainWindow::setupLanguageMenu(QMenu *viewMenu)
+{
+    // Per user, like the theme, and on the start screen too. Checked is what
+    // the next start takes, which may not be what is shown now.
+    QMenu *menu = viewMenu->addMenu(tr("&Language"));
+    menu->setObjectName(QStringLiteral("languageMenu"));
+    auto *group = new QActionGroup(menu);
+    const QString saved = language::saved();
+    const auto add = [&](const QString &text, const QString &id, const QString &name) {
+        QAction *a = menu->addAction(text);
+        a->setObjectName(name);
+        a->setData(id);
+        a->setCheckable(true);
+        a->setChecked(id == saved);
+        group->addAction(a);
+    };
+    add(tr("&Automatic (%1)").arg(language::byId(language::automatic()).name), QString(),
+        QStringLiteral("languageAutomaticAction"));
+    menu->addSeparator();
+    // Each in its own language, so it can be found from any of them.
+    for (const language::Language &l : language::all())
+        add(l.name, l.id, QStringLiteral("language_%1_Action").arg(l.id));
+    connect(group, &QActionGroup::triggered, this, [this](QAction *a) {
+        language::save(a->data().toString());
+        const QString next = language::nextStart();
+        if (next != language::current())
+            offerRestart(tr("Language"), tr("orbis-reframe changes to %1 when it starts again.")
+                                             .arg(language::byId(next).name));
+    });
 }
 
 void MainWindow::setupGraphicsCardMenu(QMenu *viewMenu)
@@ -3287,10 +3320,13 @@ void MainWindow::pickGraphicsCard(QAction *action)
     const core::GpuInfo *now = choice.best();
     if (!next || (now && next->uuid == now->uuid))
         return; // nothing changes at the next start
-    QMessageBox box(QMessageBox::Question, tr("Graphics card"),
-                    tr("orbis-reframe changes to %1 when it starts again.")
-                        .arg(QString::fromStdString(next->name)),
-                    QMessageBox::NoButton, this);
+    offerRestart(tr("Graphics card"), tr("orbis-reframe changes to %1 when it starts again.")
+                                          .arg(QString::fromStdString(next->name)));
+}
+
+void MainWindow::offerRestart(const QString &title, const QString &text)
+{
+    QMessageBox box(QMessageBox::Question, title, text, QMessageBox::NoButton, this);
     QPushButton *restart = box.addButton(tr("&Restart now"), QMessageBox::AcceptRole);
     box.addButton(tr("&Later"), QMessageBox::RejectRole);
     box.setDefaultButton(restart);

@@ -13,7 +13,7 @@ namespace untestedcamera {
 
 namespace {
 
-QString tr(const char *text) { return QCoreApplication::translate("UntestedCameraNotice", text); }
+QString tr(const char *text) { return QCoreApplication::translate("untestedcamera", text); }
 
 const QString kHiddenKey = QStringLiteral("untestedCameras/hidden");
 

@@ -13,6 +13,7 @@
 #include <QVulkanInstance>
 #include <QWidget>
 
+#include "AppLanguage.h"
 #include "AppSettings.h"
 #include "GpuSetting.h"
 #include "MainWindow.h"
@@ -315,6 +316,10 @@ int main(int argc, char *argv[])
     // directory (~/.cache/orbis-reframe).
     QApplication::setApplicationName(QStringLiteral("orbis-reframe"));
     QApplication::setApplicationVersion(QString::fromUtf8(core::version::string()));
+
+    // The language, before any text is made: lists such as the themes and the
+    // title designs are filled once, in the language there is then.
+    language::installAtStartup(app);
 
     // The theme: palette and stylesheet from one set of colour tokens
     // (Theme.h). No system theme under the target Wayland / Sway setup; the

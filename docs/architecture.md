@@ -57,6 +57,12 @@ discussion in an issue first, not a pull request.
   `std::to_chars` or `QString::number` anyway, so it holds in the tools,
   the tests and any other host. Numbers shown to people go through
   `QLocale`, which still follows the user's language.
+- **Texts people see are translated**: English in the source, inside
+  `tr()` (in a namespace, a helper whose context is the namespace's name,
+  which is how `lupdate` files it), and a translation per language in
+  `resources/i18n/` that `ui/AppLanguage` loads before any other text is
+  made. Nothing decides by a shown text: what a project stores is an id, or
+  a name the user may change.
 - **Export is a flat reframe**: the product is the flat video you steer
   through the sphere. Full 360 (equirect) export is ruled out.
 - **Colour conversion is the clip's LUT**: log and HDR footage is converted

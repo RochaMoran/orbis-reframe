@@ -58,31 +58,32 @@ QString shortenedNote(const Timeline &timeline, const Transition &t)
         return {};
     if (!timeline.clipById(t.leftClipId) || !timeline.clipById(t.rightClipId))
         return {};
-    const auto tr = [](const char *s) { return QCoreApplication::translate("MainWindow", s); };
     QString why;
     switch (span.limit) {
     case Timeline::TransitionSpan::Limit::FootageBefore:
-        why = span.plays() ? tr("there isn't more footage past the end of %1, the clip before "
-                                "the cut.")
-                           : tr("%1, the clip before the cut, runs to the end of its "
-                                "recording: trim its end earlier to make room.");
+        why = span.plays()
+                  ? MainWindow::tr("there isn't more footage past the end of %1, the clip before "
+                                   "the cut.")
+                  : MainWindow::tr("%1, the clip before the cut, runs to the end of its "
+                                   "recording: trim its end earlier to make room.");
         why = why.arg(clipName(timeline, t.leftClipId));
         break;
     case Timeline::TransitionSpan::Limit::FootageAfter:
-        why = span.plays() ? tr("there isn't more footage before the start of %1, the clip "
-                                "after the cut.")
-                           : tr("%1, the clip after the cut, starts at the start of its "
-                                "recording: trim its start later to make room.");
+        why = span.plays()
+                  ? MainWindow::tr("there isn't more footage before the start of %1, the clip "
+                                   "after the cut.")
+                  : MainWindow::tr("%1, the clip after the cut, starts at the start of its "
+                                   "recording: trim its start later to make room.");
         why = why.arg(clipName(timeline, t.rightClipId));
         break;
     case Timeline::TransitionSpan::Limit::ClipLength:
-        why = tr("it can take at most half of the shorter clip.");
+        why = MainWindow::tr("it can take at most half of the shorter clip.");
         break;
     case Timeline::TransitionSpan::Limit::None:
         break;
     }
-    return span.plays() ? tr("Plays %1: %2").arg(seconds(span.durationMs), why)
-                        : tr("Doesn't play: %1").arg(why);
+    return span.plays() ? MainWindow::tr("Plays %1: %2").arg(seconds(span.durationMs), why)
+                        : MainWindow::tr("Doesn't play: %1").arg(why);
 }
 
 } // namespace

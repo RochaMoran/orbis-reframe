@@ -737,7 +737,7 @@ ReframeExportController::ClipJob clipJob(const ClipItem &c, const Timeline &time
 QList<MissingSource> missingSources(const Timeline &timeline, MissingFor which)
 {
     const auto tr = [](const char *text) {
-        return QCoreApplication::translate("RenderJobs", text);
+        return QCoreApplication::translate("renderjobs", text);
     };
     QList<MissingSource> out;
     const auto add = [&out](const QString &path, const QString &place, bool part = false) {
@@ -794,7 +794,7 @@ QStringList missingSourceLines(const Timeline &timeline, MissingFor which, const
 QString missingMediaAdvice(const Timeline &timeline, MissingFor which)
 {
     const auto tr = [](const char *text) {
-        return QCoreApplication::translate("RenderJobs", text);
+        return QCoreApplication::translate("renderjobs", text);
     };
     bool files = false, parts = false;
     for (const MissingSource &m : missingSources(timeline, which))

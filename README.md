@@ -268,6 +268,7 @@ no closed-source dependencies.
   collapsible sections, a player bar under the video, and the timeline
   across the full window.
 - Three themes: Ember, Light and Neutral dark.
+- In English or Spanish (View ▸ Language).
 - A **clip report** (File ▸ Clip report…, or `--clip-report` on the command
   line) describes a recording for a problem report: its files, metadata,
   what the app made of it and its telemetry, with optional measurements and

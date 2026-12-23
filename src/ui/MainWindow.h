@@ -603,7 +603,11 @@ private:
     void setupViewMenu();
     // View ▸ Graphics card (gpusetting): Automatic or one of the GPUs, from
     // the next start, with an offer to restart now.
+    void setupLanguageMenu(QMenu *viewMenu);
     void setupGraphicsCardMenu(QMenu *viewMenu);
+    // What was just picked in the View menu needs a new start: asks, and
+    // restarts with the open project.
+    void offerRestart(const QString &title, const QString &text);
     void pickGraphicsCard(QAction *action);
     void updatePreviewMenu(const stitch::PreviewStitchConfig &cfg);
     // The project's preview config as playback takes it: with the app's

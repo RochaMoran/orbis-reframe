@@ -713,6 +713,8 @@ if(FFMPEG_FOUND)
         src/ui/SystemCheck.h
         src/ui/Theme.cpp
         src/ui/Theme.h
+        src/ui/AppLanguage.cpp
+        src/ui/AppLanguage.h
         src/ui/UntestedCameraNotice.cpp
         src/ui/UntestedCameraNotice.h
         src/ui/GpuSetting.cpp
@@ -1167,6 +1169,17 @@ set_target_properties(theme_test PROPERTIES AUTOMOC ON AUTORCC ON)
 target_include_directories(theme_test PRIVATE src/ui)
 target_link_libraries(theme_test PRIVATE Qt6::Widgets)
 add_test(NAME theme_test COMMAND theme_test)
+
+# The app's language: which one a start takes, and that each translation is
+# whole, keeps its texts' placeholders and matches the .qm the app loads.
+add_executable(language_test tests/language_test.cpp src/ui/AppLanguage.cpp
+    src/ui/AppLanguage.h resources/resources.qrc)
+set_target_properties(language_test PROPERTIES AUTORCC ON)
+target_include_directories(language_test PRIVATE src/ui)
+target_link_libraries(language_test PRIVATE Qt6::Core)
+target_compile_definitions(language_test PRIVATE
+    ORBIS_I18N_DIR="${CMAKE_CURRENT_SOURCE_DIR}/resources/i18n")
+add_test(NAME language_test COMMAND language_test)
 
 # Qt Test (QTest, QSignalSpy) is optional: the tests below use it, the ones
 # above run without it.

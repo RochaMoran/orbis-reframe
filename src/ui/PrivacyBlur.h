@@ -30,6 +30,14 @@ public:
     // "Blur number plates" on) and the ones blurred by hand either way; empty
     // when none.
     stitch::BlurQuadsFn blurFor(const ClipItem &c) const;
+    // The source time from which `c`'s plates have been looked for: its
+    // in-point, or the frame before it where the scan (with "Blur number
+    // plates" on) has that frame and every plate followed by hand to the
+    // clip's start was followed to it.
+    qint64 blurredFromMs(const ClipItem &c) const;
+    // Where a scan or a follow of `c` from source time `fromMs` on starts: a
+    // frame earlier, for blurredFromMs.
+    static qint64 lookFromMs(const ClipItem &c, qint64 fromMs);
     // Hand playback every timeline clip's blur (blurFor, per clip id, as two
     // clips of one file may differ) and, with `showRegions`, the outlines
     // "Show regions" draws.

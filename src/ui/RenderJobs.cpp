@@ -703,6 +703,7 @@ ReframeExportController::ClipJob clipJob(const ClipItem &c, const Timeline &time
     job.speed = c.speed;
     job.colorGrade = c.renderGrade();
     job.blur = privacy.blurFor(c);
+    job.blurFromMs = privacy.blurredFromMs(c);
     job.lensGuard = c.sourceStitch.lensGuard;
     job.lensCalibration = c.sourceStitch.lensCalibration;
     job.stitchMethod = c.sourceStitch.stitchMethod;

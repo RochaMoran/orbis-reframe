@@ -138,6 +138,10 @@ public:
         // stitch (IStitchSource::SetBlurQuads); empty => none. Safe to call
         // from the export thread (captures its scan).
         stitch::BlurQuadsFn blur;
+        // The source time the blur's plates have been looked for from: the
+        // in-point, or a frame before it, which the export can show with an
+        // in-point between two frames. None: the in-point.
+        std::optional<qint64> blurFromMs;
         // Split screen (ClipItem::split): the picture in panes,
         // pane::rects(split, the output size). Pane 0's view is poseAt's,
         // the others' panePoseAt(sourceMs, pane, pose) (prefilled with a

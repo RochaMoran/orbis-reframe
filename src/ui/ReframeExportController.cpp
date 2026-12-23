@@ -546,11 +546,12 @@ void ReframeExportController::run(const Request &req)
         // nearest to that time can be the one just before it -- at the
         // in-point too, which can lie between two frames. Never read, it would
         // be stood in for by the next one, shown twice. Frames the output
-        // doesn't take are dropped. A clip with the privacy blur never starts
-        // before its in-point: its plates are looked for from there on, and
-        // the frame before would show them.
-        const qint64 readFromMs = std::max<qint64>(
-            c.blur ? c.trimInMs : 0, qint64(std::floor(targetSrcUs(skip[i]) / 1000.0 - srcHalfMs)));
+        // doesn't take are dropped. A clip with the privacy blur starts no
+        // earlier than its plates have been looked for (ClipJob::blurFromMs):
+        // a frame before that would show them.
+        const qint64 readFromMs =
+            std::max<qint64>(c.blur ? c.blurFromMs.value_or(c.trimInMs) : 0,
+                             qint64(std::floor(targetSrcUs(skip[i]) / 1000.0 - srcHalfMs)));
         const qint64 readToMs =
             limit[i] < frames[i]
                 ? std::min<qint64>(

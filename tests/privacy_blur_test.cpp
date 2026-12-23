@@ -52,6 +52,55 @@ orbiscore::BlurQuad quadAround(float x)
     return q;
 }
 
+privacy::PlateScan makeScan(int64_t fromMs, int64_t toMs);
+
+// Whether the frame before an in-point between two frames was looked at for
+// plates: only then may the export show it.
+void testBlurredFrom(const QString &dir)
+{
+    const QString source = dir + "/from.insv";
+    {
+        QFile f(source);
+        CHECK(f.open(QIODevice::WriteOnly) && f.write("not a real clip") > 0);
+    }
+    PrivacyBlur pb;
+    pb.scans().setDirectory(dir);
+    ClipItem c;
+    c.sourcePath = source;
+    c.trimInMs = 1010; // frames at 1000 and 1033
+    c.trimOutMs = 2000;
+    c.fps = 30.0;
+    c.blurPlates = true;
+    CHECK(pb.blurredFromMs(c) == 1010); // no scan
+    c.plateScan = "from1";
+    CHECK(pb.scans().store(source, c.plateScan, makeScan(1033, 2000))); // from the in-point
+    CHECK(pb.blurredFromMs(c) == 1010);
+    c.plateScan = "from2";
+    CHECK(pb.scans().store(source, c.plateScan, makeScan(1000, 2000))); // a frame earlier
+    CHECK(pb.blurredFromMs(c) <= 1000 && pb.blurredFromMs(c) > 967);
+    // A scan starts there itself now.
+    CHECK(PrivacyBlur::lookFromMs(c, c.trimInMs) == pb.blurredFromMs(c));
+    CHECK(PrivacyBlur::lookFromMs(c, 10) == 0);
+
+    // By hand: a plate followed back to the clip's first frame, not past it.
+    privacy::BlurAddition a;
+    for (const int64_t t : {1033, 1067}) {
+        privacy::BlurAddition::Frame f;
+        f.tMs = t;
+        a.frames.push_back(f);
+    }
+    c.blurAdditions = {a};
+    CHECK(pb.blurredFromMs(c) == 1010);
+    privacy::BlurAddition::Frame before;
+    before.tMs = 1000;
+    c.blurAdditions[0].frames.insert(c.blurAdditions[0].frames.begin(), before);
+    CHECK(pb.blurredFromMs(c) < 1010);
+    c.blurAdditions[0].frames.erase(c.blurAdditions[0].frames.begin(),
+                                    c.blurAdditions[0].frames.begin() + 2);
+    c.blurAdditions[0].frames[0].tMs = 1500; // first seen later in the clip
+    CHECK(pb.blurredFromMs(c) < 1010);
+}
+
 // A scan of [fromMs, toMs] at 30 fps with one plate (track 1) at +x.
 privacy::PlateScan makeScan(int64_t fromMs, int64_t toMs)
 {
@@ -372,6 +421,7 @@ int main(int argc, char **argv)
     QTemporaryDir tmp;
     CHECK(tmp.isValid());
     testScanAndRemovals(tmp.path());
+    testBlurredFrom(tmp.path());
     testHandBlurs(tmp.path());
     testScansFollowSaveAs(tmp.path());
     testScansFollowRename(tmp.path());

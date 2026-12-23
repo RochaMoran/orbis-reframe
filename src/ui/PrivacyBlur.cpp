@@ -52,6 +52,31 @@ stitch::BlurQuadsFn PrivacyBlur::blurFor(const ClipItem &c) const
     };
 }
 
+qint64 PrivacyBlur::lookFromMs(const ClipItem &c, qint64 fromMs)
+{
+    return std::max<qint64>(0, fromMs - c.frameDurationMs());
+}
+
+qint64 PrivacyBlur::blurredFromMs(const ClipItem &c) const
+{
+    const qint64 before = lookFromMs(c, c.trimInMs);
+    if (c.blurPlates) {
+        const PlateScanCache::Scan scan = scanOf(c);
+        if (!scan || std::none_of(scan->frames.begin(), scan->frames.end(),
+                                  [&](const privacy::ScanFrame &f) {
+                                      return f.tMs >= before && f.tMs < c.trimInMs;
+                                  }))
+            return c.trimInMs;
+    }
+    // A plate whose first frame is the clip's: it may be there a frame
+    // earlier too, where it wasn't followed.
+    for (const privacy::BlurAddition &a : c.blurAdditions)
+        if (!a.frames.empty() && a.frames.front().tMs >= c.trimInMs &&
+            a.frames.front().tMs <= c.trimInMs + c.frameDurationMs())
+            return c.trimInMs;
+    return before;
+}
+
 void PrivacyBlur::pushTo(PlaybackController &controller, const Timeline &timeline,
                          bool showRegions) const
 {

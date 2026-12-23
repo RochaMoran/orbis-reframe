@@ -186,7 +186,7 @@ platescan::Request MainWindow::plateRequestFor(const ClipItem &c)
     req.clipPath = c.sourcePath.toStdString();
     qint64 from = c.trimInMs, to = c.trimOutMs;
     m_timeline->shownSourceRange(c.id, from, to); // with a transition's footage past the trims
-    req.fromMs = from;
+    req.fromMs = PrivacyBlur::lookFromMs(c, from);
     req.toMs = to;
     req.fps = c.fps;
     req.syncAdjustMs = std::isnan(c.measured.syncAdjustMs) ? 0.0 : c.measured.syncAdjustMs;
@@ -252,7 +252,8 @@ void MainWindow::startPlateFollow(const QRectF &box)
         m_viewport->ClearMarker();
         return;
     }
-    const qint64 from = m_lastPositionMs, to = c->trimOutMs, back = c->trimInMs;
+    const qint64 from = m_lastPositionMs, to = c->trimOutMs;
+    const qint64 back = PrivacyBlur::lookFromMs(*c, c->trimInMs);
     if (to - from < 100 && from - back < 100) {
         m_viewport->ClearMarker();
         m_editToolbar->showNotice(tr("The clip is too short."));

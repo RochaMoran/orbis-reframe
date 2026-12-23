@@ -208,8 +208,8 @@ Result exportTake(const std::string &take, qint64 timelineMs, double fps, int wi
 }
 
 // The source frame each output frame shows, for the take cut into `parts`
-// (in and out, ms) one after the other, at the take's own rate. `lumas`: the
-// whole take's export, frame by frame.
+// (in and out, ms, as a saved project has them) one after the other, at the take's own rate.
+// `lumas`: the whole take's export, frame by frame.
 std::vector<int> shownFrames(const std::string &take, const std::vector<double> &lumas,
                              const std::vector<std::pair<qint64, qint64>> &parts, int width,
                              const QString &out, bool blur = false)
@@ -217,8 +217,7 @@ std::vector<int> shownFrames(const std::string &take, const std::vector<double> 
     Timeline tl;
     for (const auto &[in, end] : parts) {
         const int id = tl.insertClip(tl.count(), QString::fromStdString(take), 1960, kFps, 128, 64);
-        tl.setClipTrimOut(id, end);
-        tl.setClipTrimIn(id, in);
+        tl.setClipTrims(id, in, end);
     }
     CHECK(exportTimeline(tl, kFps, width, out, 0, 0, blur).ok);
     std::vector<int> shown;

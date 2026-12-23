@@ -87,6 +87,17 @@ qint64 frameShownAt(double periodMs, qint64 sourceMs)
     return static_cast<qint64>(std::ceil((sourceMs - 1) / periodMs - 1e-6));
 }
 
+// The time an edit at source ms t trims or cuts a 360 clip at: the frame
+// shown there, at the ms the readers report it at (orbiscore::MsOfUs). A flat
+// video's frames aren't evenly spaced (a phone's), so its times stay.
+qint64 editFrameMs(const ClipItem &c, qint64 sourceMs)
+{
+    if (c.flat || !(c.fps > 0.0))
+        return sourceMs;
+    const double period = framePeriodMs(c);
+    return std::llround(double(std::max<qint64>(0, frameShownAt(period, sourceMs))) * period);
+}
+
 // Source ms -> clip-local timeline ms, rounded up so the controller's
 // sourceAtLocalMs() of the result doesn't land before `sourceMs`.
 qint64 localAtOrAfter(const ClipItem &c, qint64 sourceMs)
@@ -315,6 +326,7 @@ int Timeline::splitClip(int clipId, qint64 atSourceMs)
     if (i < 0)
         return 0;
     ClipItem &left = m_clips[i];
+    atSourceMs = editFrameMs(left, atSourceMs);
     if (atSourceMs <= left.trimInMs + ClipItem::kMinTrimMs ||
         atSourceMs >= left.trimOutMs - ClipItem::kMinTrimMs)
         return 0;
@@ -507,38 +519,46 @@ bool Timeline::moveTransitionLeft(int fromLeftId, int toLeftId)
 
 void Timeline::setClipTrimIn(int clipId, qint64 positionMs)
 {
-    ClipItem *c = mutableClipById(clipId);
-    if (!c)
+    const ClipItem *c = clipById(clipId);
+    if (!c || positionMs == c->trimInMs)
         return;
-    const qint64 oldIn = c->trimInMs, oldOut = c->trimOutMs;
-    if (c->setTrimIn(positionMs)) {
-        const bool keys = c->removeKeysOutsideTrim();
-        const bool audio = followTrim(clipId, oldIn, oldOut);
-        emit clipTrimChanged(c->id, c->trimInMs, c->trimOutMs);
-        if (keys)
-            emit clipReframeChanged(c->id);
-        emit durationChanged(totalDurationMs());
-        if (relinkAudio() || audio)
-            emit tracksChanged();
-    }
+    const qint64 latest = c->trimOutMs - ClipItem::kMinTrimMs;
+    qint64 in = editFrameMs(*c, std::min(positionMs, latest));
+    if (in > latest) // that frame would leave too little: the one before it
+        in = editFrameMs(*c, in - c->frameDurationMs());
+    applyClipTrim(clipId, [in](ClipItem &clip) { return clip.setTrimIn(in); });
 }
 
 void Timeline::setClipTrimOut(int clipId, qint64 positionMs)
+{
+    const ClipItem *c = clipById(clipId);
+    if (!c || positionMs == c->trimOutMs)
+        return;
+    const qint64 out = editFrameMs(*c, std::max(positionMs, c->trimInMs + ClipItem::kMinTrimMs));
+    applyClipTrim(clipId, [out](ClipItem &clip) { return clip.setTrimOut(out); });
+}
+
+void Timeline::setClipTrims(int clipId, qint64 inMs, qint64 outMs)
+{
+    applyClipTrim(clipId, [=](ClipItem &clip) { return clip.setTrims(inMs, outMs); });
+}
+
+void Timeline::applyClipTrim(int clipId, const std::function<bool(ClipItem &)> &trim)
 {
     ClipItem *c = mutableClipById(clipId);
     if (!c)
         return;
     const qint64 oldIn = c->trimInMs, oldOut = c->trimOutMs;
-    if (c->setTrimOut(positionMs)) {
-        const bool keys = c->removeKeysOutsideTrim();
-        const bool audio = followTrim(clipId, oldIn, oldOut);
-        emit clipTrimChanged(c->id, c->trimInMs, c->trimOutMs);
-        if (keys)
-            emit clipReframeChanged(c->id);
-        emit durationChanged(totalDurationMs());
-        if (relinkAudio() || audio)
-            emit tracksChanged();
-    }
+    if (!trim(*c))
+        return;
+    const bool keys = c->removeKeysOutsideTrim();
+    const bool audio = followTrim(clipId, oldIn, oldOut);
+    emit clipTrimChanged(c->id, c->trimInMs, c->trimOutMs);
+    if (keys)
+        emit clipReframeChanged(c->id);
+    emit durationChanged(totalDurationMs());
+    if (relinkAudio() || audio)
+        emit tracksChanged();
 }
 
 void Timeline::clearClipTrim(int clipId)

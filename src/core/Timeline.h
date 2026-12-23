@@ -215,10 +215,11 @@ public slots:
     bool moveClip(int clipId, int toIndex);
     // Split the clip at `atSourceMs` (its own source time). The clip keeps
     // [trimIn, atSourceMs]; a new clip with [atSourceMs, trimOut] is inserted
-    // right after. Each half keeps the reframe keys inside it (one on the cut
-    // goes to both), and both have all its highlight marks (each shows
-    // those in its part). Returns the new clip's id, or 0 if the point isn't
-    // strictly inside the trim range (min gap each side).
+    // right after. The cut lands on a frame, as a trim does (setClipTrimIn).
+    // Each half keeps the reframe keys inside it (one on the cut goes to
+    // both), and both have all its highlight marks (each shows those in its
+    // part). Returns the new clip's id, or 0 if the point isn't strictly
+    // inside the trim range (min gap each side).
     int splitClip(int clipId, qint64 atSourceMs);
     // Insert a copy of a main-track clip right after it, with everything it
     // has (trim, speed, reframe keys, colour, stabilization, stitch,
@@ -349,8 +350,15 @@ public slots:
     // duration). A trim removes the reframe keys it leaves outside the clip
     // (ClipItem::removeKeysOutsideTrim): out of view they'd still steer the
     // view inside it, with no way to see or reach them.
+    // A 360 clip's trim lands on a frame: the first one at or after
+    // `positionMs`, which is where playback starts, or stops short of, for a
+    // time between two frames. Then the export, which shows the frame nearest
+    // each time, and the plate scan have the same first and last frame.
     void setClipTrimIn(int clipId, qint64 positionMs);
     void setClipTrimOut(int clipId, qint64 positionMs);
+    // Both at once and to the ms: a saved project's, which may lie between
+    // frames and stay there.
+    void setClipTrims(int clipId, qint64 inMs, qint64 outMs);
     void clearClipTrim(int clipId);
     // The reframe edits act on the camera of pane `pane` (0 = the clip's
     // own reframe track; ClipItem::paneTrack).
@@ -571,6 +579,9 @@ private:
     void dropEmptyOverlayAudioTracks(const QList<int> &trackIds);
     // Insert `t` at the end of its group (see addTrack). No signal.
     void placeTrack(const Track &t);
+    // Trim a clip with `trim` (true: it changed something), with all that
+    // follows: its keys outside the trim, its linked audio, the signals.
+    void applyClipTrim(int clipId, const std::function<bool(ClipItem &)> &trim);
     // A video clip's trim went from [oldIn, oldOut] to its current range:
     // linked audio edges that sat on the old edges follow; the rest are
     // clamped into the new range; audio left with nothing inside it is

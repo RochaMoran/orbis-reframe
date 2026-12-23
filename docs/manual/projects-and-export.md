@@ -123,10 +123,7 @@ opens as the whole recording. The clip starts with the
 frame at the in time, or the first one after it, and ends just before the
 frame at the out time: a frame's time is when it starts, to the
 millisecond, so the in point is the time of the first frame to keep and the
-out point the time of the first frame not to keep. With an in time between
-two frames, the exported video starts with the nearer of the two, which can
-be the one just before it; with the privacy blur on, never that one. The
-trim is an ordinary one:
+out point the time of the first frame not to keep. The trim is an ordinary one:
 it's saved with the project, and the clip's edges can be dragged out to the
 whole recording. A time past either end of the clip is moved to that end,
 and an out point that isn't after the in point opens the whole clip; a

@@ -182,6 +182,12 @@ trim the clip longer again (`Ctrl+Z` does bring them back).
 `[`, `]` and **Restore** work on the clip under the playhead, which is the
 selected clip when there is one.
 
+On a 360° clip, a trim always lands on a frame of the recording. Between two
+frames it goes to the later one, so an edge can move by a fraction of a frame
+when you let go of it; splitting does the same. The clip plays and exports
+from exactly that frame, and ends just before the one at its end. Clips in
+projects from older versions keep their trims until you change them.
+
 ### Splitting
 
 Splitting cuts a clip in two at the playhead, so you can remove the middle

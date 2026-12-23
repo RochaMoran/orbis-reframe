@@ -633,6 +633,45 @@ void testTimelineSplit()
 
 // A trim removes the keys it leaves outside the clip, every pane's; keys on
 // the in / out point stay. Widening the trim doesn't bring them back.
+// A 360 clip's trims and splits land on frames: the one playback shows first
+// at that time, or stops at. A saved trim and a flat clip's stay as they are.
+void testTrimsLandOnFrames()
+{
+    const double fps = 30000.0 / 1001.0; // frame 30 at 1001 ms, 31 at 1034.4
+    Timeline tl;
+    const int a = tl.appendClip("a.insv", 10010, fps);
+    const auto in = [&] { return tl.clipById(a)->trimInMs; };
+    const auto out = [&] { return tl.clipById(a)->trimOutMs; };
+    tl.setClipTrimIn(a, 1001); // a frame's own time
+    CHECK(in() == 1001);
+    tl.setClipTrimIn(a, 1035); // a frame's, rounded up: the same frame
+    CHECK(in() == 1034);
+    tl.setClipTrimIn(a, 1005); // between two: the next
+    CHECK(in() == 1034);
+    tl.setClipTrimOut(a, 5000); // frame 150 is at 5005
+    CHECK(out() == 5005);
+    tl.setClipTrimOut(a, 99999); // the source's end
+    CHECK(out() == 10010);
+    tl.setClipTrimIn(a, 99999); // the shortest clip: from a frame too
+    CHECK(in() == 9910 || in() == 9877);
+
+    tl.setClipTrims(a, 1005, 5000); // a saved project's
+    CHECK(in() == 1005 && out() == 5000);
+    tl.setClipTrimIn(a, 1005); // no move, no snap
+    CHECK(in() == 1005);
+
+    // A split, and a key at the cut kept on both sides.
+    tl.upsertClipReframeKey(a, 2002, ReframePose{});
+    const int right = tl.splitClip(a, 1980); // frame 60 is at 2002
+    CHECK(right > 0 && out() == 2002 && tl.clipById(right)->trimInMs == 2002);
+    CHECK(tl.clipById(a)->reframe.count() == 1 && tl.clipById(right)->reframe.count() == 1);
+
+    const int flat = tl.appendClip("b.mp4", 10000, fps, 1920, 1080, 0, true);
+    tl.setClipTrimIn(flat, 1005);
+    tl.setClipTrimOut(flat, 5000);
+    CHECK(tl.clipById(flat)->trimInMs == 1005 && tl.clipById(flat)->trimOutMs == 5000);
+}
+
 void testTrimRemovesKeys()
 {
     Timeline tl;
@@ -1068,6 +1107,7 @@ int main()
     testKeyOnTrimOut();
     testMarkNavigation();
     testUserMarks();
+    testTrimsLandOnFrames();
     testTrimRemovesKeys();
     testRemoveKeys();
     testTimelineStructure();

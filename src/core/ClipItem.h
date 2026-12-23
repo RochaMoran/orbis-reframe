@@ -235,6 +235,7 @@ struct ClipItem {
     // --- mutations: clamp, apply, return true iff something changed ---------
     bool setTrimIn(qint64 positionMs);
     bool setTrimOut(qint64 positionMs);
+    bool setTrims(qint64 inMs, qint64 outMs) { return setRange(inMs, outMs); }
     bool clearTrim();
     // The reframe edits act on pane `pane`'s camera (0 = `reframe`).
     bool upsertReframeKey(qint64 sourceMs, const ReframePose &pose, int pane = 0);

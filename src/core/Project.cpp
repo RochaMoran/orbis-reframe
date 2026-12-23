@@ -1859,7 +1859,7 @@ int Project::resetWithClip(const MediaItem &source, int audioStreams,
     const int id = m_timeline->appendClip(source.path, source.durationMs, source.fps, source.width,
                                           source.height, audioStreams, false, lensGuards);
     if (trim) {
-        // In then out, as load() does, so the min-gap clamp doesn't fight a valid pair.
+        // In then out, so the min-gap clamp doesn't fight a valid pair.
         m_timeline->setClipTrimIn(id, trim->first);
         m_timeline->setClipTrimOut(id, trim->second);
     }
@@ -2462,9 +2462,9 @@ bool Project::applyDocument(const QByteArray &text, const QDir *projectDir, QStr
                                               pc.sourceWidth, pc.sourceHeight, 0, pc.flat);
         m_timeline->setClipFit(id, pc.fit);
         // appendClip set the trim to the whole source; narrow it to the saved
-        // range (in then out, so the min-gap clamp doesn't fight a valid pair).
-        m_timeline->setClipTrimIn(id, pc.trimInMs);
-        m_timeline->setClipTrimOut(id, pc.trimOutMs);
+        // range as it is: one from before trims landed on frames keeps its
+        // place, and so its export.
+        m_timeline->setClipTrims(id, pc.trimInMs, pc.trimOutMs);
         m_timeline->setClipColor(id, pc.color);
         m_timeline->setClipEffects(id, pc.effects);
         m_timeline->setClipStabilization(id, pc.stabilization);

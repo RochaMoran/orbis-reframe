@@ -3123,7 +3123,7 @@ void testTitleJson()
                           Project::kCoverFormatVersion);
             }
             // In a design: a version of its own too.
-            for (int d = 1; d <= int(title::Design::Editorial); ++d) {
+            for (int d = 1; d <= int(title::kLastDesign); ++d) {
                 CHECK(title::designFromId(title::designId(title::Design(d))) == title::Design(d));
                 title::Style designed = look;
                 designed.design = title::Design(d);
@@ -3138,7 +3138,27 @@ void testTitleJson()
                 QFile f(other);
                 CHECK(f.open(QIODevice::ReadOnly) &&
                       QJsonDocument::fromJson(f.readAll()).object().value("version").toInt() ==
-                          Project::kDesignFormatVersion);
+                          (d > int(title::Design::Editorial) ? Project::kMoreDesignsFormatVersion
+                                                             : Project::kDesignFormatVersion));
+            }
+            // Letters that move.
+            for (auto move :
+                 {title::Cover::Move::Through, title::Cover::Move::Split, title::Cover::Move::Close,
+                  title::Cover::Move::Stack, title::Cover::Move::Wall}) {
+                title::Style covered = look;
+                covered.cover.kind = title::Cover::Kind::Letters;
+                covered.cover.move = move;
+                tl->setTrackClipTitle(id, covered);
+                QTemporaryDir dir;
+                const QString other = dir.filePath(QStringLiteral("move.orp"));
+                CHECK(p.save(other, &err));
+                Project q;
+                CHECK(q.load(other, &err));
+                CHECK(*q.timeline()->trackAt(0).clips.at(0).title == covered);
+                QFile f(other);
+                CHECK(f.open(QIODevice::ReadOnly) &&
+                      QJsonDocument::fromJson(f.readAll()).object().value("version").toInt() ==
+                          Project::kMoreDesignsFormatVersion);
             }
             tl->setTrackClipTitle(id, look);
             CHECK(p.save(file, &err));

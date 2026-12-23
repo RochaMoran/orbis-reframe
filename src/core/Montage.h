@@ -86,6 +86,17 @@ struct Song {
 // ordinary heading, and the video showing through its words.
 inline constexpr const char *kPlainDesign = "plain";
 inline constexpr const char *kCutoutDesign = "cutout";
+// The ways to have the video show through the words, kCutoutDesign first.
+struct Cutout {
+    QString id; // an Options::design
+    QString name;
+    QString toolTip;
+    QString font; // a bundled family (titledesign::)
+    title::Cover::Move move = title::Cover::Move::None;
+    QList<uint32_t> grounds; // what the words are cut out of, by turns
+};
+const QList<Cutout> &cutouts();
+const Cutout *findCutout(const QString &id); // null for another design
 
 // What a shot looks at.
 enum class View {
@@ -115,6 +126,7 @@ struct Step {
     bool shake = false;  // the view shakes as it starts
     bool freeze = false; // stops half way, in black and white, with a line of text
     bool card = false;   // black, the video inside a line of text
+    QString look;        // a colour look instead of the style's
     bool duo = false;    // the way ahead and the way back, half the frame each
     // Instead of `move`: the view over the shot, `sec` being 0..1 of it.
     QList<templates::MoveKey> path;
@@ -152,7 +164,8 @@ struct Style {
         Single,  // one at a time, in the upper part
         Stacked, // a few build up line by line, one of them big and in `accent`
         Karaoke, // a few at once, the one being sung in `accent`
-        Lines    // not sung: a line of the text on each freeze or card
+        Lines,   // not sung: a line of the text on each freeze or card
+        Rush     // not sung: the title and the text over and over, a word a card
     };
     Words words = Words::Single;
     uint32_t accent = 0xffd400;
@@ -162,6 +175,8 @@ struct Style {
                               // a flash where it picks up
     bool ridesFirst = false;  // clips filmed by hand only when there is little else
     QStringList openingWords; // `cutout`'s words, one a beat and no window; the title after
+    QList<uint32_t> grounds;  // what `openingWords` are cut out of, by turns; none: black
+    bool throughLast = false; // the view flies through the last of them
     bool bars = false;        // a film's black bars above and below
     bool months = false;      // the month's name where a new one starts
     bool yearTitle = false;   // without a title: the year the clips are from
@@ -243,5 +258,7 @@ struct Plan {
     qint64 lengthMs = 0;
 };
 Plan plan(const QList<Source> &sources, const Song &song, const Options &options);
+// Where in the song a video made with `options` starts (Plan::songInMs).
+qint64 songStart(const Song &song, const Options &options);
 
 } // namespace montage

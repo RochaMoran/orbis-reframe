@@ -316,6 +316,151 @@ Picture draw(const title::Style &style, int fontPx, int visible, bool tabularDig
     return pic;
 }
 
+// The point of `path` (ems) deepest inside a stroke, the nearer the middle the
+// better, and how far it is from the stroke's edge.
+struct Focus {
+    QPointF at;
+    double reach = 0.05;
+};
+Focus deepest(const QPainterPath &path)
+{
+    constexpr double kPxPerEm = 40.0;
+    const QRectF box = path.boundingRect();
+    const int w = int(std::ceil(box.width() * kPxPerEm)) + 2;
+    const int h = int(std::ceil(box.height() * kPxPerEm)) + 2;
+    QImage ink(w, h, QImage::Format_Alpha8);
+    ink.fill(0);
+    {
+        QPainter p(&ink);
+        p.translate(1.0, 1.0);
+        p.scale(kPxPerEm, kPxPerEm);
+        p.translate(-box.topLeft());
+        p.fillPath(path, Qt::black);
+    }
+    // Steps to the nearest pixel outside, by a pass each way.
+    std::vector<float> d(size_t(w) * h, 0.0f);
+    const auto at = [&](int x, int y) -> float & { return d[size_t(y) * w + x]; };
+    constexpr float kSlant = 1.4142f;
+    for (int y = 1; y < h - 1; ++y)
+        for (int x = 1; x < w - 1; ++x)
+            if (ink.constScanLine(y)[x] > 127)
+                at(x, y) = std::min({at(x - 1, y) + 1.0f, at(x, y - 1) + 1.0f,
+                                     at(x - 1, y - 1) + kSlant, at(x + 1, y - 1) + kSlant});
+    Focus best;
+    double score = 0.0;
+    for (int y = h - 2; y > 0; --y)
+        for (int x = w - 2; x > 0; --x) {
+            float &v = at(x, y);
+            v = std::min({v, at(x + 1, y) + 1.0f, at(x, y + 1) + 1.0f, at(x + 1, y + 1) + kSlant,
+                          at(x - 1, y + 1) + kSlant});
+            const double off = std::hypot(double(x) / w - 0.5, double(y) / h - 0.5);
+            if (v * (1.0 - 0.4 * off) > score) {
+                score = v * (1.0 - 0.4 * off);
+                best = {box.topLeft() + QPointF(x - 0.5, y - 0.5) / kPxPerEm,
+                        std::max(0.02, (v - 1.0) / kPxPerEm)};
+            }
+        }
+    return best;
+}
+
+// Cuts a moving cover's letters out of `img`, `t` (0..1) of the way through.
+void cutMoving(QImage &img, const title::Style &style, double t)
+{
+    using Move = title::Cover::Move;
+    const title::Cover &cover = style.cover;
+    const double w = img.width(), h = img.height();
+    const auto part = [](double x, double a, double b) {
+        return std::clamp((x - a) / (b - a), 0.0, 1.0);
+    };
+    const double px = cover.textSize * h;
+    const QPointF middle(cover.centerX * w, cover.centerY * h);
+    const QPainterPath path =
+        titledesign::letters(style, cover.move == Move::Wall || cover.move == Move::Stack);
+    if (path.isEmpty())
+        return;
+    QPainter p(&img);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setCompositionMode(QPainter::CompositionMode_DestinationOut);
+    if (cover.move == Move::Wall) {
+        const QRectF box = path.boundingRect();
+        const double row = 1.14 * box.height(), each = box.width() + 0.45;
+        const int rows = int(std::ceil(h / (row * px))) | 1; // one in the middle
+        const double across = w / px;
+        p.translate(middle);
+        p.scale(px, px);
+        for (int i = 0; i < rows; ++i) {
+            // By turns to the left and the right, slowing down.
+            const double run = (i % 2 ? 1.0 : -1.0) * (1.0 - std::pow(1.0 - t, 2.0)) * 1.6;
+            const double first = std::fmod(run + 0.37 * i * each, each) - each;
+            const double y = (i - rows / 2) * row;
+            for (double x = first - std::ceil(across / 2.0 / each) * each; x < across / 2.0;
+                 x += each)
+                p.fillPath(path.translated(x - box.left(), y - box.center().y()), Qt::black);
+        }
+        return;
+    }
+    if (cover.move == Move::Stack) {
+        const QRectF box = path.boundingRect();
+        constexpr double kGap = 0.1;
+        const double row = box.height() + kGap;
+        const int rows = std::max(1, int((0.97 * h / px + kGap) / row));
+        p.translate(w / 2.0, h / 2.0);
+        p.scale(px, px);
+        for (int i = 0; i < rows; ++i) {
+            // In from the sides by turns, the middle one there from the start.
+            const double late = 0.04 * std::abs(i - (rows - 1) / 2);
+            const double left = std::pow(1.0 - part(t, late, late + 0.22), 3.0);
+            const double x = i == (rows - 1) / 2 ? 0.0 : (i % 2 ? 1.0 : -1.0) * left * w / px;
+            p.fillPath(path.translated(x - box.center().x(),
+                                       (i - (rows - 1) / 2.0) * row - box.center().y()),
+                       Qt::black);
+        }
+        return;
+    }
+    if (cover.move == Move::Through) {
+        const Focus f = deepest(path);
+        // Slowly closer, then faster and faster, until the letter is wider
+        // than the frame.
+        const double go = part(t, 0.3, 1.0);
+        const double far = 1.15 * std::hypot(w, h) / 2.0 / (f.reach * px);
+        const double k = (1.0 + 0.08 * t) * std::pow(std::max(1.0, far), go * go);
+        const double to = go * go * (3.0 - 2.0 * go);
+        const QPointF from = middle + f.at * px;
+        p.translate(from + (QPointF(w / 2.0, h / 2.0) - from) * to);
+        p.scale(k * px, k * px);
+        p.translate(-f.at);
+        p.fillPath(path, Qt::black);
+        return;
+    }
+    p.translate(middle);
+    p.scale(px, px);
+    p.fillPath(path, Qt::black);
+    p.end();
+    double apart = cover.move == Move::Split ? part(t, 0.5, 1.0) : 1.0 - part(t, 0.0, 0.3);
+    apart = cover.move == Move::Split ? apart * apart * apart : apart * apart;
+    if (apart <= 0.0)
+        return;
+    // Torn a little aslant.
+    const double slant = 0.05 * w;
+    const double shift = apart * (std::max(middle.y(), h - middle.y()) + slant + 2.0);
+    const QImage whole = img;
+    img.fill(Qt::transparent);
+    QPainter q(&img);
+    q.setRenderHint(QPainter::Antialiasing);
+    for (int side : {-1, 1}) {
+        const double edge = side < 0 ? 0.0 : h;
+        QPainterPath half;
+        half.addPolygon(
+            QPolygonF({QPointF(0.0, edge), QPointF(w, edge), QPointF(w, middle.y() - slant),
+                       QPointF(0.0, middle.y() + slant), QPointF(0.0, edge)}));
+        q.save();
+        q.translate(0.0, std::round(side * shift));
+        q.setClipPath(half);
+        q.drawImage(0, 0, whole);
+        q.restore();
+    }
+}
+
 // A cover: the frame in its colour, the text or the window left open.
 Picture drawCover(const title::Style &style, int heightPx, int step, bool tabularDigits,
                   double aspect)
@@ -329,7 +474,11 @@ Picture drawCover(const title::Style &style, int heightPx, int step, bool tabula
     const int w = std::max(1, static_cast<int>(std::lround(h * aspect)));
     QImage img(w, h, QImage::Format_RGBA8888_Premultiplied);
     img.fill(colorOf(cover.rgb));
-    {
+    if (cover.kind == Kind::Letters && cover.moves()) {
+        // (One that isn't asked for a moment: at its start.)
+        if (!style.text.trimmed().isEmpty())
+            cutMoving(img, style, double(std::max(0, step)) / kWindowSteps);
+    } else {
         QPainter p(&img);
         p.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
         if (cover.kind == Kind::Window) {

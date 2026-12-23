@@ -1,6 +1,7 @@
 #include "CreateVideoDialog.h"
 
 #include "DesignPreview.h"
+#include "SongPreview.h"
 #include "TitleDesign.h"
 
 #include "../core/MediaPool.h"
@@ -37,6 +38,23 @@ enum class Songs {
 };
 
 QString id(const char *text) { return QString::fromLatin1(text); }
+
+// A list's entry with what it is, for when the pointer rests on it.
+void addExplained(QComboBox *box, const QString &name, const QString &data, const QString &what)
+{
+    box->addItem(name, data);
+    // (Rich text breaks into lines; plain text would run across the screen.)
+    box->setItemData(
+        box->count() - 1,
+        QStringLiteral("<p><b>%1</b><br>%2</p>").arg(name.toHtmlEscaped(), what.toHtmlEscaped()),
+        Qt::ToolTipRole);
+}
+// The box itself explains the entry it is on.
+void explainCurrent(QComboBox *box, const QString &otherwise = {})
+{
+    const QString what = box->currentData(Qt::ToolTipRole).toString();
+    box->setToolTip(what.isEmpty() ? otherwise : what);
+}
 } // namespace
 
 QString CreateVideoDialog::songsFolder()
@@ -86,7 +104,7 @@ CreateVideoDialog::CreateVideoDialog(const QStringList &clips, const QString &so
     m_style = new QComboBox(this);
     m_style->setObjectName(QStringLiteral("montageStyle"));
     for (const montage::Style &s : montage::styles())
-        m_style->addItem(s.name, s.id);
+        addExplained(m_style, s.name, s.id, s.toolTip);
     m_styleHint = new QLabel(this);
     m_styleHint->setObjectName(QStringLiteral("dialogHint"));
     m_styleHint->setWordWrap(true);
@@ -128,6 +146,11 @@ CreateVideoDialog::CreateVideoDialog(const QStringList &clips, const QString &so
                               "place where the music gets going."));
     connect(m_songFrom, &QLineEdit::textChanged, this, &CreateVideoDialog::validate);
 
+    m_listen = new SongPreview([this] { return request().options; }, this);
+    connect(m_listen, &SongPreview::startPicked, this,
+            [this](qint64 ms) { m_songFrom->setText(SongPreview::asTime(ms, true)); });
+    connect(m_songFrom, &QLineEdit::textChanged, m_listen, &SongPreview::startChanged);
+
     m_length = new QComboBox(this);
     m_length->setObjectName(QStringLiteral("montageLength"));
     for (int s : {15, 30, 60, 90})
@@ -156,18 +179,12 @@ CreateVideoDialog::CreateVideoDialog(const QStringList &clips, const QString &so
     m_design = new QComboBox(this);
     m_design->setObjectName(QStringLiteral("montageDesign"));
     m_design->addItem(QString(), QString()); // the style's: styleChanged()
-    for (const titledesign::Info &d : titledesign::all()) {
-        m_design->addItem(d.name, d.id);
-        m_design->setItemData(m_design->count() - 1, d.toolTip, Qt::ToolTipRole);
-    }
-    m_design->addItem(tr("Video in the letters"), id(montage::kCutoutDesign));
-    m_design->setItemData(m_design->count() - 1,
-                          tr("Black, with the video showing through the words, one after the "
-                             "other on the beat."),
-                          Qt::ToolTipRole);
-    m_design->addItem(tr("Plain"), id(montage::kPlainDesign));
-    m_design->setToolTip(tr("How the title, the end title and the style's other text are drawn "
-                            "and come on. Every title can be changed afterwards."));
+    for (const montage::Cutout &c : montage::cutouts())
+        addExplained(m_design, c.name, c.id, c.toolTip);
+    for (const titledesign::Info &d : titledesign::all())
+        addExplained(m_design, d.name, d.id, d.toolTip);
+    addExplained(m_design, tr("Plain"), id(montage::kPlainDesign),
+                 tr("An ordinary heading, without a design."));
     m_preview = new DesignPreview(this);
     connect(m_design, &QComboBox::currentIndexChanged, this, &CreateVideoDialog::showDesign);
     connect(m_title, &QLineEdit::textChanged, this, &CreateVideoDialog::showDesign);
@@ -203,6 +220,7 @@ CreateVideoDialog::CreateVideoDialog(const QStringList &clips, const QString &so
     auto *songLabel = new QLabel(tr("&Music"), this);
     songLabel->setBuddy(m_song);
     form->addRow(songLabel, songRow);
+    form->addRow(QString(), m_listen);
     form->addRow(tr("Song sta&rt"), m_songFrom);
     form->addRow(tr("&Length"), m_length);
     form->addRow(tr("S&hape"), m_shape);
@@ -239,16 +257,29 @@ void CreateVideoDialog::styleChanged()
 {
     if (const montage::Style *s = montage::findStyle(m_style->currentData().toString())) {
         m_styleHint->setText(s->toolTip);
+        explainCurrent(m_style);
         const bool lines = s->words == montage::Style::Words::Lines;
+        const bool rush = s->words == montage::Style::Words::Rush;
         m_wordsLabel->setText(lines ? tr("Te&xt") : tr("Lyri&cs"));
         m_words->setPlaceholderText(
-            lines ? tr("One line for each place this style shows text.")
-                  : tr("Paste the song's words, or open an .lrc or .srt file to have them come "
-                       "just as they are sung. Without times they come one a beat."));
+            lines  ? tr("One line for each place this style shows text.")
+            : rush ? tr("Words to show between the shots, one at a time, after the title's.")
+                   : tr("Paste the song's words, or open an .lrc or .srt file to have them come "
+                        "just as they are sung. Without times they come one a beat."));
         m_title->setPlaceholderText(s->yearTitle ? tr("The year, if left empty")
                                                  : tr("e.g. SUNDAY RIDE"));
         const titledesign::Info *d = titledesign::find(s->design);
-        m_design->setItemText(0, d ? tr("The style's: %1").arg(d->name) : tr("The style's"));
+        const montage::Cutout *c = montage::findCutout(s->design);
+        const QString name = d ? d->name : c ? c->name : QString();
+        m_design->setItemText(0,
+                              name.isEmpty() ? tr("The style's") : tr("The style's: %1").arg(name));
+        const QString what = d ? d->toolTip : c ? c->toolTip : QString();
+        m_design->setItemData(
+            0,
+            QStringLiteral("<p>%1</p>")
+                .arg((tr("The one that suits the style.") + QLatin1Char(' ') + what)
+                         .toHtmlEscaped()),
+            Qt::ToolTipRole);
     }
     showDesign();
 }
@@ -260,6 +291,7 @@ void CreateVideoDialog::showDesign()
         s && design.isEmpty())
         design = s->design;
     const QString text = m_title->text().trimmed();
+    explainCurrent(m_design);
     m_preview->setTitle(design, text.isEmpty() ? tr("SUNDAY RIDE") : text);
 }
 
@@ -373,6 +405,8 @@ void CreateVideoDialog::listSongs()
                 continue;
             const QString name = QFileInfo(path).completeBaseName();
             m_song->addItem(free ? tr("%1 (copyright-free)").arg(name) : name, path);
+            // The whole name: long ones are cut short in the list.
+            m_song->setItemData(m_song->count() - 1, QFileInfo(path).fileName(), Qt::ToolTipRole);
         }
         const int kept = m_song->findData(now);
         m_song->setCurrentIndex(kept >= 0 ? kept : m_song->count() > 1 ? 1 : 0);
@@ -384,6 +418,7 @@ void CreateVideoDialog::listSongs()
 void CreateVideoDialog::songChanged()
 {
     findWords();
+    m_listen->setSong(m_song->currentData().toString());
     // A time in one song means nothing in another.
     m_songFrom->clear();
     m_songFrom->setEnabled(!m_song->currentData().toString().isEmpty());

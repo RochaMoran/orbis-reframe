@@ -574,6 +574,8 @@ if(FFMPEG_FOUND)
         src/ui/GaugeSource.cpp
         src/ui/GaugeSource.h
         resources/fonts/fonts.qrc
+        src/ui/SongPreview.cpp
+        src/ui/SongPreview.h
         src/ui/DesignPreview.cpp
         src/ui/DesignPreview.h
         src/ui/TitleDesign.cpp

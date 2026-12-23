@@ -78,7 +78,7 @@ void checkPlan(const Plan &p, const QList<Source> &sources, const Song &song, co
 
 void testEveryStyle()
 {
-    CHECK(styles().size() == 16 && styles().first().id == QStringLiteral("lyric-ride"));
+    CHECK(styles().size() == 22 && styles().first().id == QStringLiteral("lyric-ride"));
     for (const Style &style : styles()) {
         CHECK(style.order != Style::Order::OneTake || style.pattern.size() == 1);
         for (const Step &s : style.opening + style.pattern + style.ending)
@@ -107,6 +107,7 @@ void testEveryStyle()
                                                 .arg(kind)
                                                 .toUtf8();
                     checkPlan(p, sources, song, what.constData());
+                    CHECK(p.shots.isEmpty() || songStart(song, o) == p.songInMs);
                     CHECK(std::abs(p.lengthMs - length) < 2000);
                 }
     }
@@ -208,6 +209,37 @@ void testWordsAndCovers()
                 counted << t.text;
             }
         CHECK(counted.size() == 4 && counted.first() == QLatin1String("3"));
+    }
+
+    // Another flies through its last number, each cut out of its own colour.
+    {
+        Options w;
+        w.style = QStringLiteral("blast-off");
+        QList<Title> counted;
+        for (const Title &t : plan(clips(4), steadySong(500.0, 80), w).titles)
+            if (t.cover.kind == Kind::Letters)
+                counted << t;
+        CHECK(counted.size() == 5 && counted.last().text == QLatin1String("1"));
+        for (int i = 0; i + 1 < counted.size(); ++i)
+            CHECK(counted[i].cover.move == title::Cover::Move::Stack &&
+                  counted[i].cover.rgb != counted[i + 1].cover.rgb);
+        CHECK(counted.last().cover.move == title::Cover::Move::Through);
+    }
+
+    // The words between the shots: the title's and the text's by turns, a
+    // beat each.
+    {
+        Options w;
+        w.style = QStringLiteral("word-rush");
+        w.title = QStringLiteral("SUNDAY RIDE");
+        w.words = lyrics::parse(QStringLiteral("never slow down"));
+        QStringList cards;
+        for (const Title &t : plan(clips(4), steadySong(500.0, 80), w).titles)
+            if (t.cover.kind == Kind::Letters)
+                cards << t.text;
+        CHECK(cards.size() >= 7 &&
+              cards.mid(0, 7) ==
+                  QStringList({"SUNDAY", "RIDE", "NEVER", "SLOW", "DOWN", "SUNDAY", "RIDE"}));
     }
 
     // Where the song picks up there is a flash, and what was filmed by hand
@@ -417,8 +449,9 @@ void testOrder()
 void testDesigns()
 {
     for (const Style &style : styles()) {
-        CHECK(title::designFromId(style.design) != title::Design::None);
-        for (const char *design : {"", "neon", kCutoutDesign, kPlainDesign}) {
+        CHECK(title::designFromId(style.design) != title::Design::None || findCutout(style.design));
+        for (const char *design : {"", "neon", kCutoutDesign, "cutout-through", "cutout-split",
+                                   "cutout-wall", "cutout-colour", "cutout-paper", kPlainDesign}) {
             Options o;
             o.style = style.id;
             o.title = QStringLiteral("SUNDAY RIDE");
@@ -433,7 +466,7 @@ void testDesigns()
                 const bool cut = t.cover.kind == title::Cover::Kind::Letters;
                 CHECK(!t.designed || t.preset == QStringLiteral("design-") + wanted);
                 end |= t.text.contains(QStringLiteral("END")) &&
-                       (wanted == QLatin1String(kCutoutDesign)  ? cut
+                       (findCutout(wanted)                      ? cut
                         : wanted == QLatin1String(kPlainDesign) ? !t.designed && !cut
                                                                 : t.designed);
                 word |= cut && t.text == QStringLiteral("SUNDAY");
@@ -442,6 +475,10 @@ void testDesigns()
             if (wanted == QLatin1String(kCutoutDesign) && style.words != Style::Words::Lines &&
                 style.openingWords.isEmpty())
                 CHECK(word);
+            // A moving one is up long enough to be read.
+            for (const Title &t : p.titles)
+                CHECK(t.cover.move == title::Cover::Move::None ||
+                      t.cover.move == title::Cover::Move::Stack || t.spanMs >= 450);
         }
     }
 }

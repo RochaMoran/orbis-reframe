@@ -229,8 +229,11 @@ public:
     // only for a title that is one: an older build would show plain text.
     // 28 added a title's "design" (title::designId) and its "accent" colour,
     // written only for a title that has one: an older build would show plain
-    // text.
-    static constexpr int kFormatVersion = 28;
+    // text. 29 added designs (those after "editorial") and a letters cover's
+    // "move" ("through", ...), written only for a cover that has one: an older
+    // build would show plain text, and letters that stand still.
+    static constexpr int kFormatVersion = 29;
+    static constexpr int kMoreDesignsFormatVersion = 29;
     static constexpr int kDesignFormatVersion = 28;
     static constexpr int kCoverFormatVersion = 27;
     static constexpr int kInsetPaneFormatVersion = 26;

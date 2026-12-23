@@ -13,6 +13,7 @@ class QDialogButtonBox;
 class QLabel;
 class QLineEdit;
 class QPlainTextEdit;
+class SongPreview;
 
 // File ▸ Create video…: which clips, which song, the style, length and shape
 // of the video montageproject::build then makes as a new project.
@@ -66,6 +67,7 @@ private:
     QComboBox *m_songFilter = nullptr;
     QComboBox *m_song = nullptr;
     QLineEdit *m_songFrom = nullptr;
+    SongPreview *m_listen = nullptr;
     QComboBox *m_length = nullptr;
     QComboBox *m_shape = nullptr;
     QComboBox *m_facing = nullptr;

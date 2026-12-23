@@ -114,6 +114,16 @@ struct Cover {
         Letters, // the text cut out of it
         Window   // a rectangle cut out of it, `from` going to `to` over the clip
     };
+    // What a Letters cover does over the clip. Its lines are then all as wide
+    // as each other and close together.
+    enum class Move {
+        None,
+        Through, // stands, then the view flies through a letter: all is open at the end
+        Split,   // stands, then its halves part up and down: open at the end
+        Close,   // its halves come together, and it stands
+        Stack,   // the text again and again down the frame, its rows sliding in
+        Wall     // rows of the text over the whole frame, running past each other
+    };
     // The window's size, fractions of the frame.
     struct Size {
         float w = 1.0f;
@@ -126,9 +136,13 @@ struct Cover {
     float centerY = 0.5f;
     float textSize = 0.12f; // the font's size, a fraction of the frame's height
     Size from, to;
+    Move move = Move::None;
 
     bool on() const { return kind != Kind::None; }
-    bool moves() const { return kind == Kind::Window && !(from == to); }
+    bool moves() const
+    {
+        return kind == Kind::Window ? !(from == to) : kind == Kind::Letters && move != Move::None;
+    }
     // The window `t` (0..1) of the way through the clip: it sets off and
     // arrives slowly. Its middle moves to the frame's as it opens, so a full
     // window leaves nothing covered.
@@ -181,19 +195,31 @@ enum class Design {
     Echo,
     Glitch,
     Badge,
-    Editorial
+    Editorial,
+    Magazine,
+    Signature,
+    Cinema,
+    Swiss,
+    Frame,
+    Fill,
+    Halves,
+    Stencil,
+    Retro
 };
+constexpr Design kLastDesign = Design::Retro;
 // A design's name in project files; stays the same across versions.
 inline QString designId(Design d)
 {
-    constexpr const char *kIds[] = {"",     "poster", "speed", "bars",   "sticker", "brush",
-                                    "neon", "comic",  "echo",  "glitch", "badge",   "editorial"};
+    constexpr const char *kIds[] = {
+        "",       "poster", "speed",  "bars",  "sticker",   "brush",    "neon",
+        "comic",  "echo",   "glitch", "badge", "editorial", "magazine", "signature",
+        "cinema", "swiss",  "frame",  "fill",  "halves",    "stencil",  "retro"};
     return QString::fromLatin1(kIds[int(d)]);
 }
 // None for a name that isn't one's.
 inline Design designFromId(const QString &id)
 {
-    for (int i = 1; i <= int(Design::Editorial); ++i)
+    for (int i = 1; i <= int(kLastDesign); ++i)
         if (designId(Design(i)) == id)
             return Design(i);
     return Design::None;

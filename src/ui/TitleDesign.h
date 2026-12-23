@@ -4,6 +4,7 @@
 
 #include <QImage>
 #include <QList>
+#include <QPainterPath>
 #include <QString>
 
 // The graphic designs a title can be drawn in (title::Design): each breaks
@@ -42,5 +43,10 @@ QString familyFor(const QString &family);
 // the design's middle in its middle. Null for blank text. On the overlay text
 // thread (OverlayText.h).
 QImage draw(const title::Style &style, int fontPx, double q);
+
+// `style`'s text as an outline in its font for a cover's moving letters (ems,
+// its middle at 0, 0): the lines all as wide as each other and close together,
+// or all of it on one.
+QPainterPath letters(const title::Style &style, bool oneLine);
 
 } // namespace titledesign

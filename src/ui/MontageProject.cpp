@@ -79,8 +79,10 @@ void setFontOf(title::Style &style, const QString &design)
 {
     using title::Design;
     const titledesign::Info *i = titledesign::find(design);
-    if (!i || i->design == Design::Neon || i->design == Design::Editorial ||
-        i->design == Design::Brush || i->design == Design::Badge)
+    constexpr Design kHeavy[] = {Design::Poster,  Design::Speed, Design::Bars,
+                                 Design::Sticker, Design::Comic, Design::Echo,
+                                 Design::Glitch,  Design::Swiss, Design::Stencil};
+    if (!i || std::ranges::find(kHeavy, i->design) == std::end(kHeavy))
         return;
     titledesign::registerFonts();
     style.font = i->font;
@@ -128,6 +130,18 @@ QDateTime filmedAt(const QString &path)
             return QDateTime(d, t.isValid() ? t : QTime(0, 0));
         }
     return file.lastModified();
+}
+
+montage::Song songOf(const orbiscore::BeatTrack &track)
+{
+    montage::Song song;
+    song.durationMs = std::llround(track.durationSec * 1000.0);
+    for (double b : track.beatsSec)
+        song.beatsMs.push_back(b * 1000.0);
+    for (float l : track.loudness)
+        song.loudness.push_back(l);
+    song.downbeat = track.downbeat;
+    return song;
 }
 
 Media read(const Request &request, const ClipBackend &backend, const ReadMotion &motion,
@@ -208,12 +222,7 @@ Media read(const Request &request, const ClipBackend &backend, const ReadMotion 
             out.songItem.path = QFileInfo(request.song).absoluteFilePath();
             out.songItem.kind = MediaItem::Kind::Audio;
             out.songItem.durationMs = std::llround(t.durationSec * 1000.0);
-            out.song.durationMs = out.songItem.durationMs;
-            for (double b : t.beatsSec)
-                out.song.beatsMs.push_back(b * 1000.0);
-            for (float l : t.loudness)
-                out.song.loudness.push_back(l);
-            out.song.downbeat = t.downbeat;
+            out.song = songOf(t);
         } else {
             out.refused << tr("%1: %2").arg(name, QString::fromStdString(err));
         }
@@ -622,6 +631,8 @@ bool build(Project &project, const Media &media, const Request &request,
     const auto layer = [](const montage::Title &t) { return t.cover.on() ? 2 : t.ghost ? 1 : 0; };
     std::stable_sort(titles.begin(), titles.end(),
                      [&](const auto &a, const auto &b) { return layer(a) < layer(b); });
+    const QString design = request.options.design.isEmpty() ? style.design : request.options.design;
+    const montage::Cutout *cutout = montage::findCutout(design);
     QSet<int> above; // the tracks of the layers over the one being laid
     int laying = 0;
     for (const montage::Title &t : titles) {
@@ -650,8 +661,7 @@ bool build(Project &project, const Media &media, const Request &request,
         if (heavy)
             setHeavyFont(words);
         if (t.sung)
-            setFontOf(words,
-                      request.options.design.isEmpty() ? style.design : request.options.design);
+            setFontOf(words, design);
         // The heavy fonts are wider.
         const float fits = fittingSize(shown, words, aspect) * (heavy ? 0.88f : 1.0f);
         look.width =
@@ -679,12 +689,23 @@ bool build(Project &project, const Media &media, const Request &request,
             words.shadow.on = words.outline.on = words.box.on = false;
             words.cover = t.cover;
             words.cover.textSize = std::min(0.3f, fits);
-            if (request.options.design == QLatin1String(montage::kCutoutDesign) &&
-                !t.text.isEmpty()) {
-                // Tall narrow letters: more of the video in them.
+            if ((cutout || t.cover.move != title::Cover::Move::None) && !t.text.isEmpty()) {
                 titledesign::registerFonts();
-                words.font = QStringLiteral("Anton");
+                words.font = cutout ? cutout->font : QStringLiteral("Anton");
                 words.bold = false;
+            }
+            if (t.cover.move == title::Cover::Move::Wall) {
+                // Seven rows or so on an upright frame, four on a wide one.
+                words.cover.textSize = aspect < 1.0 ? 0.15f : 0.26f;
+            } else if (t.cover.move != title::Cover::Move::None) {
+                const QRectF box =
+                    titledesign::letters(words, t.cover.move == title::Cover::Move::Stack)
+                        .boundingRect();
+                if (!box.isEmpty())
+                    words.cover.textSize =
+                        float(std::min({0.9 * aspect / box.width(), 0.62 / box.height(), 0.75}));
+            } else if (cutout && !t.text.isEmpty()) {
+                // As large as fits: more of the video in them.
                 title::Style bare = words;
                 bare.cover = {};
                 constexpr int kPx = 60;

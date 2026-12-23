@@ -38,6 +38,7 @@
 #include "TransitionsPanel.h"
 #include "TemplatesPanel.h"
 #include "CreateVideoDialog.h"
+#include "SongPreview.h"
 #include "UntestedCameraNotice.h"
 #include "WaveformCache.h"
 #include "panels/MediaInfoPanel.h"
@@ -5776,6 +5777,61 @@ void testCreateVideo(const Ctx &c)
     });
     const QString other = QDir(c.dir).filePath(QStringLiteral("VID_20260101_140000_00_004.insv"));
     writeFile(other);
+    // Listening to a song: from where the video starts, on from where it was
+    // stopped or moved to, and the next song picked in its place.
+    {
+        montage::Options options;
+        options.style = QStringLiteral("moto-hype");
+        options.lengthMs = 15000;
+        options.songFromMs = 5000;
+        SongPreview listen([&] { return options; }, nullptr, AudioOutput::Backend::Null);
+        auto *play = listen.findChild<QPushButton *>(QStringLiteral("songPreviewPlay"));
+        auto *bar = listen.findChild<QSlider *>(QStringLiteral("songPreviewBar"));
+        auto *here = listen.findChild<QPushButton *>(QStringLiteral("songPreviewHere"));
+        CHECK(play && bar && here && !play->isEnabled() && !here->isEnabled());
+        listen.show();
+        listen.setSong(song);
+        CHECK(play->isEnabled() && !here->isEnabled());
+        play->click();
+        CHECK(waitFor([&] { return bar->value() > 5200; }));
+        CHECK(bar->value() < 9000 && std::abs(bar->maximum() - 40000) < 100);
+        qint64 picked = -1;
+        QObject::connect(&listen, &SongPreview::startPicked, [&](qint64 ms) { picked = ms; });
+        here->click();
+        CHECK(picked == bar->value());
+        play->click();
+        const int stopped = bar->value();
+        QTest::qWait(200);
+        CHECK(bar->value() == stopped);
+        play->click();
+        CHECK(waitFor([&] { return bar->value() > stopped; }));
+        CHECK(bar->value() < stopped + 2000);
+        bar->setSliderDown(true);
+        bar->setSliderPosition(30000);
+        bar->setSliderDown(false);
+        CHECK(waitFor([&] { return bar->value() > 30100 && bar->value() < 33000; }));
+        const QString second = QDir(c.dir).filePath(QStringLiteral("second.wav"));
+        testmedia::writeWav(second.toStdString(), 3 * testmedia::kWavRate, [](int i) {
+            return 0.3 * std::sin(2.0 * M_PI * 200.0 * i / testmedia::kWavRate);
+        });
+        options.songFromMs = -1;
+        listen.setSong(second);
+        CHECK(waitFor([&] { return std::abs(bar->maximum() - 3000) < 50 && bar->value() > 100; }));
+        // It ends by itself, and a file that isn't a song plays nothing.
+        const QString plays = play->text();
+        CHECK(waitFor([&] { return play->text() != plays; }));
+        const QString stops = play->text();
+        listen.setSong(other);
+        play->click();
+        CHECK(waitFor([&] { return play->text() == stops; }) && !here->isEnabled());
+        listen.setSong(song);
+        play->click();
+        listen.hide();
+        CHECK(play->text() == stops);
+        CHECK(SongPreview::asTime(65500) == QLatin1String("1:05") &&
+              SongPreview::asTime(65540, true) == QLatin1String("1:05.5") &&
+              SongPreview::asTime(59970, true) == QLatin1String("1:00"));
+    }
     whenDialog([&](QWidget *w) {
         auto *dialog = qobject_cast<CreateVideoDialog *>(w);
         CHECK(dialog);
@@ -5847,6 +5903,16 @@ void testCreateVideo(const Ctx &c)
         CHECK(from->text().isEmpty() && !from->isEnabled() && ok->isEnabled());
         dialog->setRequest(r);
         CHECK(dialog->request().options.songFromMs == 5500);
+        // Resting on a style or a design says what it is.
+        auto *style = dialog->findChild<QComboBox *>(QStringLiteral("montageStyle"));
+        CHECK(style != nullptr);
+        for (QComboBox *box : {style, design})
+            for (int i = 0; box && i < box->count(); ++i) {
+                CHECK(box->itemData(i, Qt::ToolTipRole).toString().size() > 25);
+                box->setCurrentIndex(i);
+                CHECK(box->toolTip() == box->itemData(i, Qt::ToolTipRole).toString());
+            }
+        dialog->setRequest(r);
         // The song filter: a song it leaves out is no longer the one picked,
         // and picking one it leaves out shows them all.
         auto *filter = dialog->findChild<QComboBox *>(QStringLiteral("montageSongFilter"));

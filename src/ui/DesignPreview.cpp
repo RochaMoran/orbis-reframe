@@ -76,7 +76,7 @@ void DesignPreview::paintEvent(QPaintEvent *)
     const int64_t at = m_clock.isValid() ? m_clock.elapsed() % (kSpanMs + kGapMs) : 0;
     if (at >= kSpanMs || m_text.trimmed().isEmpty())
         return;
-    const bool cut = m_design == QLatin1String(montage::kCutoutDesign);
+    const montage::Cutout *cut = montage::findCutout(m_design);
     const titlepresets::Preset *preset = titlepresets::find(QStringLiteral("design-") + m_design);
     if (!preset)
         preset = titlepresets::find(QStringLiteral("heading-pop"));
@@ -92,13 +92,34 @@ void DesignPreview::paintEvent(QPaintEvent *)
     };
     if (cut) {
         // A word at a time, as the video shows them.
+        using Move = title::Cover::Move;
         const QStringList words = m_text.split(QLatin1Char(' '), Qt::SkipEmptyParts);
-        style.text = words[int(at * words.size() / kSpanMs)];
-        style.shadow.on = false;
+        const int n = int(words.size());
+        const int word = int(at * n / kSpanMs);
+        titledesign::registerFonts();
+        style.font = cut->font;
+        style.bold = false;
+        style.shadow.on = style.outline.on = false;
         style.cover.kind = title::Cover::Kind::Letters;
-        const double letters = std::max<double>(2.0, double(style.text.size()));
-        style.cover.textSize = float(std::min(0.72, 0.9 * w / h / (0.75 * letters)));
-        const titlerender::Picture pic = titlerender::render(style, int(h), -1, false, w / h);
+        style.cover.rgb = cut->grounds[word % cut->grounds.size()];
+        style.text = words[word];
+        double t = double(at * n % kSpanMs) / kSpanMs;
+        if (cut->move == Move::Split || cut->move == Move::Wall) {
+            style.text = m_text;
+            t = double(at) / kSpanMs;
+        }
+        if (cut->move != Move::Through || word + 1 == n)
+            style.cover.move = cut->move;
+        if (style.cover.move == Move::Wall) {
+            style.cover.textSize = 0.3f;
+        } else {
+            const QRectF box = titledesign::letters(style, cut->move == Move::Stack).boundingRect();
+            if (!box.isEmpty())
+                style.cover.textSize =
+                    float(std::min({0.86 * w / h / box.width(), 0.8 / box.height(), 1.0}));
+        }
+        const int step = style.cover.moves() ? int(t * titlerender::kWindowSteps) : -1;
+        const titlerender::Picture pic = titlerender::render(style, int(h), step, false, w / h);
         if (!pic.empty())
             draw(pic, 1.0);
         return;

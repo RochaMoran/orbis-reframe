@@ -30,6 +30,9 @@
 
 void MainWindow::createVideo()
 {
+    // Quiet, for listening to songs.
+    if (m_playing)
+        QMetaObject::invokeMethod(m_controller, "pause", Qt::QueuedConnection);
     QDir().mkpath(CreateVideoDialog::songsFolder() + QLatin1Char('/') +
                   QLatin1String(CreateVideoDialog::kFreeFolder));
     QStringList clips;

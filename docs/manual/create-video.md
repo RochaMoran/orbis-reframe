@@ -41,10 +41,18 @@ until you close orbis-reframe.
 
 ## The styles
 
+Rest the pointer on a style or a text design in its list to read what it does.
+
 | Style | What it looks like |
 |---|---|
 | **Lyric Ride** | One clip without a cut. Opens black with your video inside the title's words, a window opens on it, and the song's words come one by one, with flashes on the beat |
 | **Velocity** | Races along and brakes to real time on the beat, with a flash and a shake on each hit, *Teal & orange* |
+| **Blast Off** | *5, 4, 3, 2, 1*, a colour each, with the video inside the numbers; the view flies through the last one into whips and ramps |
+| **Full Throttle** | One stretch after the other races up to six times as fast and drops to real time on the beat, with a whip or a punch into each |
+| **Word Rush** | Your title and the song's words, one at a time, cut out of bright colours between fast shots |
+| **Rapid Fire** | A new shot on nearly every beat, more of your clips than any other style |
+| **Colour Burst** | Fast shots in black and white that burst into full colour on the beat |
+| **Spin Out** | Planets, rolls and spins thrown in between racing shots |
 | **Beat Drop** | Builds up behind the title's letters, cuts to black and bursts into fast cuts where the music gets going |
 | **Glitch Hype** | Huge words that jump apart in cyan and red, a shaking view, hard cuts, *Black & White*. Shows the song's words too |
 | **Year Recap** | Opens with your video inside the year (or your title), then goes through the clips in order, with the name of each new month |
@@ -68,6 +76,22 @@ alone, each style uses the one that suits it.
 
 | Design | What it looks like |
 |---|---|
+| **Video in the letters** | Black, your video showing through the words, one after the other on the beat |
+| **... fly through** | The same, and the view flies through the last word into the video |
+| **... split** | The title fills the frame, then tears in two and opens on the video |
+| **... wall** | Rows of the title over the whole frame, running past each other |
+| **... colour** | Each word down the whole frame, cut out of another bright colour |
+| **... magazine** | Each word down the whole frame in fat serifs, cut out of cream paper |
+| **Editorial** | A magazine's italic serifs between thin lines |
+| **Magazine** | A cover's masthead: one word huge, the rest small and widely spaced around it |
+| **Stencil** | Solid slabs that slide in, your video showing through the words cut out of them |
+| **Signature** | Capitals with the last word written across them by hand |
+| **Cinema** | A film's title: thin capitals that drift apart over a fine line |
+| **Frame** | Serifs across a thin frame that draws itself |
+| **Ink** | Outlined italics that fill up from the left, a hollow copy behind them |
+| **Halves** | Very tall letters whose halves come in from either side |
+| **Swiss** | Heavy letters against a bar, with a square for a full stop |
+| **Retro** | Chrome capitals with a glint, and the last word in brush script over them |
 | **Poster** | Huge lines of one width that rise into place |
 | **Speed** | Slanted racing letters in two tones, with streaks, that shoot in |
 | **Bars** | Each line on a slanted coloured bar |
@@ -78,8 +102,6 @@ alone, each style uses the one that suits it.
 | **Echo** | The text with hollow copies running up and down from it |
 | **Glitch** | Torn into slices of cyan and red that settle |
 | **Badge** | A patch with a double frame and stars |
-| **Editorial** | A magazine's italic serifs between thin rules |
-| **Video in the letters** | Black, with the video showing through the words, one after the other on the beat |
 | **Plain** | An ordinary heading |
 
 The numbers and words cut out of the opening of *Countdown*, *Lyric Ride*,
@@ -153,7 +175,10 @@ whose file name says so (*NCS*, *no copyright*, *copyright free*, *royalty
 free*); every other song counts as with copyright. orbis-reframe goes by that
 alone and can't check a song's licence. The cuts follow the song's
 beat, and the video starts where the music picks up just after the opening.
-To choose the part yourself, write its time in **Song start**, like `1:05` or
+**Listen**, under the list, plays the song from the part the video would use;
+pick other songs while it plays to compare them. Click the bar beside it to
+hear another part, and **Start here** has the video start where the song is
+now. You can also write a time in **Song start**, like `1:05` or
 `65`; the video starts on the nearest beat. Empty means automatic. If too
 little of the song is left after that time, it starts earlier, so the video
 still gets its length. Picking another song empties the field.

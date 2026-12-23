@@ -44,7 +44,7 @@ lands in the picture. An animated one plays its animation while the mouse is ove
 | **Speed and altitude** | The speed and, below it, the altitude, in the lower left. |
 | **Direction** | The direction of travel at the top in the middle, as a compass point and in degrees, on a rounded box. |
 
-| **Poster** to **Editorial** | Your text in a graphic design; see [Designs](#designs). |
+| **Editorial** to **Badge** | Your text in a graphic design; see [Designs](#designs). |
 
 Under them, **Gauges** draw a value from the GPS or the camera's motion
 as an instrument (see [Gauges](#gauges)):
@@ -116,8 +116,7 @@ On the timeline, a title is labelled with its first line.
 A design draws the title as a piece of graphic design instead of plain text:
 it breaks the text into lines, sizes and colours them, and adds what goes round
 them. Pick one in the **Look** section's **Design**, or start from one of the
-tiles **Poster**, **Speed**, **Bars**, **Sticker**, **Brush**, **Neon**,
-**Comic**, **Echo**, **Glitch**, **Badge** and **Editorial**; the
+tiles from **Editorial** to **Badge** under the plain titles; the
 [Create video](create-video.md#text-designs) chapter says what each looks like.
 
 - **Second colour** is the design's other colour; the first is the text's

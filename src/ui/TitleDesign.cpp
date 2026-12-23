@@ -730,6 +730,405 @@ Scene glitch(const title::Style &s)
             }};
 }
 
+// --- The editorial ones -----------------------------------------------------
+
+// The style in another of the bundled fonts, for a design of two.
+title::Style inFont(title::Style s, const char *family)
+{
+    s.font = QString::fromLatin1(family);
+    s.bold = s.italic = false;
+    return s;
+}
+
+// The longest word (or line, where the text has several) as the one to make
+// large, and what comes before and after it.
+struct Featured {
+    QString before, hero, after;
+};
+Featured featured(const QString &text)
+{
+    QStringList parts;
+    for (const QString &l : text.split(QLatin1Char('\n')))
+        if (const QString line = l.simplified(); !line.isEmpty())
+            parts << line;
+    if (parts.size() == 1)
+        parts = parts.first().split(QLatin1Char(' '));
+    qsizetype hero = 0;
+    for (qsizetype i = 1; i < parts.size(); ++i)
+        if (parts[i].size() > parts[hero].size())
+            hero = i;
+    return {parts.mid(0, hero).join(QLatin1Char(' ')), parts.value(hero),
+            parts.mid(hero + 1).join(QLatin1Char(' '))};
+}
+
+// Fine letters made `by` heavier all round, to hold up over a video.
+Block heavier(Block b, double by)
+{
+    QPainterPathStroker pen;
+    pen.setWidth(2.0 * by);
+    pen.setJoinStyle(Qt::MiterJoin);
+    const auto thicken = [&](QPainterPath &path) {
+        // (Merged: laid over each other the two would cancel out in places.)
+        path = path.united(pen.createStroke(path));
+        path.setFillRule(Qt::WindingFill);
+    };
+    for (Laid &l : b.lines) {
+        for (Letter &c : l.line.letters)
+            thicken(c.path);
+        thicken(l.line.path);
+    }
+    return b;
+}
+
+// Small, widely spaced capitals, no wider than `width`.
+Block smallCapitals(const QString &text, const title::Style &s, double width)
+{
+    return heavier(stack(broken(text.toUpper(), 24), inFont(s, "Tenor Sans"), 0.18, 0.32,
+                         [=](const Line &l) { return std::min(0.42, width / l.box.width()); }),
+                   0.012);
+}
+
+// The letters of a line coming up one after the other from behind its foot.
+void rising(QPainter &p, const Laid &l, double q, const QBrush &fill)
+{
+    const int n = int(l.line.letters.size());
+    p.save();
+    p.setClipRect(l.rect().adjusted(-0.3, -0.05, 0.3, 0.05), Qt::IntersectClip);
+    for (int i = 0; i < n; ++i) {
+        const double t = easeOut(staggered(q, i, n, 0.55));
+        if (t > 0.0)
+            p.fillPath(
+                l.at().map(l.line.letters[i].path).translated(0.0, (1.0 - t) * (l.h() + 0.1)),
+                fill);
+    }
+    p.restore();
+}
+
+// A magazine's cover: one word huge in a fat face, the rest small and widely
+// spaced over and under it, between hairlines.
+Scene magazine(const title::Style &s)
+{
+    constexpr double kWidth = 5.4, kGap = 0.3;
+    const Featured f = featured(s.text);
+    const Block hero = stack({f.hero.toUpper()}, s, 0.0, 0.0,
+                             [](const Line &l) { return std::min(kWidth / l.box.width(), 2.6); });
+    if (hero.lines.isEmpty())
+        return {};
+    const double w = std::max(hero.w, 3.2);
+    const Block over = smallCapitals(f.before, s, w * 0.8), under = smallCapitals(f.after, s, w);
+    // Always something over and under it: a hairline without words.
+    const double top = hero.h / 2.0 + kGap + std::max(over.h, 0.03);
+    const double foot = hero.h / 2.0 + kGap + std::max(under.h, 0.03);
+    return {w, 2.0 * std::max(top, foot),
+            [=](QPainter &p, double q) {
+                rising(p, hero.lines.first(), part(q, 0.0, 0.75), colour(s.rgb));
+                const double t = easeOut(part(q, 0.45, 1.0));
+                const auto beside = [&](const Block &b, double y, bool rules) {
+                    // Hairlines out from the words to the sides.
+                    const double from = b.lines.isEmpty() ? 0.0 : b.w / 2.0 + 0.22;
+                    const double length = std::max(0.0, w / 2.0 - from) * t;
+                    if (rules)
+                        for (int side : {-1, 1})
+                            p.fillRect(
+                                QRectF(side < 0 ? -from - length : from, y - 0.014, length, 0.028),
+                                colour(s.accent));
+                    p.save();
+                    p.setOpacity(t);
+                    p.translate(0.0, y);
+                    for (const Laid &l : b.lines)
+                        p.fillPath(l.path(), colour(s.rgb));
+                    p.restore();
+                };
+                beside(over, -hero.h / 2.0 - kGap - over.h / 2.0, true);
+                beside(under, hero.h / 2.0 + kGap + under.h / 2.0, true);
+            },
+            0.9};
+}
+
+// Quiet capitals with the last word written across their foot by hand.
+Scene written(const title::Style &s, const char *script, double tilt, double thicker,
+              const std::function<void(QPainter &, const Laid &, double)> &capitals)
+{
+    constexpr double kWidth = 5.0;
+    QStringList words = s.text.simplified().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    if (words.isEmpty())
+        return {};
+    const QString last = asWritten(words.size() > 1 ? words.takeLast() : words.first());
+    const bool alone = words.size() == 1 && asWritten(words.first()) == last;
+    const Block caps =
+        alone ? Block{}
+              : heavier(stack(broken(words.join(QLatin1Char(' ')).toUpper(), 9), s, 0.2, 0.06,
+                              [](const Line &l) { return std::min(kWidth / l.box.width(), 1.7); }),
+                        thicker);
+    const Block hand = stack({last}, inFont(s, script), 0.0, 0.0, [&](const Line &l) {
+        return std::min((alone ? kWidth : std::max(2.6, 0.78 * caps.w)) / l.box.width(), 2.6);
+    });
+    if (hand.lines.isEmpty())
+        return {};
+    // It lies over the foot of the capitals, to the right.
+    const double lap = alone ? 0.0 : std::min(0.4 * hand.h, 0.45);
+    const double all = caps.h + hand.h - lap;
+    const double w = std::max(caps.w, hand.w) + 0.5;
+    const double rise = std::sin(tilt * std::numbers::pi / 180.0) * hand.w;
+    return {w, all + rise + 0.3,
+            [=](QPainter &p, double q) {
+                p.save();
+                p.translate(0.0, -all / 2.0 + caps.h / 2.0);
+                for (int i = 0; i < caps.lines.size(); ++i)
+                    capitals(p, caps.lines[i],
+                             staggered(part(q, 0.0, 0.7), i, int(caps.lines.size()), 0.8));
+                p.restore();
+                const Laid &l = hand.lines.first();
+                p.translate(alone ? 0.0 : (w - 0.5 - hand.w) / 2.0, all / 2.0 - hand.h / 2.0);
+                p.rotate(-tilt);
+                // From left to right, as a pen goes.
+                const double t = part(q, alone ? 0.0 : 0.4, 1.0);
+                const QRectF r = l.rect().adjusted(-0.2, -0.3, 0.2, 0.3);
+                p.setClipRect(QRectF(r.left(), r.top(), r.width() * t, r.height()));
+                p.strokePath(l.path(), roundPen(colour(0x000000, 0.35), 0.12));
+                p.fillPath(l.path(), colour(s.accent));
+            },
+            0.9};
+}
+
+Scene signature(const title::Style &s)
+{
+    return written(s, "Great Vibes", 5.0, 0.025,
+                   [=](QPainter &p, const Laid &l, double q) { rising(p, l, q, colour(s.rgb)); });
+}
+
+// The eighties: chrome capitals under a brush script.
+Scene retro(const title::Style &s)
+{
+    return written(s, "Mr Dafoe", 7.0, 0.012, [=](QPainter &p, const Laid &l, double q) {
+        if (q <= 0.0)
+            return;
+        const QRectF r = l.rect();
+        const QPainterPath path = l.path();
+        p.setOpacity(std::min(1.0, q * 3.0));
+        p.save();
+        // From close by.
+        const double k = 1.0 + 0.5 * std::pow(1.0 - q, 3.0);
+        p.translate(r.center());
+        p.scale(k, k);
+        p.translate(-r.center());
+        p.strokePath(path, roundPen(colour(0x0b0620), 0.16 * l.size));
+        QLinearGradient chrome(0.0, r.top(), 0.0, r.bottom());
+        const QColor sky = colour(0x6fb0ff);
+        chrome.setColorAt(0.0, sky);
+        chrome.setColorAt(0.46, colour(s.rgb));
+        chrome.setColorAt(0.5, colour(0x43308a));
+        chrome.setColorAt(0.56, colour(0xb98cf0));
+        chrome.setColorAt(1.0, colour(0xffffff));
+        p.fillPath(path, chrome);
+        // A glint running across.
+        if (const double t = part(q, 0.35, 1.0); t > 0.0 && t < 1.0) {
+            const double x = r.left() - 0.6 + (r.width() + 1.2) * t;
+            p.setClipPath(path);
+            QLinearGradient glint(x - 0.45, 0.0, x + 0.45, 0.25);
+            glint.setColorAt(0.0, colour(0xffffff, 0.0));
+            glint.setColorAt(0.5, colour(0xffffff));
+            glint.setColorAt(1.0, colour(0xffffff, 0.0));
+            p.fillRect(r, glint);
+        }
+        p.restore();
+        p.setOpacity(1.0);
+    });
+}
+
+// A film's title: thin capitals that drift apart, over a hairline.
+Scene cinema(const title::Style &s)
+{
+    const Block b = heavier(
+        stack(broken(s.text.toUpper(), 9), s, 0.34, 0.3, [](const Line &) { return 1.0; }), 0.022);
+    const double w = std::max(b.w, 3.0);
+    return {w + 0.2, b.h + 1.1,
+            [=](QPainter &p, double q) {
+                for (const Laid &l : b.lines) {
+                    const QTransform at = l.at();
+                    const double middle = l.line.box.center().x();
+                    for (const Letter &c : l.line.letters) {
+                        const double off = c.box.center().x() - middle;
+                        // The middle ones first.
+                        const double from = 0.35 * std::abs(off) / std::max(0.01, w / 2.0);
+                        const double t = part(q, from, from + 0.65);
+                        p.setOpacity(t);
+                        p.fillPath(at.map(c.path).translated(-0.35 * off * (1.0 - easeOut(q)), 0.0),
+                                   colour(s.rgb));
+                    }
+                }
+                p.setOpacity(1.0);
+                const double half = 0.5 * w * easeOut(part(q, 0.3, 1.0));
+                QLinearGradient g(-half, 0.0, half, 0.0);
+                g.setColorAt(0.0, colour(s.accent, 0.0));
+                g.setColorAt(0.5, colour(s.accent));
+                g.setColorAt(1.0, colour(s.accent, 0.0));
+                if (half > 0.0)
+                    p.fillRect(QRectF(-half, b.h / 2.0 + 0.4, 2.0 * half, 0.035), g);
+            },
+            0.9};
+}
+
+// A Swiss poster's: heavy letters set to the left against a bar, a square for
+// a full stop.
+Scene swiss(const title::Style &s)
+{
+    Block b = stack(broken(s.text, 9), s, 0.16, -0.03, [](const Line &) { return 1.0; });
+    if (b.lines.isEmpty())
+        return {};
+    constexpr double kBar = 0.13, kIn = 0.34, kStop = 0.2;
+    for (Laid &l : b.lines)
+        l.x = (l.w() - b.w) / 2.0;
+    const double w = b.w + kBar + kIn + kStop + 0.1;
+    return {
+        w, b.h + 0.2, [=](QPainter &p, double q) {
+            const int n = int(b.lines.size());
+            p.translate(-w / 2.0, 0.0);
+            const double tall = (b.h + 0.2) * easeOut(part(q, 0.0, 0.45));
+            p.fillRect(QRectF(0.0, -(b.h + 0.2) / 2.0, kBar, tall), colour(s.accent));
+            p.save();
+            p.setClipRect(QRectF(kBar + 0.04, -b.h, w + 0.2, 2.0 * b.h));
+            p.translate(kBar + kIn + b.w / 2.0, 0.0);
+            for (int i = 0; i < n; ++i) {
+                const Laid &l = b.lines[i];
+                const double t = easeOut(staggered(part(q, 0.2, 0.9), i, n, 0.7));
+                if (t > 0.0)
+                    p.fillPath(l.path().translated((t - 1.0) * (l.w() + kIn), 0.0), colour(s.rgb));
+            }
+            const Laid &l = b.lines.last();
+            const double grow = kStop * easeBack(part(q, 0.8, 1.0));
+            const double foot = l.at().map(QPointF(0.0, 0.0)).y();
+            p.fillRect(QRectF(l.rect().right() + 0.09, foot - grow, grow, grow), colour(s.accent));
+            p.restore();
+        }};
+}
+
+// Serifs across a thin frame, which stops where they pass.
+Scene frame(const title::Style &s)
+{
+    const Block b = heavier(
+        stack(broken(s.text.toUpper(), 11), s, 0.18, 0.02, [](const Line &) { return 1.0; }),
+        0.012);
+    const double fw = std::max(2.0, b.w * 0.74), fh = b.h + 1.7;
+    return {std::max(b.w, fw) + 0.1, fh + 0.1,
+            [=](QPainter &p, double q) {
+                const double t = easeOut(part(q, 0.0, 0.7));
+                constexpr double kThin = 0.035;
+                const double x = fw / 2.0, y = fh / 2.0, gap = b.h / 2.0 + 0.22;
+                const QColor line = colour(s.accent);
+                for (int side : {-1, 1}) {
+                    // Out from the middle of the top and the foot, then on to
+                    // the text.
+                    p.fillRect(QRectF(-x * t, side * y - kThin / 2.0, 2.0 * x * t, kThin), line);
+                    const double down = (y - gap) * part(q, 0.35, 0.85);
+                    for (int end : {-1, 1})
+                        p.fillRect(
+                            QRectF(end * x - kThin / 2.0, side < 0 ? -y : y - down, kThin, down),
+                            line);
+                }
+                const int n = int(b.lines.size());
+                for (int i = 0; i < n; ++i)
+                    rising(p, b.lines[i], staggered(part(q, 0.2, 1.0), i, n, 0.75), colour(s.rgb));
+            },
+            0.9};
+}
+
+// Outlined italics that fill up from the left, a hollow copy behind them.
+Scene fill(const title::Style &s)
+{
+    constexpr double kWidth = 5.0, kOff = 0.09;
+    const Block b = stack(broken(s.text, 8), s, 0.24, 0.0,
+                          [](const Line &l) { return std::min(kWidth / l.box.width(), 1.9); });
+    return {b.w + 0.3, b.h + 0.3,
+            [=](QPainter &p, double q) {
+                const int n = int(b.lines.size());
+                for (int i = 0; i < n; ++i) {
+                    const Laid &l = b.lines[i];
+                    const double t = staggered(q, i, n, 0.75);
+                    if (t <= 0.0)
+                        continue;
+                    const QPainterPath path = l.path();
+                    const double off = kOff * easeOut(part(t, 0.6, 1.0));
+                    p.setOpacity(part(t, 0.0, 0.25));
+                    p.strokePath(path.translated(off, off), roundPen(colour(s.accent), 0.04));
+                    p.strokePath(path, roundPen(colour(s.rgb), 0.04));
+                    const QRectF r = l.rect().adjusted(-0.2, -0.2, 0.2, 0.2);
+                    const double x = (r.width() + 0.5) * easeOut(part(t, 0.25, 0.95));
+                    QPainterPath clip;
+                    clip.addPolygon(
+                        QPolygonF({r.topLeft(), QPointF(r.left() + x, r.top()),
+                                   QPointF(r.left() + x - 0.5, r.bottom()), r.bottomLeft()}));
+                    p.save();
+                    p.setClipPath(clip);
+                    p.fillPath(path, colour(s.rgb));
+                    p.restore();
+                }
+                p.setOpacity(1.0);
+            },
+            0.8};
+}
+
+// Very tall letters whose halves come in from either side and don't quite
+// meet.
+Scene halves(const title::Style &s)
+{
+    constexpr double kWidth = 5.2, kApart = 0.035, kShift = 0.03;
+    const Block b = stack(broken(s.text.toUpper(), 9), s, 0.3, 0.02,
+                          [](const Line &l) { return std::min(kWidth / l.box.width(), 3.0); });
+    return {b.w + 0.5, b.h + 0.2, [=](QPainter &p, double q) {
+                const int n = int(b.lines.size());
+                for (int i = 0; i < n; ++i) {
+                    const Laid &l = b.lines[i];
+                    const double t = easeOut(staggered(q, i, n, 0.75));
+                    if (t <= 0.0)
+                        continue;
+                    const QPainterPath path = l.path();
+                    const QRectF r = l.rect().adjusted(-0.4, -0.1, 0.4, 0.1);
+                    const double far = (1.0 - t) * (b.w + 0.6);
+                    for (int side : {-1, 1}) {
+                        const double cut = l.y + 0.06 * l.h();
+                        p.save();
+                        p.setClipRect(
+                            side < 0 ? QRectF(-b.w, r.top(), 2.0 * b.w, cut - r.top())
+                                     : QRectF(-b.w, cut + kApart, 2.0 * b.w, r.bottom() - cut));
+                        p.setOpacity(std::min(1.0, 2.0 * t));
+                        p.fillPath(path.translated(side * (far + kShift), side < 0 ? 0.0 : kApart),
+                                   colour(side < 0 ? s.rgb : s.accent));
+                        p.restore();
+                    }
+                }
+            }};
+}
+
+// Solid slabs the video shows through: the letters are cut out of them.
+Scene stencil(const title::Style &s)
+{
+    constexpr double kWidth = 4.8, kPad = 0.2;
+    const Block b = stack(broken(s.text.toUpper(), 8), s, 2.0 * kPad + 0.08, 0.02,
+                          [](const Line &l) { return std::min(kWidth / l.box.width(), 2.0); });
+    const double w = b.w + 2.0 * kPad, h = b.h + 2.0 * kPad;
+    return {w, h,
+            [=](QPainter &p, double q) {
+                const int n = int(b.lines.size());
+                for (int i = 0; i < n; ++i) {
+                    const Laid &l = b.lines[i];
+                    const double t = easeOut(staggered(q, i, n, 0.7));
+                    const QRectF r = l.rect();
+                    const QRectF slab(-w / 2.0, r.top() - kPad, w, r.height() + 2.0 * kPad);
+                    p.save();
+                    p.setClipRect(QRectF(i % 2 ? slab.right() - w * t : slab.left(), slab.top(),
+                                         w * t, slab.height()));
+                    p.fillRect(slab, colour(i % 2 ? s.accent : s.rgb));
+                    p.setCompositionMode(QPainter::CompositionMode_DestinationOut);
+                    // The words run into place inside it.
+                    p.fillPath(l.path().translated((i % 2 ? 1.0 : -1.0) * (1.0 - t) * 1.5, 0.0),
+                               Qt::black);
+                    p.restore();
+                }
+            },
+            0.0};
+}
+
 Scene sceneOf(const title::Style &s)
 {
     switch (s.design) {
@@ -755,6 +1154,24 @@ Scene sceneOf(const title::Style &s)
         return badge(s);
     case Design::Glitch:
         return glitch(s);
+    case Design::Magazine:
+        return magazine(s);
+    case Design::Signature:
+        return signature(s);
+    case Design::Cinema:
+        return cinema(s);
+    case Design::Swiss:
+        return swiss(s);
+    case Design::Frame:
+        return frame(s);
+    case Design::Fill:
+        return fill(s);
+    case Design::Halves:
+        return halves(s);
+    case Design::Stencil:
+        return stencil(s);
+    case Design::Retro:
+        return retro(s);
     case Design::None:
         break;
     }
@@ -769,6 +1186,35 @@ QList<Info> make()
         list.push_back(
             {d, title::designId(d), name, toolTip, QString::fromLatin1(font), rgb, accent});
     };
+    add(Design::Editorial, tr("Editorial"),
+        tr("A magazine's italic serifs between thin rules, coming up quietly."), "DM Serif Display",
+        0xffffff, 0xf0cf94);
+    add(Design::Magazine, tr("Magazine"),
+        tr("A cover's masthead: one word huge, the rest small and widely spaced around it."),
+        "Abril Fatface", 0xffffff, 0xf0cf94);
+    add(Design::Stencil, tr("Stencil"),
+        tr("The video shows through words cut out of solid slabs that slide in."), "Anton",
+        0xffffff, 0xffd400);
+    add(Design::Signature, tr("Signature"),
+        tr("Serif capitals with the last word written across them by hand."), "Italiana", 0xffffff,
+        0xf0cf94);
+    add(Design::Cinema, tr("Cinema"),
+        tr("A film's title: thin capitals that drift apart over a fine line."), "Italiana",
+        0xffffff, 0xffffff);
+    add(Design::Frame, tr("Frame"), tr("Serifs across a thin frame that draws itself."),
+        "Instrument Serif", 0xffffff, 0xffffff);
+    add(Design::Fill, tr("Ink"),
+        tr("Outlined italics that fill up from the left, with a hollow copy behind."),
+        "DM Serif Display", 0xffffff, 0xff5a36);
+    add(Design::Halves, tr("Halves"),
+        tr("Very tall letters whose halves come in from either side."), "Six Caps", 0xffffff,
+        0xffd400);
+    add(Design::Swiss, tr("Swiss"),
+        tr("Heavy letters set against a bar, with a square for a full stop."), "Archivo Black",
+        0xffffff, 0xff3b30);
+    add(Design::Retro, tr("Retro"),
+        tr("Chrome capitals with a glint, and the last word in brush script over them."),
+        "Michroma", 0xffffff, 0xff3fa4);
     add(Design::Poster, tr("Poster"),
         tr("Huge lines of one width, like a concert poster, rising into place."), "Anton", 0xffffff,
         0xffd400);
@@ -793,9 +1239,6 @@ QList<Info> make()
         0xffffff, 0xff1040);
     add(Design::Badge, tr("Badge"), tr("A patch: the lines in a double frame with stars."),
         "Bebas Neue", 0xffffff, 0xffb52e);
-    add(Design::Editorial, tr("Editorial"),
-        tr("A magazine's italic serifs between thin rules, coming up quietly."), "DM Serif Display",
-        0xffffff, 0xf0cf94);
     return list;
 }
 
@@ -831,7 +1274,7 @@ title::Style styled(title::Style style, Design d)
         style.font = i->font;
         style.bold = false;
         // The one italic among them has no upright: asked for as it is.
-        style.italic = d == Design::Editorial;
+        style.italic = i->font == QLatin1String("DM Serif Display");
         style.rgb = i->rgb;
         style.accent = i->accent;
     }
@@ -850,9 +1293,12 @@ const QString &standIn()
             if (asked != before)
                 QFont::insertSubstitution(asked, before);
         initFontResources();
-        for (const char *file : {"Anton-Regular", "ArchivoBlack-Regular", "Bangers-Regular",
-                                 "BebasNeue-Regular", "DMSerifDisplay-Italic", "Knewave-Regular",
-                                 "LilitaOne-Regular", "Pacifico-Regular", "RacingSansOne-Regular"})
+        for (const char *file :
+             {"Anton-Regular", "ArchivoBlack-Regular", "Bangers-Regular", "BebasNeue-Regular",
+              "DMSerifDisplay-Italic", "Knewave-Regular", "LilitaOne-Regular", "Pacifico-Regular",
+              "RacingSansOne-Regular", "AbrilFatface-Regular", "GreatVibes-Regular",
+              "InstrumentSerif-Regular", "Italiana-Regular", "Michroma-Regular", "MrDafoe-Regular",
+              "SixCaps", "TenorSans-Regular"})
             if (QFontDatabase::addApplicationFont(
                     QStringLiteral(":/fonts/%1.ttf").arg(QLatin1String(file))) < 0)
                 qWarning("title font %s can't be loaded", file);
@@ -868,6 +1314,22 @@ QString familyFor(const QString &family)
 {
     const QString &other = standIn();
     return QFontDatabase::hasFamily(family) ? family : other;
+}
+
+QPainterPath letters(const title::Style &style, bool oneLine)
+{
+    registerFonts();
+    constexpr double kWidth = 4.0;
+    const Block b =
+        oneLine
+            ? stack({style.text.simplified()}, style, 0.0, 0.0, [](const Line &) { return 1.0; })
+            : stack(style.text.split(QLatin1Char('\n')), style, 0.12, 0.0,
+                    [](const Line &l) { return std::min(kWidth / l.box.width(), 2.4); });
+    QPainterPath all;
+    all.setFillRule(Qt::WindingFill);
+    for (const Laid &l : b.lines)
+        all.addPath(l.path());
+    return all;
 }
 
 QImage draw(const title::Style &style, int fontPx, double q)

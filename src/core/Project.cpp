@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <exception>
 #include <functional>
+#include <iterator>
 #include <vector>
 
 using nlohmann::json;
@@ -788,6 +789,9 @@ uint32_t colorFromJson(const json &j, const char *key, uint32_t fallback)
 
 // Only what differs from a plain title (title::Style's defaults) is written:
 // a plain one reads in every build since version 12.
+// title::Cover::Move by its number.
+constexpr const char *kCoverMoves[] = {"", "through", "split", "close", "stack", "wall"};
+
 json titleToJson(const title::Style &t)
 {
     json j{{"text", t.text.toStdString()},
@@ -845,6 +849,8 @@ json titleToJson(const title::Style &t)
         } else {
             o["textSize"] = c.textSize;
         }
+        if (c.kind == Kind::Letters && c.move != title::Cover::Move::None)
+            o["move"] = kCoverMoves[int(c.move)];
     }
     return j;
 }
@@ -977,6 +983,10 @@ title::Style titleFromJson(const json &j, int version)
                 o.at(key)[0].is_number() && o.at(key)[1].is_number())
                 s = {o.at(key)[0].get<float>(), o.at(key)[1].get<float>()};
         };
+        const std::string move = o.value("move", std::string());
+        for (int i = 1; i < int(std::size(kCoverMoves)); ++i)
+            if (move == kCoverMoves[i])
+                c.move = title::Cover::Move(i);
         size("from", c.from);
         size("to", c.to);
     }
@@ -2067,6 +2077,7 @@ QByteArray Project::buildDocument(const QDir *projectDir) const
     json tracks = json::array();
     bool anyTitle = false;
     bool anyDesign = false;      // a title in a design (title::Design)
+    bool anyNewDesign = false;   // one that came later, or a moving Letters cover
     bool anyCover = false;       // a title covering the frame (title::Cover)
     bool anyStyledTitle = false; // outline, shadow, box, alignment or spacing
     bool anyMotion = false;
@@ -2082,6 +2093,10 @@ QByteArray Project::buildDocument(const QDir *projectDir) const
                 anyTitle |= c.isTitle();
                 anyDesign |= c.isTitle() && c.title->design != title::Design::None;
                 anyCover |= c.isTitle() && c.title->cover.on();
+                anyNewDesign |=
+                    c.isTitle() && (c.title->design > title::Design::Editorial ||
+                                    (c.title->cover.kind == title::Cover::Kind::Letters &&
+                                     c.title->cover.moves()));
                 anyStyledTitle |= c.isTitle() && styledTitle(*c.title);
                 anyMotion |= !c.motion.isNone();
                 anyBrace |= c.isTitle() && c.title->text.contains(QLatin1Char('{'));
@@ -2200,7 +2215,8 @@ QByteArray Project::buildDocument(const QDir *projectDir) const
     }
     json doc = {
         {"format", kFormatTag},
-        {"version", anyDesign                              ? kDesignFormatVersion
+        {"version", anyNewDesign                           ? kMoreDesignsFormatVersion
+                    : anyDesign                            ? kDesignFormatVersion
                     : anyCover                             ? kCoverFormatVersion
                     : anyInsetPane                         ? kInsetPaneFormatVersion
                     : anyKeyGroup                          ? kKeyGroupsFormatVersion

@@ -519,6 +519,34 @@ void testCovers()
         const int py = std::min(s.height - 1, int(y * s.height));
         return int((*s.rgba)[(size_t(py) * s.width + px) * 4 + 3]);
     };
+    // Letters that move: how much is open at the start and at the end.
+    for (const auto &[w, h] : {std::pair{640, 360}, std::pair{360, 640}}) {
+        using Move = title::Cover::Move;
+        const auto open = [&, w = w, h = h](Move move, int step) {
+            title::Style style = titledesign::styled({}, title::Design::Stencil);
+            style.design = title::Design::None;
+            style.text = QStringLiteral("GO\nFAST");
+            style.cover.kind = Kind::Letters;
+            style.cover.move = move;
+            style.cover.textSize = 0.08f;
+            CHECK(style.cover.moves());
+            const titlerender::Picture p =
+                titlerender::render(style, h, step, false, double(w) / h);
+            CHECK(p.width == w && p.height == h);
+            qint64 clear = 0;
+            for (size_t i = 3; p.rgba && i < p.rgba->size(); i += 4)
+                clear += 255 - (*p.rgba)[i];
+            return double(clear) / 255.0 / w / h;
+        };
+        constexpr int kEnd = titlerender::kWindowSteps;
+        for (Move move : {Move::Through, Move::Split}) {
+            CHECK(open(move, 0) > 0.005 && open(move, 0) < 0.5);
+            CHECK(open(move, kEnd) > 0.999);
+        }
+        CHECK(open(Move::Close, 0) > 0.999 && open(Move::Close, kEnd) < 0.5);
+        CHECK(open(Move::Stack, 0) > 0.005 && open(Move::Stack, kEnd) > 3.0 * open(Move::Stack, 0));
+        CHECK(open(Move::Wall, 0) > 0.2 && open(Move::Wall, kEnd) > 0.2);
+    }
     for (const auto &[w, h] : {std::pair{1920, 1080}, std::pair{1080, 1920}}) {
         title::Style style;
         style.cover.kind = Kind::Window;

@@ -14,7 +14,7 @@ class DesignPreview : public QWidget {
 public:
     explicit DesignPreview(QWidget *parent = nullptr);
 
-    // `design`: a title::designId, montage::kPlainDesign or kCutoutDesign.
+    // `design`: a title::designId, montage::kPlainDesign or a montage::Cutout's.
     void setTitle(const QString &design, const QString &text);
     QSize sizeHint() const override;
 

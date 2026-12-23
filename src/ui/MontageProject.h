@@ -22,6 +22,10 @@ class QImage;
 struct ClipItem;
 class Project;
 
+namespace orbiscore {
+struct BeatTrack;
+}
+
 // Create video (montage::plan) between files and a project: reading what the
 // planner needs from the clips and the song, and putting its plan on a new
 // project's timeline.
@@ -71,6 +75,9 @@ struct Media {
 // returned false.
 using ReadMotion = std::function<std::shared_ptr<const MotionTelemetry>(
     const QString &path, const std::function<bool(double)> &progress)>;
+
+// A song's beats as montage::plan takes them.
+montage::Song songOf(const orbiscore::BeatTrack &track);
 
 // Reads them all, in the order they were filmed (by name). Seconds per clip:
 // off the GUI thread. `progress` says what is read and how far it has come,

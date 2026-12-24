@@ -867,12 +867,14 @@ json titleToJson(const title::Style &t)
         using Kind = title::Cover::Kind;
         const title::Cover &c = t.cover;
         json &o = j["cover"];
-        o = {{"kind", c.kind == Kind::Letters   ? "letters"
-                      : c.kind == Kind::Window  ? "window"
-                      : c.kind == Kind::Snow    ? "snow"
-                      : c.kind == Kind::Garland ? "garland"
-                      : c.kind == Kind::Bokeh   ? "bokeh"
-                                                : "plain"},
+        o = {{"kind", c.kind == Kind::Letters    ? "letters"
+                      : c.kind == Kind::Window   ? "window"
+                      : c.kind == Kind::Snow     ? "snow"
+                      : c.kind == Kind::Garland  ? "garland"
+                      : c.kind == Kind::Bokeh    ? "bokeh"
+                      : c.kind == Kind::Confetti ? "confetti"
+                      : c.kind == Kind::Film     ? "film"
+                                                 : "plain"},
              {"color", colorToJson(c.rgb)},
              {"x", c.centerX},
              {"y", c.centerY}};
@@ -1008,12 +1010,14 @@ title::Style titleFromJson(const json &j, int version)
         const json &o = j.at("cover");
         title::Cover &c = t.cover;
         const std::string kind = o.value("kind", std::string());
-        c.kind = kind == "letters"   ? Kind::Letters
-                 : kind == "window"  ? Kind::Window
-                 : kind == "snow"    ? Kind::Snow
-                 : kind == "garland" ? Kind::Garland
-                 : kind == "bokeh"   ? Kind::Bokeh
-                                     : Kind::Plain;
+        c.kind = kind == "letters"    ? Kind::Letters
+                 : kind == "window"   ? Kind::Window
+                 : kind == "snow"     ? Kind::Snow
+                 : kind == "garland"  ? Kind::Garland
+                 : kind == "bokeh"    ? Kind::Bokeh
+                 : kind == "confetti" ? Kind::Confetti
+                 : kind == "film"     ? Kind::Film
+                                      : Kind::Plain;
         c.beatMs = o.value("beatMs", c.beatMs);
         c.rgb = colorFromJson(o, "color", c.rgb);
         c.centerX = o.value("x", c.centerX);
@@ -2132,6 +2136,7 @@ QByteArray Project::buildDocument(const QDir *projectDir) const
     bool anyGauge = false;
     bool anyLights = false;        // a design or a cover of version 30
     bool anyGym = anyFraming;      // ... or a design of version 31
+    bool anyParty = false;         // a design or a cover of version 32
     bool anyMotionOverlay = false; // a lean, G or route gauge, a lean or G field
     for (int i = 0; i < m_timeline->trackCount(); ++i) {
         const Track &t = m_timeline->trackAt(i);
@@ -2149,6 +2154,9 @@ QByteArray Project::buildDocument(const QDir *projectDir) const
                 anyLights |= c.isTitle() &&
                              (c.title->design > title::Design::Retro || c.title->cover.scenery());
                 anyGym |= c.isTitle() && c.title->design > title::Design::Candy;
+                anyParty |= c.isTitle() && (c.title->design > title::Design::Barbell ||
+                                            c.title->cover.kind == title::Cover::Kind::Confetti ||
+                                            c.title->cover.kind == title::Cover::Kind::Film);
                 anyStyledTitle |= c.isTitle() && styledTitle(*c.title);
                 anyMotion |= !c.motion.isNone();
                 anyBrace |= c.isTitle() && c.title->text.contains(QLatin1Char('{'));
@@ -2267,7 +2275,8 @@ QByteArray Project::buildDocument(const QDir *projectDir) const
     }
     json doc = {
         {"format", kFormatTag},
-        {"version", anyGym                                 ? kFramingFormatVersion
+        {"version", anyParty                               ? kPartyFormatVersion
+                    : anyGym                               ? kFramingFormatVersion
                     : anyLights                            ? kLightsFormatVersion
                     : anyNewDesign                         ? kMoreDesignsFormatVersion
                     : anyDesign                            ? kDesignFormatVersion

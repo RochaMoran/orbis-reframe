@@ -64,6 +64,7 @@ private:
     // The song start as typed, "1:05" or "65"; -1 when empty, none when it
     // isn't a time.
     std::optional<qint64> songFromMs() const;
+    void listStyles();
     void styleChanged();
     QString styleId() const;
     QToolButton *moreButton(const QString &name);
@@ -73,6 +74,7 @@ private:
     void validate();
 
     ClipPickList *m_clips = nullptr;
+    QComboBox *m_group = nullptr; // which of the styles the list shows
     QListWidget *m_style = nullptr;
     QLabel *m_styleHint = nullptr;
     QStringList m_songs; // every one, whatever the filter

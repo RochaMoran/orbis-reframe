@@ -102,7 +102,7 @@ void setFontOf(title::Style &style, const QString &design)
     constexpr Design kHeavy[] = {Design::Poster,  Design::Speed,   Design::Bars,   Design::Sticker,
                                  Design::Comic,   Design::Echo,    Design::Glitch, Design::Swiss,
                                  Design::Stencil, Design::Marquee, Design::Candy,  Design::Power,
-                                 Design::Barbell};
+                                 Design::Barbell, Design::Offer};
     if (!i || std::ranges::find(kHeavy, i->design) == std::end(kHeavy))
         return;
     titledesign::registerFonts();
@@ -113,15 +113,18 @@ void setFontOf(title::Style &style, const QString &design)
 // The size and height a title in a design gets: across nearly all of the
 // frame, less where that would be too tall, and on an upright frame clear of
 // what the apps lay over its foot.
-void placeDesigned(inset::Look &look, const title::Style &style, double aspect, float y)
+void placeDesigned(inset::Look &look, const title::Style &style, double aspect, float y,
+                   float scale)
 {
     constexpr int kPx = 60;
     const titlerender::Picture pic = titlerender::render(style, kPx);
     if (pic.empty())
         return;
     const double tall = pic.widthPerFontPx * pic.height / pic.width; // ems
-    const double most = aspect < 1.0 ? 0.36 : 0.5;
-    look.width = float(std::min({0.95 * aspect / pic.widthPerFontPx, most / tall, 0.2}));
+    // (An offer's number is what it is all about.)
+    const bool seal = style.design == title::Design::Offer;
+    const double most = aspect < 1.0 ? (seal ? 0.46 : 0.36) : (seal ? 0.6 : 0.5);
+    look.width = float(std::min({0.95 * aspect / pic.widthPerFontPx, most / tall, 0.2})) * scale;
     const double half = look.width * tall / 2.0;
     look.centerX = 0.5f;
     look.centerY = float(std::clamp(double(y), half, (aspect < 1.0 ? 0.88 : 0.98) - half));
@@ -819,6 +822,8 @@ bool build(Project &project, const Media &media, const Request &request,
         timeline->setTrackClipTrimOut(id, plan.songInMs + totalMs);
         timeline->moveTrackClip(id, track, 0); // trimming its head moved it
         timeline->setTrackClipFades(id, 0, std::min(kSongFadeMs, totalMs / 4));
+        if (style.songDb != 0.0)
+            timeline->setTrackAudio(track, style.songDb, false);
         // The clips' own sound under it, or off: on their tracks, so one
         // click brings all of it back.
         for (int i = 0; i < timeline->trackCount(); ++i)
@@ -878,7 +883,7 @@ bool build(Project &project, const Media &media, const Request &request,
                      fits);
         inset::Motion motion = preset->motion;
         if (t.designed)
-            placeDesigned(look, words, aspect, t.y);
+            placeDesigned(look, words, aspect, t.y, t.scale);
         if (t.sung) {
             motion = t.motion;
             look.centerY = t.y > 0.0f ? t.y : kSungY;

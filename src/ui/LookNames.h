@@ -27,6 +27,12 @@ inline QString name(const QString &presetId)
         return QCoreApplication::translate("looknames", "Golden glow");
     if (presetId == QLatin1String(color::look::kIron))
         return QCoreApplication::translate("looknames", "Iron");
+    if (presetId == QLatin1String(color::look::kVivid))
+        return QCoreApplication::translate("looknames", "Vivid");
+    if (presetId == QLatin1String(color::look::kVintage))
+        return QCoreApplication::translate("looknames", "Vintage film");
+    if (presetId == QLatin1String(color::look::kCyber))
+        return QCoreApplication::translate("looknames", "Cyber");
     return presetId;
 }
 

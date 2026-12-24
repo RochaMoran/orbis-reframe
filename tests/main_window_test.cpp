@@ -3213,14 +3213,17 @@ void testLooks(const Ctx &c)
     CHECK(choice && strength && remove && problem && looks && c.timeline->count() >= 2);
     if (!undo || !choice || !strength || !remove || !problem || !looks || c.timeline->count() < 2)
         return;
-    CHECK(looks->count() == 8 && looks->item(0)->text() == QStringLiteral("Black & White") &&
+    CHECK(looks->count() == 11 && looks->item(0)->text() == QStringLiteral("Black & White") &&
           looks->item(1)->text() == QStringLiteral("Deep sky") &&
           looks->item(2)->text() == QStringLiteral("Teal & orange") &&
           looks->item(3)->text() == QStringLiteral("Faded film") &&
           looks->item(4)->text() == QStringLiteral("Night lights") &&
           looks->item(5)->text() == QStringLiteral("Golden glow") &&
           looks->item(6)->text() == QStringLiteral("Iron") &&
-          looks->item(7)->text() == QStringLiteral("Custom LUT"));
+          looks->item(7)->text() == QStringLiteral("Vivid") &&
+          looks->item(8)->text() == QStringLiteral("Vintage film") &&
+          looks->item(9)->text() == QStringLiteral("Cyber") &&
+          looks->item(10)->text() == QStringLiteral("Custom LUT"));
     settle(c);
     CHECK(seekTo(c, 1000));
     settle(c);
@@ -6039,6 +6042,22 @@ void testCreateVideo(const Ctx &c)
             style->setCurrentRow(i);
             CHECK(dialog->request().options.style == montage::styles()[i].id);
         }
+        // Narrowed down by kind: each has some, the picked style is among
+        // those shown, and a request for another shows them all again.
+        auto *group = dialog->findChild<QComboBox *>(QStringLiteral("montageGroup"));
+        CHECK(group && group->count() == 7);
+        int together = 0;
+        for (int g = 1; group && style && g < group->count(); ++g) {
+            group->setCurrentIndex(g);
+            int shown = 0;
+            for (int i = 0; i < style->count(); ++i)
+                shown += !style->isRowHidden(i);
+            CHECK(shown >= 2 && !style->isRowHidden(style->currentRow()));
+            together += shown;
+        }
+        CHECK(style && together == style->count());
+        if (group)
+            CHECK((dialog->setRequest(r), group->currentIndex() == 0));
         for (int i = 0; i < design->count(); ++i) {
             CHECK(design->itemData(i, Qt::ToolTipRole).toString().size() > 25);
             design->setCurrentIndex(i);

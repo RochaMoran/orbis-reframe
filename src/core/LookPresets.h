@@ -39,10 +39,19 @@ constexpr const char *kGoldenGlow = "golden-glow";
 // Iron: hard contrast that draws out muscle and metal, the colours held back
 // (skin the least), the dark parts a little cold.
 constexpr const char *kIron = "iron";
+// Vivid: colours that jump off the screen -- richer, brighter middles, clean
+// whites; skin is held back.
+constexpr const char *kVivid = "vivid";
+// Vintage film: a warm old print -- yellowed whites, blue-green lifted blacks,
+// muted colours.
+constexpr const char *kVintage = "vintage";
+// Cyber: a city at night in a film -- violet shadows, magenta and cyan lights.
+constexpr const char *kCyber = "cyber";
 
 // The built-in looks' ids, in the library's order.
-constexpr std::array<const char *, 7> kPresets{kBlackWhite,  kDeepSky,    kTealOrange, kFaded,
-                                               kNightLights, kGoldenGlow, kIron};
+constexpr std::array<const char *, 10> kPresets{kBlackWhite,  kDeepSky,    kTealOrange, kFaded,
+                                                kNightLights, kGoldenGlow, kIron,       kVivid,
+                                                kVintage,     kCyber};
 
 constexpr bool isPreset(std::string_view id)
 {
@@ -66,6 +75,9 @@ void faded(const float in[3], float out[3]);
 void nightLights(const float in[3], float out[3]);
 void goldenGlow(const float in[3], float out[3]);
 void iron(const float in[3], float out[3]);
+void vivid(const float in[3], float out[3]);
+void vintage(const float in[3], float out[3]);
+void cyber(const float in[3], float out[3]);
 
 } // namespace look
 } // namespace color

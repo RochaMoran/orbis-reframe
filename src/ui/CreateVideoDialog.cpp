@@ -113,6 +113,19 @@ CreateVideoDialog::CreateVideoDialog(const QStringList &clips, const QString &so
     clipButtons->addWidget(remove);
     clipButtons->addStretch(1);
 
+    m_group = new QComboBox(this);
+    m_group->setObjectName(QStringLiteral("montageGroup"));
+    m_group->setAccessibleName(tr("Kind of style"));
+    m_group->setToolTip(tr("Which styles the list shows"));
+    using Group = montage::Group;
+    m_group->addItem(tr("All styles"), -1);
+    m_group->addItem(tr("Action"), int(Group::Action));
+    m_group->addItem(tr("Business and marketing"), int(Group::Business));
+    m_group->addItem(tr("Trips and memories"), int(Group::Memories));
+    m_group->addItem(tr("Parties and lights"), int(Group::Parties));
+    m_group->addItem(tr("Text and lyrics"), int(Group::Words));
+    m_group->addItem(tr("Training"), int(Group::Training));
+
     // Each style by a picture: its name in its own text design and colours.
     m_style = new QListWidget(this);
     m_style->setObjectName(QStringLiteral("montageStyle"));
@@ -297,7 +310,11 @@ CreateVideoDialog::CreateVideoDialog(const QStringList &clips, const QString &so
     videos->addLayout(clipButtons);
 
     auto *style = column();
-    style->addWidget(headingOf(tr("Style"), this));
+    auto *styleHeading = new QHBoxLayout;
+    styleHeading->addWidget(headingOf(tr("Style"), this));
+    styleHeading->addStretch(1);
+    styleHeading->addWidget(m_group);
+    style->addLayout(styleHeading);
     style->addWidget(m_style, 1);
     style->addWidget(m_styleHint);
     style->addWidget(m_preview);
@@ -356,6 +373,7 @@ CreateVideoDialog::CreateVideoDialog(const QStringList &clips, const QString &so
     resize(kOpening.boundedTo(screen()->availableSize() * 0.9));
 
     connect(m_style, &QListWidget::currentRowChanged, this, &CreateVideoDialog::styleChanged);
+    connect(m_group, &QComboBox::currentIndexChanged, this, &CreateVideoDialog::listStyles);
     styleChanged();
     listSongs();
     if (m_song->count() > 1)
@@ -366,6 +384,24 @@ CreateVideoDialog::CreateVideoDialog(const QStringList &clips, const QString &so
     connect(m_clips, &ClipPickList::chosenChanged, this, &CreateVideoDialog::validate);
     m_clips->add(clips);
     validate();
+}
+
+// The styles of the kind picked. One left out is no longer the one picked.
+void CreateVideoDialog::listStyles()
+{
+    const int group = m_group->currentData().toInt();
+    int first = -1;
+    for (int i = 0; i < m_style->count(); ++i) {
+        const montage::Style *s =
+            montage::findStyle(m_style->item(i)->data(Qt::UserRole).toString());
+        const bool shown = group < 0 || (s && int(s->group) == group);
+        m_style->setRowHidden(i, !shown);
+        if (shown && first < 0)
+            first = i;
+    }
+    if (m_style->currentRow() < 0 || m_style->isRowHidden(m_style->currentRow()))
+        m_style->setCurrentRow(first);
+    m_style->scrollToItem(m_style->currentItem());
 }
 
 void CreateVideoDialog::styleChanged()
@@ -379,14 +415,16 @@ void CreateVideoDialog::styleChanged()
         m_words->setPlaceholderText(
             routine ? tr("One line for each exercise, in the order of the clips above:\n"
                          "Squat 4x12\nBench press 4x10\nDeadlift 3x8")
-            : lines ? tr("One line for each place this style shows text.")
-            : rush  ? tr("Words to show between the shots, one at a time, after the title's.")
-                    : tr("Paste the song's words, then match them to the song so that they come "
-                         "as they are sung. An .lrc or .srt file has the times already."));
+            : !s->wordsHint.isEmpty() ? s->wordsHint
+            : lines                   ? tr("One line for each place this style shows text.")
+            : rush ? tr("Words to show between the shots, one at a time, after the title's.")
+                   : tr("Paste the song's words, then match them to the song so that they come "
+                        "as they are sung. An .lrc or .srt file has the times already."));
         m_wordsLook->setItemText(0, s->wordsLead ? tr("The style's: large words")
                                                  : tr("The style's: small"));
-        m_title->setPlaceholderText(s->yearTitle ? tr("The year, if left empty")
-                                                 : tr("e.g. SUNDAY RIDE"));
+        m_title->setPlaceholderText(!s->titleHint.isEmpty() ? s->titleHint
+                                    : s->yearTitle          ? tr("The year, if left empty")
+                                                            : tr("e.g. SUNDAY RIDE"));
         const titledesign::Info *d = titledesign::find(s->design);
         const montage::Cutout *c = montage::findCutout(s->design);
         const QString name = d ? d->name : c ? c->name : QString();
@@ -704,6 +742,7 @@ void CreateVideoDialog::setRequest(const montageproject::Request &r)
     }
     pick(m_facing, int(r.facing));
     pick(m_shape, int(r.output.aspect));
+    m_group->setCurrentIndex(0);
     for (int i = 0; i < m_style->count(); ++i)
         if (m_style->item(i)->data(Qt::UserRole).toString() == r.options.style)
             m_style->setCurrentRow(i);

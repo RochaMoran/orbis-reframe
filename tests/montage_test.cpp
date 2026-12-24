@@ -79,7 +79,7 @@ void checkPlan(const Plan &p, const QList<Source> &sources, const Song &song, co
 
 void testEveryStyle()
 {
-    CHECK(styles().size() == 27 && styles().first().id == QStringLiteral("lyric-ride"));
+    CHECK(styles().size() == 47 && styles().first().id == QStringLiteral("lyric-ride"));
     for (const Style &style : styles()) {
         CHECK(style.order != Style::Order::OneTake || style.pattern.size() == 1);
         for (const Step &s : style.opening + style.pattern + style.ending)
@@ -533,6 +533,78 @@ void testDesigns()
     }
 }
 
+// Lines over shots that go on, a number before each, a clip before and one
+// after, and flat clips that zoom.
+void testBusiness()
+{
+    const Song song = steadySong(500.0, 400);
+    const auto from = [](const Plan &p, const Title &t) {
+        for (const Shot &s : p.shots)
+            if (s.endMs > t.startMs + 5)
+                return s;
+        return Shot{};
+    };
+    QList<Source> flat = clips(6);
+    for (Source &s : flat)
+        s.flat = true;
+    for (const Style &style : styles()) {
+        const auto has = [&](bool Step::*what) {
+            const QList<Step> all = style.opening + style.pattern + style.ending;
+            return std::any_of(all.begin(), all.end(), [&](const Step &s) { return s.*what; });
+        };
+        if (!has(&Step::caption))
+            continue;
+        Options o;
+        o.style = style.id;
+        o.lengthMs = 45000;
+        o.title = QStringLiteral("THE TITLE");
+        o.words = lyrics::parse(QStringLiteral("line one\nline two\nline three"));
+        for (const QList<Source> &some : {clips(6), flat}) {
+            const Plan p = plan(some, song, o);
+            checkPlan(p, some, song, qPrintable(style.id));
+            // Each once, in order, the title the first; none on another.
+            QStringList seen;
+            qint64 end = -1;
+            for (const Title &t : p.titles) {
+                if (t.cover.on() || t.text == QStringLiteral("BEFORE") ||
+                    t.text == QStringLiteral("AFTER"))
+                    continue;
+                CHECK(t.startMs >= end && t.spanMs >= 900 && t.designed);
+                end = t.startMs + t.spanMs;
+                seen << t.text.toUpper();
+            }
+            CHECK(seen == QStringList({"THE TITLE", "LINE ONE", "LINE TWO", "LINE THREE"}));
+            CHECK(end * 2 > p.lengthMs || has(&Step::number)); // spread, not all at the start
+            if (some[0].flat && style.zoomsFlat)
+                for (const Shot &s : p.shots)
+                    CHECK(s.keys.size() >= 2);
+        }
+        if (has(&Step::number)) {
+            QStringList counted;
+            for (const Title &t : plan(clips(6), song, o).titles)
+                if (t.cover.kind == title::Cover::Kind::Letters)
+                    counted << t.text;
+            CHECK(counted == QStringList({"1", "2", "3"}));
+        }
+        if (style.order == Style::Order::Pairs) {
+            const Plan p = plan(clips(6), song, o);
+            int before = 0, after = 0;
+            for (const Title &t : p.titles) {
+                const int source = from(p, t).source;
+                if (t.text == QStringLiteral("BEFORE"))
+                    CHECK((++before, source % 2 == 0));
+                if (t.text == QStringLiteral("AFTER"))
+                    CHECK((++after, source % 2 == 1));
+            }
+            CHECK(before >= 3 && after >= 3);
+            QSet<int> used;
+            for (const Shot &s : p.shots)
+                used.insert(s.source);
+            CHECK(used.size() == 6);
+        }
+    }
+}
+
 // The lines on a style's stops are in the design asked for, also in one the
 // video shows through.
 void testDesignOnStops()
@@ -856,6 +928,7 @@ int main()
     testEnergy();
     testDesigns();
     testDesignOnStops();
+    testBusiness();
     testTaste();
     testScenery();
     testLights();

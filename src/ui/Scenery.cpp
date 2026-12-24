@@ -139,6 +139,114 @@ void bokeh(QPainter &p, const title::Cover &cover, int w, int h, double sec)
     }
 }
 
+// Paper in bright colours: thrown up from both sides of the foot at the start,
+// and after that a steady rain of it, every piece tumbling.
+void confetti(QPainter &p, int w, int h, double sec)
+{
+    constexpr uint32_t kColours[] = {0xff3b5c, 0xffc21a, 0x2fd36b, 0x2f9bff, 0xb35cff, 0xff8a1e};
+    const double unit = std::min(w, h);
+    p.setPen(Qt::NoPen);
+    const auto piece = [&](int i, double x, double y, double big, double alpha) {
+        const QColor c = QColor::fromRgb(kColours[i % std::size(kColours)]);
+        // Turning over: its height comes and goes, its back is darker.
+        const double turn = std::cos(kTurn * (sec * (0.7 + 1.3 * noise(i, 11)) + noise(i, 12)));
+        p.save();
+        p.setOpacity(std::clamp(alpha, 0.0, 1.0));
+        p.translate(x, y);
+        p.rotate(360.0 * (noise(i, 13) + sec * (noise(i, 14) - 0.5) * 0.9));
+        p.setBrush(turn < 0.0 ? c.darker(135) : c);
+        const double tall = big * std::max(0.12, std::abs(turn));
+        if (i % 4 == 0)
+            p.drawEllipse(QRectF(-big * 0.42, -tall * 0.42, big * 0.84, tall * 0.84));
+        else
+            p.drawRect(QRectF(-big * 0.34, -tall * 0.55, big * 0.68, tall * 1.1));
+        p.restore();
+    };
+    constexpr int kThrown = 110;
+    for (int i = 0; i < kThrown; ++i) {
+        const double t = sec - 0.25 * noise(i, 1);
+        if (t <= 0.0 || t > 4.5)
+            continue;
+        const double side = i % 2 ? 1.0 : -1.0;
+        // Fast off, held back by the air, then sinking.
+        const double push = 1.0 - std::exp(-2.6 * t);
+        const double x = w * (0.5 + side * 0.52) - side * push * (0.12 + 0.75 * noise(i, 2)) * w +
+                         0.02 * w * std::sin(3.0 * t + i);
+        const double y = h * 1.04 - push * (0.45 + 0.75 * noise(i, 3)) * h + 0.055 * t * t * h;
+        piece(i, x, y, (0.018 + 0.020 * noise(i, 4)) * unit, (4.5 - t) / 0.8);
+    }
+    const int count = std::clamp(int(90.0 * w / h), 55, 160);
+    for (int i = 0; i < count; ++i) {
+        const double near = noise(i, 21) * noise(i, 22);
+        const double fallen = (0.10 + 0.14 * near) * sec + noise(i, 23) * 1.15;
+        const int time = int(fallen / 1.15);
+        const double y = (fallen - 1.15 * time - 0.08) * h;
+        const double x = noise(i, 24 + time) * w +
+                         0.03 * unit * std::sin(kTurn * sec * (0.2 + 0.25 * noise(i, 25)) + i);
+        piece(i + 500, x, y, (0.013 + 0.026 * near) * unit, std::min(1.0, sec / 1.5));
+    }
+}
+
+// What an old projector adds: the gate's rounded corners, a frame that is
+// never quite still, dust and hairs for a frame, scratches that wander, and
+// light leaking in from a side now and then.
+void film(QPainter &p, int w, int h, double sec)
+{
+    const double unit = std::min(w, h);
+    const int frame = int(sec * 12.0); // a new speck as often as this
+    // The leaks: one every few seconds, from one side or the other.
+    constexpr double kLeakSec = 5.0;
+    const int leak = int(sec / kLeakSec);
+    const double in = sec / kLeakSec - leak;
+    const double lit = std::pow(std::sin(std::numbers::pi * in), 2.0) *
+                       (0.25 + 0.3 * noise(leak, 61)) * (0.92 + 0.08 * noise(frame, 62));
+    const bool right = noise(leak, 63) > 0.5;
+    const double cy = h * (0.15 + 0.7 * noise(leak, 64)), far = 0.75 * w;
+    QRadialGradient g(QPointF(right ? w * 1.05 : -0.05 * w, cy), far);
+    g.setColorAt(0.0, faded(QColor(255, 176, 74), lit * 1.5));
+    g.setColorAt(0.45, faded(QColor(255, 92, 40), lit * 0.6));
+    g.setColorAt(1.0, faded(QColor(255, 60, 40), 0.0));
+    p.fillRect(QRectF(right ? w - 0.72 * w : 0.0, 0.0, 0.72 * w, h), g);
+    // Scratches, down the whole frame.
+    for (int k = 0; k < 2; ++k) {
+        const int run = int(sec / 1.7 + 0.5 * k);
+        if (noise(run, 71 + k) < 0.45)
+            continue;
+        const double x =
+            w * (0.1 + 0.8 * noise(run, 73 + k)) + 0.004 * unit * (noise(frame, 75 + k) - 0.5);
+        p.setPen(QPen(faded(k ? Qt::black : QColor(255, 246, 224), 0.25 + 0.3 * noise(frame, 77)),
+                      std::max(0.8, 0.0016 * unit)));
+        p.drawLine(QPointF(x, 0.0), QPointF(x + 0.004 * unit, h));
+    }
+    // Dust and hairs.
+    const int specks = 5 + int(9.0 * noise(frame, 81));
+    for (int i = 0; i < specks; ++i) {
+        const QPointF at(w * noise(frame * 31 + i, 82), h * noise(frame * 31 + i, 83));
+        const double big = (0.0015 + 0.006 * std::pow(noise(frame * 31 + i, 84), 3.0)) * unit;
+        const QColor c = i % 3 ? QColor(16, 12, 8) : QColor(255, 246, 226);
+        if (i == 0 && noise(frame, 85) > 0.6) {
+            QPainterPath hair(at);
+            hair.quadTo(at + QPointF(0.03, -0.02) * unit, at + QPointF(0.045, 0.025) * unit);
+            p.strokePath(hair, QPen(faded(c, 0.7), std::max(0.8, 0.0016 * unit)));
+            continue;
+        }
+        p.setPen(Qt::NoPen);
+        p.setBrush(faded(c, 0.75));
+        p.drawEllipse(at, big, big * (0.6 + 0.8 * noise(frame * 31 + i, 86)));
+    }
+    // The gate, over it all, darker toward it.
+    const double jump = 0.0022 * unit * (noise(frame, 91) - 0.5) * 2.0;
+    const double edge = 0.028 * unit;
+    const QRectF gate = QRectF(0.0, 0.0, w, h).adjusted(edge, edge + jump, -edge, -edge + jump);
+    QPainterPath out;
+    out.addRect(QRectF(0.0, 0.0, w, h));
+    QPainterPath open;
+    open.addRoundedRect(gate, 0.075 * unit, 0.075 * unit);
+    for (int k = 6; k >= 1; --k)
+        p.strokePath(open, QPen(QColor(10, 6, 2, 13), 0.03 * unit * k));
+    p.fillPath(out.subtracted(open), QColor(8, 6, 4));
+}
+
 } // namespace
 
 QColor bulbColour(int i)
@@ -193,6 +301,10 @@ QImage draw(const title::Cover &cover, int width, int height, double sec)
         garland(p, cover, width, height, sec);
     else if (cover.kind == Kind::Bokeh)
         bokeh(p, cover, width, height, sec);
+    else if (cover.kind == Kind::Confetti)
+        confetti(p, width, height, sec);
+    else if (cover.kind == Kind::Film)
+        film(p, width, height, sec);
     return img;
 }
 

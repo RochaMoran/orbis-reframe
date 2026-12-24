@@ -237,8 +237,11 @@ public:
     // plain text, and a black frame. 31 added a flat clip's "framing" ([{tMs,
     // zoom, x, y, ease}], written only for a clip that has keys) and designs
     // (those after "candy"): an older build would show the whole picture
-    // without its zooms, and plain text.
-    static constexpr int kFormatVersion = 31;
+    // without its zooms, and plain text. 32 added designs (those after
+    // "barbell") and more scenery ("confetti", "film"): an older build would
+    // show plain text, and a black frame.
+    static constexpr int kFormatVersion = 32;
+    static constexpr int kPartyFormatVersion = 32;
     static constexpr int kFramingFormatVersion = 31;
     static constexpr int kLightsFormatVersion = 30;
     static constexpr int kMoreDesignsFormatVersion = 29;

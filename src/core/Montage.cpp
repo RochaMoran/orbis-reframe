@@ -69,9 +69,26 @@ QList<Style> makeStyles()
         s.flash = s.shake = true;
         return s;
     };
+    const auto says = [](Step s) {
+        s.caption = true;
+        return s;
+    };
+    const auto counted = [](Step s) {
+        s.number = true;
+        return s;
+    };
+    const auto in = [](Step s, const char *look) {
+        s.look = id(look);
+        return s;
+    };
+    const auto zoomed = [](Step s, double from, double to) {
+        s.path = {pathKey(0.0, from), pathKey(1.0, to)};
+        return s;
+    };
     {
         Style s;
         s.id = id("lyric-ride");
+        s.group = Group::Words;
         s.wordsLead = true;
         s.design = id("signature");
         s.pulse = 0.03;
@@ -128,6 +145,7 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("gym-hype");
+        s.group = Group::Training;
         s.design = id("power");
         s.name = tr("Gym Hype");
         s.toolTip = tr("For training: races up to each strong rep, then slow motion, a shake and "
@@ -171,6 +189,7 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("workout");
+        s.group = Group::Training;
         s.design = id("power");
         s.name = tr("Workout");
         s.toolTip = tr("Your routine, exercise by exercise: type a line for each clip, such as "
@@ -280,6 +299,7 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("word-rush");
+        s.group = Group::Words;
         s.design = id("cutout-colour");
         s.name = tr("Word Rush");
         s.toolTip = tr("Your title and the song's words, one at a time, cut out of bright colours "
@@ -410,6 +430,7 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("night-lights");
+        s.group = Group::Parties;
         s.design = id("trails");
         s.name = tr("Night Lights");
         s.toolTip = tr("For the dark: street lamps, signs and headlights come out bright and "
@@ -445,6 +466,7 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("light-show");
+        s.group = Group::Parties;
         s.design = id("marquee");
         s.name = tr("Light Show");
         s.toolTip = tr("Velocity for the lights: races along and brakes on the beat turned to "
@@ -480,6 +502,7 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("christmas");
+        s.group = Group::Parties;
         s.design = id("festive");
         s.name = tr("Christmas");
         s.toolTip = tr("Snow falls over everything in a golden glow, with a string of lights that "
@@ -577,6 +600,7 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("year-recap");
+        s.group = Group::Memories;
         s.design = id("magazine");
         s.largeTitles = true;
         s.name = tr("Year Recap");
@@ -604,6 +628,7 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("kinetic-type");
+        s.group = Group::Words;
         s.wordsLead = true;
         s.design = id("poster");
         s.name = tr("Kinetic Type");
@@ -633,6 +658,7 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("sing-along");
+        s.group = Group::Words;
         s.wordsLead = true;
         s.design = id("signature");
         s.name = tr("Sing Along");
@@ -659,6 +685,7 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("freeze-frame");
+        s.group = Group::Words;
         s.design = id("magazine");
         s.name = tr("Freeze Frame");
         s.toolTip = tr("The picture stops in black and white and your text slides in, then the "
@@ -729,6 +756,7 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("trailer");
+        s.group = Group::Memories;
         s.design = id("cinema");
         s.name = tr("Movie Trailer");
         s.toolTip = tr("Slow shots between black bars, cards with the video inside your lines of "
@@ -825,6 +853,7 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("road-trip");
+        s.group = Group::Memories;
         s.design = id("signature");
         s.name = tr("Road Trip");
         s.toolTip = tr("The places you passed, in the order you did: planets, slow sweeps, "
@@ -851,6 +880,7 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("cinematic");
+        s.group = Group::Memories;
         s.design = id("editorial");
         s.name = tr("Cinematic");
         s.toolTip = tr("Long takes, slow moves, faded film colours and a quiet title, with dips "
@@ -874,6 +904,7 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("rider-pov");
+        s.group = Group::Memories;
         s.design = id("swiss");
         s.name = tr("Rider POV");
         s.toolTip = tr("The road and the rider by turns, and both at once with a small pane in "
@@ -896,6 +927,7 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("day-recap");
+        s.group = Group::Memories;
         s.design = id("frame");
         s.name = tr("Day Recap");
         s.toolTip = tr("The best moment of each clip, in the order you filmed them, with the time "
@@ -911,6 +943,760 @@ QList<Style> makeStyles()
         s.cameraDb = -16.0;
         s.titlePreset = id("heading-pop");
         s.dateText = title::kDateField + QStringLiteral(" · ") + title::kTimeField;
+        list.push_back(s);
+    }
+    {
+        Style s;
+        s.id = id("product-launch");
+        s.group = Group::Business;
+        s.design = id("swiss");
+        s.name = tr("Product Launch");
+        s.toolTip =
+            tr("Close, slow glimpses in black and white, then a flash: your product in full colour "
+               "under its name, and a line of your text for each thing it does.");
+        s.beatMs = 500.0;
+        s.opening = {
+            in(zoomed({4, View::Side, {}, 0.5}, 0.72, 0.62), color::look::kBlackWhite),
+            in(zoomed({2, View::Road, {}, 0.5, Cut::Dip}, 0.6, 0.66), color::look::kBlackWhite),
+            in(zoomed({2, View::Side, {}, 0.5}, 0.8, 0.6), color::look::kBlackWhite),
+        };
+        s.pattern = {
+            says(hit(zoomed({4, View::Road, {}, 1.0}, 0.7, 1.1))),
+            {2, View::Side, {}, 2.0, Cut::Punch},
+            says(zoomed({4, View::Rider, {}, 1.0, Cut::Whip}, 1.0, 0.8)),
+            flash(zoomed({1, View::Road, {}, 1.0}, 0.7, 0.66)),
+            zoomed({1, View::Side, {}, 1.0}, 0.85, 0.8),
+            says(zoomed({4, View::Side, {}, 0.5, Cut::Punch}, 0.75, 0.95)),
+            hit({4, View::Road, {}, 1.0, Cut::Hard, true}),
+            {2, View::Rider, {}, 1.0, Cut::Whip},
+        };
+        s.ending = {
+            hit({6, View::Road, id("pull-back"), 1.0}),
+        };
+        s.titlePreset = id("heading-pop");
+        s.largeTitles = true;
+        s.look = id(color::look::kVivid);
+        s.words = Style::Words::Lines;
+        s.zoomsFlat = true;
+        s.pulse = 0.03;
+        s.pulseEvery = 2;
+        s.followsSong = true;
+        s.fadeToBlack = true;
+        s.titleHint = tr("e.g. your product's name");
+        s.wordsHint = tr("A line for each thing it does:\nWaterproof\nLasts all day\nFrom $25");
+        list.push_back(s);
+    }
+    {
+        Style s;
+        s.id = id("flash-sale");
+        s.group = Group::Business;
+        s.design = id("offer");
+        s.name = tr("Flash Sale");
+        s.toolTip = tr("Loud and quick: the discount or the price huge on a seal, confetti, bright "
+                       "colours and a cut on nearly every beat. Write -50%, 2x1 or a price.");
+        s.beatMs = 440.0;
+        s.opening = {
+            says(hit(zoomed({6, View::Road, {}, 1.0}, 0.75, 1.05))),
+        };
+        s.pattern = {
+            zoomed({1, View::Side, {}, 2.0}, 0.8, 0.75),
+            zoomed({1, View::Rider, {}, 1.0}, 0.7, 0.66),
+            flash(zoomed({2, View::Road, {}, 1.0}, 1.05, 0.8)),
+            says(hit(zoomed({4, View::Side, {}, 1.0}, 0.8, 1.0))),
+            zoomed({1, View::Road, {}, 3.0}, 0.95, 0.9),
+            zoomed({1, View::Side, {}, 1.0}, 0.65, 0.62),
+            {2, View::Rider, {}, 1.0, Cut::Whip},
+            says(hit(zoomed({4, View::Road, {}, 1.0, Cut::Punch}, 1.05, 0.78))),
+            hit({2, View::Road, id("crash-zoom"), 1.0}),
+        };
+        s.ending = {
+            hit(zoomed({6, View::Road, {}, 1.0}, 0.7, 1.05)),
+        };
+        s.titlePreset = id("heading-pop");
+        s.largeTitles = true;
+        s.look = id(color::look::kVivid);
+        s.words = Style::Words::Lines;
+        s.zoomsFlat = true;
+        s.pulse = 0.05;
+        s.followsSong = true;
+        s.scenery = {{title::Cover::Kind::Confetti, false}};
+        s.titleHint = tr("e.g. SALE -50%");
+        s.wordsHint = tr("A line for each offer:\nShoes from $20\n2x1 on Friday\nOnly this week");
+        list.push_back(s);
+    }
+    {
+        Style s;
+        s.id = id("brand-story");
+        s.group = Group::Business;
+        s.design = id("editorial");
+        s.name = tr("Brand Story");
+        s.toolTip = tr("Who you are and how you work: calm shots in warm light that melt into each "
+                       "other, with your story a line at a time.");
+        s.beatMs = 620.0;
+        s.opening = {
+            says({8, View::Road, id("push-in"), 1.0}),
+        };
+        s.pattern = {
+            zoomed({6, View::Side, {}, 0.5, Cut::Fade}, 0.9, 0.78),
+            says({8, View::Rider, id("push-in"), 1.0, Cut::Fade}),
+            zoomed({4, View::Road, {}, 1.0, Cut::Fade}, 0.75, 0.9),
+            says({8, View::Side, {}, 0.5, Cut::Dip}),
+            {6, View::Road, id("sweep"), 1.0, Cut::Fade},
+        };
+        s.ending = {
+            {8, View::Road, id("pull-back"), 1.0, Cut::Fade},
+        };
+        s.titlePreset = id("heading-pop");
+        s.largeTitles = true;
+        s.order = Style::Order::InOrder;
+        s.look = id(color::look::kGoldenGlow);
+        s.words = Style::Words::Lines;
+        s.zoomsFlat = true;
+        s.cameraDb = -20.0;
+        s.fadeToBlack = true;
+        s.titleHint = tr("e.g. your business's name");
+        s.wordsHint =
+            tr("Your story, a line at a time:\nMade by hand\nSince 2015\nIn the heart of town");
+        list.push_back(s);
+    }
+    {
+        Style s;
+        s.id = id("top-list");
+        s.group = Group::Business;
+        s.design = id("bars");
+        s.name = tr("Top List");
+        s.toolTip = tr("1, 2, 3... with the video inside each number, a colour each, and then your "
+                       "line for it: reasons, tips, places, products.");
+        s.beatMs = 480.0;
+        s.opening = {
+            says(hit({4, View::Road, {}, 1.0, Cut::Hard, true})),
+        };
+        s.pattern = {
+            counted({2, View::Side, {}, 2.0}),
+            says(hit(zoomed({4, View::Road, {}, 1.0}, 0.78, 1.0))),
+            zoomed({2, View::Rider, {}, 1.0, Cut::Whip}, 0.85, 0.75),
+        };
+        s.ending = {
+            hit({6, View::Road, id("pull-back"), 1.0}),
+        };
+        s.titlePreset = id("heading-pop");
+        s.largeTitles = true;
+        s.look = id(color::look::kVivid);
+        s.words = Style::Words::Lines;
+        s.zoomsFlat = true;
+        s.grounds = {0xffd400, 0xff3b30, 0x18c8ff, 0xff3fa4, 0x2fd36b};
+        s.pulse = 0.04;
+        s.titleHint = tr("e.g. 3 reasons to come");
+        s.wordsHint = tr("A line for each number:\nThe best view\nFree parking\nOpen until late");
+        list.push_back(s);
+    }
+    {
+        Style s;
+        s.id = id("before-after");
+        s.group = Group::Business;
+        s.design = id("swiss");
+        s.name = tr("Before & After");
+        s.toolTip = tr("Your clips in pairs, the first of each before and the second after: the "
+                       "old one faded, a flash, and the new one in full colour. For a makeover, a "
+                       "repair, a training plan.");
+        s.beatMs = 500.0;
+        // A pair of clips after the other: what it was, and what it became.
+        const auto was = [](Step step) {
+            step.label = tr("BEFORE");
+            step.look = id(color::look::kFaded);
+            return step;
+        };
+        const auto became = [](Step step) {
+            step.after = true;
+            return step;
+        };
+        Step reveal = became(hit(zoomed({4, View::Road, {}, 1.0}, 0.68, 1.05)));
+        reveal.label = tr("AFTER");
+        s.opening = {
+            was(zoomed({4, View::Road, {}, 1.0}, 0.95, 0.85)),
+        };
+        s.pattern = {
+            reveal,
+            says(became(zoomed({4, View::Side, {}, 1.0}, 0.8, 0.95))),
+            became(zoomed({2, View::Road, {}, 1.0, Cut::Punch}, 0.7, 0.66)),
+            was(zoomed({4, View::Road, {}, 1.0, Cut::Dip}, 0.95, 0.82)),
+        };
+        s.ending = {
+            became(hit(zoomed({6, View::Road, {}, 1.0}, 0.72, 1.1))),
+        };
+        s.titlePreset = id("heading-pop");
+        s.largeTitles = true;
+        s.order = Style::Order::Pairs;
+        s.look = id(color::look::kVivid);
+        s.words = Style::Words::Lines;
+        s.zoomsFlat = true;
+        s.pulse = 0.02;
+        s.pulseEvery = 2;
+        s.fadeToBlack = true;
+        s.titleHint = tr("e.g. THE NEW LOOK");
+        s.wordsHint = tr("What changed, a line each:\nNew paint\nTwo days of work");
+        list.push_back(s);
+    }
+    {
+        Style s;
+        s.id = id("customer-voice");
+        s.group = Group::Business;
+        s.design = id("label");
+        s.name = tr("Customer Voice");
+        s.toolTip = tr("Somebody talking: long shots with the clips' own sound up front and the "
+                       "song low behind it, and what they say or who they are on a clean plate.");
+        s.beatMs = 600.0;
+        s.opening = {
+            says(zoomed({8, View::Rider, {}, 1.0}, 0.95, 0.85)),
+        };
+        s.pattern = {
+            zoomed({12, View::Rider, {}, 1.0, Cut::Fade}, 0.9, 0.78),
+            says(zoomed({10, View::Rider, {}, 1.0}, 0.72, 0.76)),
+            {6, View::Road, id("push-in"), 1.0, Cut::Fade},
+            says(zoomed({12, View::Rider, {}, 1.0, Cut::Fade}, 0.85, 0.95)),
+        };
+        s.ending = {
+            zoomed({8, View::Rider, {}, 1.0, Cut::Fade}, 0.8, 0.95),
+        };
+        s.titlePreset = id("heading-pop");
+        s.largeTitles = true;
+        s.order = Style::Order::InOrder;
+        s.words = Style::Words::Lines;
+        s.zoomsFlat = true;
+        s.cameraDb = 0.0;
+        s.songDb = -18.0;
+        s.fadeToBlack = true;
+        s.titleHint = tr("e.g. Ana: customer since 2020");
+        s.wordsHint =
+            tr("What they say, a line at a time:\nThe best service in town\nI always come back");
+        list.push_back(s);
+    }
+    {
+        Style s;
+        s.id = id("event-promo");
+        s.group = Group::Business;
+        s.design = id("marquee");
+        s.name = tr("Event Promo");
+        s.toolTip = tr("For a concert, a race or a party: the name in light bulbs, the date and "
+                       "the place one after the other, soft lights and fast cuts on the beat.");
+        s.beatMs = 460.0;
+        s.opening = {
+            says(hit({6, View::Road, id("planet-open"), 1.0})),
+        };
+        s.pattern = {
+            hit({4, View::Road, {}, 1.0, Cut::Hard, true}),
+            zoomed({1, View::Side, {}, 1.0}, 0.8, 0.75),
+            zoomed({1, View::Rider, {}, 1.0}, 0.7, 0.68),
+            says(hit(zoomed({4, View::Side, {}, 1.0, Cut::Punch}, 1.0, 0.8))),
+            {2, View::Rider, {}, 1.0, Cut::Whip},
+            {2, View::Road, {}, 3.0, Cut::Whip},
+            says(hit(zoomed({4, View::Rider, {}, 1.0}, 0.75, 0.95))),
+            hit({4, View::Road, id("barrel-roll"), 2.0, Cut::Punch}),
+        };
+        s.ending = {
+            hit({6, View::Road, id("planet-close"), 1.0}),
+        };
+        s.titlePreset = id("heading-pop");
+        s.largeTitles = true;
+        s.look = id(color::look::kVivid);
+        s.words = Style::Words::Lines;
+        s.zoomsFlat = true;
+        s.pulse = 0.04;
+        s.followsSong = true;
+        s.scenery = {{title::Cover::Kind::Bokeh, false}};
+        s.fadeToBlack = true;
+        s.titleHint = tr("e.g. SUMMER FEST");
+        s.wordsHint = tr("When, where, how much:\nSaturday 15, 8 PM\nCentral Park\nTickets $10");
+        list.push_back(s);
+    }
+    {
+        Style s;
+        s.id = id("place-tour");
+        s.group = Group::Business;
+        s.design = id("label");
+        s.name = tr("Place Tour");
+        s.toolTip = tr("Shows a house, a hotel or a shop the way only a 360° camera can: slow "
+                       "turns round each room, in order, with its name on a clean plate.");
+        s.beatMs = 600.0;
+        s.opening = {
+            says({8, View::Road, id("planet-open"), 1.0}),
+        };
+        s.pattern = {
+            says({8, View::Road, id("sweep"), 1.0, Cut::Fade}),
+            zoomed({4, View::Side, {}, 1.0, Cut::Fade}, 0.95, 0.85),
+            says({8, View::Road, id("spin"), 1.0, Cut::Fade}),
+            {4, View::Side, id("push-in"), 1.0, Cut::Whip},
+            {6, View::Road, id("pull-back"), 1.0, Cut::Fade},
+        };
+        s.ending = {
+            {8, View::Road, id("planet-close"), 1.0, Cut::Fade},
+        };
+        s.titlePreset = id("heading-pop");
+        s.largeTitles = true;
+        s.order = Style::Order::InOrder;
+        s.look = id(color::look::kVivid);
+        s.words = Style::Words::Lines;
+        s.zoomsFlat = true;
+        s.titleHint = tr("e.g. House for sale");
+        s.wordsHint = tr("A line for each room, in the order of the clips:\nLiving room: 40 "
+                         "m2\nKitchen: all new\nTerrace: sea view");
+        list.push_back(s);
+    }
+    {
+        Style s;
+        s.id = id("food-promo");
+        s.group = Group::Business;
+        s.design = id("brush");
+        s.name = tr("Food Promo");
+        s.toolTip = tr("Makes them hungry: close, slow shots in rich colours that jump nearer on "
+                       "the beat, with each dish and its price brushed over it.");
+        s.beatMs = 540.0;
+        s.opening = {
+            says(hit(zoomed({6, View::Road, {}, 0.5}, 0.72, 0.6))),
+        };
+        s.pattern = {
+            zoomed({2, View::Side, {}, 0.5}, 0.66, 0.58),
+            flash(zoomed({2, View::Road, {}, 1.0}, 0.9, 0.7)),
+            says(zoomed({4, View::Side, {}, 0.5, Cut::Punch}, 0.75, 0.62)),
+            zoomed({1, View::Road, {}, 1.0}, 0.8, 0.78),
+            zoomed({1, View::Road, {}, 1.0}, 0.66, 0.64),
+            zoomed({2, View::Rider, {}, 1.0, Cut::Whip}, 0.95, 0.85),
+            says(hit(zoomed({4, View::Road, {}, 0.5}, 0.6, 0.8))),
+        };
+        s.ending = {
+            hit(zoomed({6, View::Road, {}, 0.5}, 0.62, 0.95)),
+        };
+        s.titlePreset = id("heading-pop");
+        s.largeTitles = true;
+        s.look = id(color::look::kVivid);
+        s.words = Style::Words::Lines;
+        s.zoomsFlat = true;
+        s.pulse = 0.045;
+        s.pulseEvery = 2;
+        s.fadeToBlack = true;
+        s.titleHint = tr("e.g. TODAY'S MENU");
+        s.wordsHint = tr("A dish and its price a line:\nBurger $8\nTacos 3 for $5\nWe deliver");
+        list.push_back(s);
+    }
+    {
+        Style s;
+        s.id = id("adrenaline");
+        s.group = Group::Action;
+        s.design = id("power");
+        s.name = tr("Adrenaline");
+        s.toolTip = tr("Holds its breath and lets go: slow motion in black and white, then the "
+                       "view races up to six times as fast into full colour, again and again.");
+        s.beatMs = 430.0;
+        s.opening = {
+            in(zoomed({4, View::Rider, {}, 0.5}, 0.8, 0.68), color::look::kBlackWhite),
+        };
+        s.pattern = {
+            hit({4, View::Road, {}, 1.0, Cut::Punch, true}),
+            {2, View::Road, {}, 6.0, Cut::Whip},
+            in(flash(zoomed({2, View::Rider, {}, 0.5}, 0.75, 0.66)), color::look::kBlackWhite),
+            hit({2, View::Road, id("crash-zoom"), 1.0}),
+            {1, View::Side, {}, 4.0},
+            {1, View::Road, {}, 6.0},
+            hit({4, View::Side, {}, 1.0, Cut::Whip, true}),
+            in(zoomed({2, View::Side, {}, 0.5}, 0.7, 0.8), color::look::kBlackWhite),
+            {4, View::Road, id("barrel-roll"), 3.0, Cut::Punch},
+        };
+        s.ending = {
+            hit({6, View::Road, id("pull-back"), 1.0, Cut::Punch}),
+        };
+        s.titlePreset = id("heading-pop");
+        s.largeTitles = true;
+        s.look = id(color::look::kTealOrange);
+        s.words = Style::Words::Stacked;
+        s.accent = 0xff3b30;
+        s.zoomsFlat = true;
+        s.pulse = 0.05;
+        s.followsSong = true;
+        s.ridesFirst = true;
+        s.fadeToBlack = true;
+        list.push_back(s);
+    }
+    {
+        Style s;
+        s.id = id("drop-zone");
+        s.group = Group::Action;
+        s.design = id("cutout-through");
+        s.name = tr("Drop Zone");
+        s.toolTip = tr("Falls out of the sky: tiny planets and tunnels that drop onto the road at "
+                       "speed, landing on the beat.");
+        s.beatMs = 460.0;
+        s.opening = {
+            {4, View::Road, id("planet-open"), 3.0},
+        };
+        s.pattern = {
+            hit({2, View::Road, {}, 1.0}),
+            {1, View::Side, {}, 4.0},
+            {1, View::Road, {}, 5.0},
+            {4, View::Road, id("tunnel"), 3.0, Cut::Punch},
+            hit({4, View::Road, {}, 1.0, Cut::Hard, true}),
+            {2, View::Rider, {}, 1.0, Cut::Whip},
+            flash({4, View::Side, id("planet-spin"), 3.0}),
+            hit({2, View::Rider, {}, 1.0}),
+            {2, View::Road, {}, 6.0, Cut::Whip},
+        };
+        s.ending = {
+            hit({6, View::Road, id("planet-close"), 1.0}),
+        };
+        s.titlePreset = id("heading-pop");
+        s.largeTitles = true;
+        s.look = id(color::look::kDeepSky);
+        s.words = Style::Words::Stacked;
+        s.accent = 0x33e0ff;
+        s.zoomsFlat = true;
+        s.pulse = 0.04;
+        s.followsSong = true;
+        s.ridesFirst = true;
+        s.fadeToBlack = true;
+        list.push_back(s);
+    }
+    {
+        Style s;
+        s.id = id("chase");
+        s.group = Group::Action;
+        s.design = id("speed");
+        s.name = tr("Chase");
+        s.toolTip = tr("As if somebody were after you: ahead and behind at once, whips from one to "
+                       "the other, a film's black bars and cold steel colours.");
+        s.beatMs = 440.0;
+        Step both{6, View::Road, {}, 1.0};
+        both.duo = true;
+        s.opening = {
+            hit({4, View::Road, {}, 4.0}),
+        };
+        s.pattern = {
+            flash(both),
+            {2, View::Rider, {}, 1.0, Cut::Whip},
+            hit({2, View::Road, {}, 4.0, Cut::Whip}),
+            {4, View::Road, id("look-back"), 1.0},
+            {1, View::Side, {}, 4.0},
+            {1, View::Road, {}, 5.0},
+            hit({4, View::Road, {}, 1.0, Cut::Whip, true}),
+            both,
+            hit({2, View::Rider, {}, 1.0}),
+        };
+        s.ending = {
+            hit({6, View::Road, id("pull-back"), 1.0, Cut::Punch}),
+        };
+        s.titlePreset = id("heading-pop");
+        s.largeTitles = true;
+        s.look = id(color::look::kIron);
+        s.words = Style::Words::Stacked;
+        s.accent = 0xff7a1a;
+        s.bars = true;
+        s.zoomsFlat = true;
+        s.pulse = 0.035;
+        s.followsSong = true;
+        s.ridesFirst = true;
+        s.fadeToBlack = true;
+        list.push_back(s);
+    }
+    {
+        Style s;
+        s.id = id("bullet-time");
+        s.group = Group::Action;
+        s.design = id("fill");
+        s.name = tr("Bullet Time");
+        s.toolTip = tr("Time nearly stops and the view flies round you, then everything catches up "
+                       "at once. Best with clips filmed at 50 frames a second or more.");
+        s.beatMs = 480.0;
+        s.opening = {
+            zoomed({6, View::Rider, {}, 0.5}, 0.85, 0.7),
+        };
+        s.pattern = {
+            hit({4, View::Road, {}, 0.5, Cut::Hard, true}),
+            {6, View::Rider, id("spin"), 0.5, Cut::Punch},
+            {2, View::Road, {}, 6.0, Cut::Whip},
+            flash(zoomed({2, View::Side, {}, 0.5}, 0.8, 0.7)),
+            hit({4, View::Side, {}, 0.5, Cut::Whip, true}),
+            {4, View::Road, id("sweep"), 0.5, Cut::Punch},
+            {1, View::Road, {}, 5.0},
+            {1, View::Side, {}, 5.0},
+        };
+        s.ending = {
+            hit({8, View::Road, id("planet-close"), 0.5}),
+        };
+        s.titlePreset = id("heading-pop");
+        s.largeTitles = true;
+        s.look = id(color::look::kTealOrange);
+        s.words = Style::Words::Stacked;
+        s.accent = 0xff5a36;
+        s.zoomsFlat = true;
+        s.pulse = 0.025;
+        s.pulseEvery = 2;
+        s.followsSong = true;
+        s.ridesFirst = true;
+        s.fadeToBlack = true;
+        list.push_back(s);
+    }
+    {
+        Style s;
+        s.id = id("highlight-reel");
+        s.group = Group::Action;
+        s.design = id("bars");
+        s.name = tr("Highlight Reel");
+        s.toolTip = tr("Like the goals on the sports news: the best plays, the picture stopping in "
+                       "full colour with a name or a number on slanted bars.");
+        s.beatMs = 460.0;
+        Step play{6, View::Road, {}, 1.0};
+        play.freeze = true;
+        play.look = id(color::look::kVivid);
+        Step player = play;
+        player.view = View::Rider;
+        s.opening = {
+            hit(player),
+        };
+        s.pattern = {
+            hit({4, View::Road, {}, 1.0, Cut::Hard, true}),
+            zoomed({1, View::Side, {}, 2.0}, 0.9, 0.85),
+            zoomed({1, View::Rider, {}, 1.0}, 0.75, 0.7),
+            hit(play),
+            {2, View::Road, {}, 4.0, Cut::Whip},
+            hit(zoomed({2, View::Side, {}, 0.5}, 0.7, 0.9)),
+            hit({2, View::Road, id("crash-zoom"), 1.0}),
+            hit(player),
+            {2, View::Rider, {}, 1.0, Cut::Whip},
+        };
+        s.ending = {
+            hit({6, View::Road, id("pull-back"), 1.0}),
+        };
+        s.titlePreset = id("heading-pop");
+        s.largeTitles = true;
+        s.look = id(color::look::kVivid);
+        s.words = Style::Words::Lines;
+        s.zoomsFlat = true;
+        s.accent = 0xffd400;
+        s.pulse = 0.04;
+        s.followsSong = true;
+        s.fadeToBlack = true;
+        s.titleHint = tr("e.g. SEASON 2026");
+        s.wordsHint = tr("A line for each stop:\nNumber 10\nThe last minute\n3 - 1");
+        list.push_back(s);
+    }
+    {
+        Style s;
+        s.id = id("cyber-run");
+        s.group = Group::Action;
+        s.design = id("neon");
+        s.name = tr("Cyber Run");
+        s.toolTip = tr("A race through a city of the future: violet shadows, pink and cyan lights, "
+                       "torn titles, and cuts like a game's.");
+        s.beatMs = 440.0;
+        s.opening = {
+            hit({4, View::Road, {}, 4.0}),
+        };
+        s.pattern = {
+            hit({4, View::Road, {}, 1.0, Cut::Hard, true}),
+            {1, View::Side, {}, 4.0},
+            {1, View::Road, {}, 5.0},
+            hit({2, View::Rider, {}, 1.0}),
+            {4, View::Road, id("barrel-roll"), 4.0, Cut::Punch},
+            flash({2, View::Side, {}, 1.0, Cut::Whip}),
+            {2, View::Road, {}, 6.0},
+            hit({2, View::Road, id("crash-zoom"), 1.0}),
+            {1, View::Rider, {}, 1.0},
+            {1, View::Side, {}, 3.0},
+        };
+        s.ending = {
+            hit({6, View::Road, id("planet-close"), 1.0}),
+        };
+        s.titlePreset = id("heading-pop");
+        s.largeTitles = true;
+        s.look = id(color::look::kCyber);
+        s.words = Style::Words::Stacked;
+        s.accent = 0x00f0ff;
+        s.glitch = true;
+        s.zoomsFlat = true;
+        s.pulse = 0.045;
+        s.followsSong = true;
+        s.ridesFirst = true;
+        s.fadeToBlack = true;
+        list.push_back(s);
+    }
+    {
+        Style s;
+        s.id = id("party-time");
+        s.group = Group::Parties;
+        s.design = id("sticker");
+        s.name = tr("Party Time");
+        s.toolTip = tr("Confetti from the first beat to the last, fat bouncing letters and bright "
+                       "colours. For a birthday, a graduation or a goal.");
+        s.beatMs = 480.0;
+        s.opening = {
+            hit({6, View::Rider, {}, 1.0}),
+        };
+        s.pattern = {
+            hit(zoomed({2, View::Rider, {}, 1.0}, 0.75, 0.7)),
+            zoomed({2, View::Side, {}, 1.0, Cut::Whip}, 1.0, 0.85),
+            {4, View::Road, id("planet-spin"), 2.0, Cut::Punch},
+            hit(zoomed({2, View::Rider, {}, 1.0}, 0.95, 0.8)),
+            zoomed({1, View::Side, {}, 1.0}, 0.8, 0.78),
+            zoomed({1, View::Road, {}, 1.0}, 0.95, 0.9),
+            hit({4, View::Rider, {}, 1.0, Cut::Hard, true}),
+            zoomed({2, View::Road, {}, 2.0, Cut::Whip}, 0.9, 1.0),
+        };
+        s.ending = {
+            hit({6, View::Rider, id("planet-close"), 1.0}),
+        };
+        s.titlePreset = id("heading-pop");
+        s.largeTitles = true;
+        s.look = id(color::look::kVivid);
+        s.words = Style::Words::Stacked;
+        s.accent = 0xff4f8b;
+        s.zoomsFlat = true;
+        s.pulse = 0.045;
+        s.followsSong = true;
+        s.scenery = {{title::Cover::Kind::Confetti, true}};
+        s.titleHint = tr("e.g. HAPPY BIRTHDAY ANA");
+        list.push_back(s);
+    }
+    {
+        Style s;
+        s.id = id("postcards");
+        s.group = Group::Memories;
+        s.design = id("badge");
+        s.name = tr("Postcards");
+        s.toolTip = tr("Your trip as a stack of postcards: the picture stops in an old print's "
+                       "colours, and the name of the place is stamped on it.");
+        s.beatMs = 520.0;
+        Step card{8, View::Side, {}, 1.0, Cut::Whip};
+        card.freeze = card.flash = true;
+        card.look = id(color::look::kVintage);
+        Step road = card;
+        road.view = View::Road;
+        s.opening = {
+            road,
+        };
+        s.pattern = {
+            {4, View::Road, {}, 2.0, Cut::Punch},
+            zoomed({2, View::Rider, {}, 1.0, Cut::Whip}, 0.9, 0.8),
+            card,
+            {4, View::Road, id("sweep"), 1.0},
+            {4, View::Road, {}, 4.0, Cut::Punch},
+            road,
+            zoomed({4, View::Rider, {}, 1.0, Cut::Fade}, 0.8, 0.95),
+        };
+        s.ending = {
+            {8, View::Road, id("planet-close"), 1.0, Cut::Fade},
+        };
+        s.titlePreset = id("heading-pop");
+        s.largeTitles = true;
+        s.order = Style::Order::InOrder;
+        s.look = id(color::look::kDeepSky);
+        s.words = Style::Words::Lines;
+        s.zoomsFlat = true;
+        s.titleHint = tr("e.g. GREETINGS FROM GRANADA");
+        s.wordsHint = tr("A place for each stop, in the order of the clips:\nThe old bridge\nLake "
+                         "at sunset\nHome again");
+        list.push_back(s);
+    }
+    {
+        Style s;
+        s.id = id("super-8");
+        s.group = Group::Memories;
+        s.design = id("frame");
+        s.name = tr("Super 8");
+        s.toolTip = tr("A reel found in the attic: rounded corners, dust, scratches and leaking "
+                       "light over warm, faded colours.");
+        s.beatMs = 560.0;
+        s.opening = {
+            {6, View::Road, {}, 1.0},
+        };
+        s.pattern = {
+            zoomed({4, View::Rider, {}, 1.0}, 0.9, 0.85),
+            {4, View::Side, {}, 1.0},
+            zoomed({2, View::Road, {}, 1.0}, 0.8, 0.82),
+            flash({6, View::Road, id("sweep"), 1.0}),
+            zoomed({4, View::Rider, {}, 1.0}, 0.75, 0.72),
+            {2, View::Side, {}, 1.0},
+            zoomed({6, View::Road, {}, 1.0, Cut::Dip}, 0.95, 0.85),
+        };
+        s.ending = {
+            {8, View::Road, id("pull-back"), 1.0, Cut::Dip},
+        };
+        s.titlePreset = id("heading-pop");
+        s.largeTitles = true;
+        s.order = Style::Order::InOrder;
+        s.look = id(color::look::kVintage);
+        s.cameraDb = -20.0;
+        s.zoomsFlat = true;
+        s.scenery = {{title::Cover::Kind::Film, true}};
+        s.fadeToBlack = true;
+        s.titleHint = tr("e.g. SUMMER OF 2026");
+        list.push_back(s);
+    }
+    {
+        Style s;
+        s.id = id("love-story");
+        s.group = Group::Memories;
+        s.design = id("signature");
+        s.name = tr("Love Story");
+        s.toolTip = tr("For a wedding, an anniversary or somebody you miss: slow motion that melts "
+                       "from one moment into the next, in golden light.");
+        s.beatMs = 640.0;
+        s.opening = {
+            {6, View::Rider, id("push-in"), 0.5},
+        };
+        s.pattern = {
+            zoomed({8, View::Side, {}, 0.5, Cut::Fade}, 0.95, 0.82),
+            zoomed({6, View::Rider, {}, 0.5, Cut::Fade}, 0.75, 0.9),
+            {8, View::Road, id("sweep"), 1.0, Cut::Fade},
+            zoomed({6, View::Rider, {}, 1.0, Cut::Fade}, 0.9, 0.75),
+            {8, View::Road, id("pull-back"), 0.5, Cut::Dip},
+        };
+        s.ending = {
+            {8, View::Rider, id("pull-back"), 0.5, Cut::Fade},
+        };
+        s.titlePreset = id("heading-pop");
+        s.largeTitles = true;
+        s.look = id(color::look::kGoldenGlow);
+        s.words = Style::Words::Stacked;
+        s.accent = 0xffd9a0;
+        s.zoomsFlat = true;
+        s.scenery = {{title::Cover::Kind::Bokeh, false}};
+        s.fadeToBlack = true;
+        s.titleHint = tr("e.g. ANA AND LUIS");
+        list.push_back(s);
+    }
+    {
+        Style s;
+        s.id = id("mini-vlog");
+        s.group = Group::Memories;
+        s.design = id("label");
+        s.name = tr("Mini Vlog");
+        s.toolTip = tr("Your day as you would tell it: the clips in order with their own sound, "
+                       "quick jumps closer, and a short note on some of them.");
+        s.beatMs = 520.0;
+        s.opening = {
+            says(zoomed({6, View::Rider, {}, 1.0}, 0.95, 0.85)),
+        };
+        s.pattern = {
+            zoomed({4, View::Rider, {}, 1.0}, 0.7, 0.68),
+            {4, View::Road, {}, 2.0, Cut::Whip},
+            says(zoomed({6, View::Side, {}, 1.0}, 0.95, 0.85)),
+            {2, View::Road, {}, 4.0, Cut::Punch},
+            zoomed({6, View::Rider, {}, 1.0, Cut::Whip}, 0.9, 0.82),
+            zoomed({4, View::Rider, {}, 1.0}, 0.68, 0.66),
+            says({6, View::Road, id("sweep"), 1.0}),
+        };
+        s.ending = {
+            zoomed({6, View::Rider, {}, 1.0, Cut::Whip}, 0.8, 0.95),
+        };
+        s.titlePreset = id("heading-pop");
+        s.largeTitles = true;
+        s.order = Style::Order::InOrder;
+        s.words = Style::Words::Lines;
+        s.zoomsFlat = true;
+        s.cameraDb = -4.0;
+        s.songDb = -12.0;
+        s.fadeToBlack = true;
+        s.titleHint = tr("e.g. A DAY WITH ME");
+        s.wordsHint = tr("A short note for each part of the day:\n7 AM: coffee first\nOn the "
+                         "road\nBest lunch ever");
         list.push_back(s);
     }
     return list;
@@ -2083,6 +2869,20 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
     if (routine)
         for (const Placed &p : placed)
             casting.push_back(exercises[p.exercise].source);
+    if (style.order == Style::Order::Pairs) {
+        // Each turn from after to before goes on to another pair.
+        QList<int> turn;
+        for (int i = 0, n = 0; i < placed.size(); ++i) {
+            n += i > 0 && placed[i - 1].step.after && !placed[i].step.after;
+            turn.push_back(n);
+        }
+        const int pairs = std::max(1, int(usable.size()) / 2);
+        for (int i = 0; i < placed.size(); ++i) {
+            const int pair = int(qint64(turn[i]) * pairs / (turn.last() + 1));
+            casting.push_back(usable[std::min(int(usable.size()) - 1,
+                                              2 * pair + (placed[i].step.after ? 1 : 0))]);
+        }
+    }
     if (style.lights && style.order == Style::Order::Mixed)
         casting = castByLights(sources, usable, int(placed.size()), dice, best);
     if (casting.isEmpty())
@@ -2201,6 +3001,7 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
             starts[shots[k]] = at[k];
     }
 
+    const bool zoomsFlat = style.training || style.zoomsFlat;
     // How each cut is made: a swing needs a 360 clip on both sides of it with
     // the time for one.
     const auto cutInto = [&](int i) {
@@ -2209,7 +3010,7 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
         const Cut c = placed[i].step.cut;
         if (c == Cut::Whip || c == Cut::Punch)
             for (int k : {i - 1, i})
-                if ((sources[casting[k]].flat && !(style.training && c == Cut::Punch)) ||
+                if ((sources[casting[k]].flat && !(zoomsFlat && c == Cut::Punch)) ||
                     ms(placed[k].to) - ms(placed[k].from) < kMinSwungSec * 1000.0)
                     return Cut::Hard;
         return c;
@@ -2220,7 +3021,7 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
         const Placed &p = placed[i];
         const Run &r = runs[i];
         const Source &src = sources[casting[i]];
-        const bool moving = !src.flat || style.training; // the view, or a zoom
+        const bool moving = !src.flat || zoomsFlat; // the view, or a zoom
         Shot shot;
         shot.source = casting[i];
         shot.inMs = starts[i];
@@ -2313,7 +3114,7 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
             second.follows = true;
             second.transition.reset();
             if (p.step.freeze)
-                second.look = id(color::look::kBlackWhite);
+                second.look = p.step.look.isEmpty() ? id(color::look::kBlackWhite) : p.step.look;
             if (p.step.freeze && moving) {
                 shot.keys = {viewKey(0.0, 1.1), viewKey((midMs - fromMs) / 1000.0, 1.0)};
                 // (Someone training is near the camera as it is.)
@@ -2337,7 +3138,10 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
         } else {
             shot.endMs = std::llround(toMs);
             if (moving) {
-                shot.keys = bodyKeys(p.step.move, (toMs - fromMs) / 1000.0, i % 2 == 0);
+                // (A flat picture has nothing to turn to.)
+                const bool closes = p.step.move == id("crash-zoom") || p.step.move == id("push-in");
+                shot.keys = bodyKeys(src.flat && !closes ? QString() : p.step.move,
+                                     (toMs - fromMs) / 1000.0, i % 2 == 0);
                 if (!p.step.path.isEmpty()) {
                     shot.keys = p.step.path;
                     // One take goes round to the face and back.
@@ -2535,11 +3339,45 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
     if (style.words == Style::Words::Lines) {
         QStringList lines;
         for (const QString &l : options.words.lines)
-            lines << title::escapeBraces(l).toUpper();
+            lines << (design == id("label") ? title::escapeBraces(l)
+                                            : title::escapeBraces(l).toUpper());
         QList<int> at;
         for (int i = 0; i < placed.size(); ++i)
-            if (placed[i].step.card || placed[i].step.freeze)
+            if (placed[i].step.card || placed[i].step.freeze || placed[i].step.caption)
                 at.push_back(i);
+        // With captions the title is the first of the lines, and they are spread
+        // over all the places there are; with numbers each comes after its own.
+        const auto any = [&](bool Step::*what) {
+            return std::any_of(placed.begin(), placed.end(),
+                               [&](const Placed &p) { return p.step.*what; });
+        };
+        const bool captions = any(&Step::caption), numbers = any(&Step::number);
+        if (numbers) {
+            const int most = lines.isEmpty() ? 3 : int(lines.size());
+            int n = 0;
+            QList<int> after = title.isEmpty() ? QList<int>{} : at.mid(0, 1);
+            for (int i = 0; i < placed.size() && n < most; ++i) {
+                if (!placed[i].step.number)
+                    continue;
+                // (None without the place for its line.)
+                const auto own = std::find_if(at.begin(), at.end(), [&](int a) { return a > i; });
+                if (own == at.end())
+                    break;
+                letters(ms(placed[i].from), ms(placed[i].to), QString::number(n + 1), n,
+                        ms(placed[i].to) - ms(placed[i].from) >= 450.0 ? Move::Stack : Move::None);
+                after.push_back(*own);
+                ++n;
+            }
+            at = after;
+        } else if (captions) {
+            const int texts = int(lines.size()) + (title.isEmpty() ? 0 : 1);
+            if (texts > 0 && texts < at.size()) {
+                QList<int> spread;
+                for (int k = 0; k < texts; ++k)
+                    spread.push_back(at[qsizetype(k) * at.size() / texts]);
+                at = spread;
+            }
+        }
         // A routine's: each exercise's own over its first shot.
         for (const Placed &p : placed) {
             if (!p.step.names || exercises[p.exercise].line < 0)
@@ -2558,7 +3396,7 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
             dress(t, titleY);
             out.titles.push_back(t);
         }
-        const bool cards = !at.isEmpty() && placed[at.first()].step.card;
+        const bool cards = !captions && !at.isEmpty() && placed[at.first()].step.card;
         if (cards && !title.isEmpty())
             lines = lines.mid(0, at.size() - 1);
         if (!title.isEmpty())
@@ -2571,12 +3409,12 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
                 continue;
             const QString line = last ? lines.takeLast() : lines.takeFirst();
             const QString text = wrapped(line, lineLetters);
-            if (cards) {
+            if (cards || p.step.card) {
                 Title &t = letters(ms(p.from), ms(p.to), text, k);
                 t.fadeInMs = std::min<qint64>(250, t.spanMs / 4);
                 continue;
             }
-            const double fromMs = ms(runs[at[k]].middle);
+            const double fromMs = ms(p.step.freeze ? runs[at[k]].middle : p.from);
             if (cutWords) {
                 // The stopped picture inside the words. One too short for
                 // them to move is only cut out.
@@ -2606,6 +3444,20 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
                             k % 2 ? inset::Motion::Side::Left : inset::Motion::Side::Right, 200};
             out.titles.push_back(t);
         }
+    }
+    // A step's own words, out of the way of the lines.
+    for (const Placed &p : placed) {
+        if (p.step.label.isEmpty() || ms(p.to) - ms(p.from) < 600.0)
+            continue;
+        Title t;
+        t.startMs = std::llround(ms(p.from));
+        t.spanMs = std::llround(ms(p.to)) - t.startMs;
+        t.preset = designed ? titlePreset : id("caption");
+        t.text = p.step.label;
+        dress(t, 0.2f);
+        t.scale = 0.6f;
+        t.large = false;
+        out.titles.push_back(t);
     }
     if (style.words == Style::Words::Rush) {
         QStringList words = title.split(QLatin1Char(' '), Qt::SkipEmptyParts);
@@ -2930,9 +3782,11 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
                 return;
             Title &t = cover(from, to, s.kind);
             // What it is called on the timeline.
-            t.text = s.kind == title::Cover::Kind::Snow      ? tr("Snow")
-                     : s.kind == title::Cover::Kind::Garland ? tr("String of lights")
-                                                             : tr("Soft lights");
+            t.text = s.kind == title::Cover::Kind::Snow       ? tr("Snow")
+                     : s.kind == title::Cover::Kind::Garland  ? tr("String of lights")
+                     : s.kind == title::Cover::Kind::Confetti ? tr("Confetti")
+                     : s.kind == title::Cover::Kind::Film     ? tr("Old film")
+                                                              : tr("Soft lights");
             t.cover.beatMs = float(ms(allBeats) / allBeats);
             if (!s.throughout)
                 t.fadeInMs = t.fadeOutMs = 350;

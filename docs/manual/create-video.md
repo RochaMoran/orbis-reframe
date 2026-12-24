@@ -11,6 +11,7 @@ clips and the project you had open stay as they are.
 - [Text designs](#text-designs)
 - [How it picks the moments](#how-it-picks-the-moments)
 - [Faces](#faces)
+- [Business](#business)
 - [Lights](#lights)
 - [Music](#music)
 - [Good to know](#good-to-know)
@@ -47,6 +48,9 @@ until you close orbis-reframe.
 
 ## The styles
 
+The box above the styles narrows them down: action, business and marketing,
+trips and memories, parties and lights, text and lyrics, or training.
+
 Click a style to read what it does, or rest the pointer on it; rest it on a
 text design in its list for the same.
 
@@ -79,6 +83,26 @@ text design in its list for the same.
 | **Cinematic** | Long takes, slow moves, dips to black, *Faded film* |
 | **Rider POV** | The road and the rider by turns, and both at once with a small pane |
 | **Day Recap** | One moment of each clip, in order, with the date and time |
+| **Product Launch** | Close, slow glimpses in black and white, then a flash and the product in full colour under its name, with a line of your text for each thing it does, *Vivid* |
+| **Flash Sale** | The discount or the price huge on a seal, confetti, and a cut on nearly every beat, *Vivid* |
+| **Brand Story** | Calm shots in warm light that melt into each other, your story a line at a time, *Golden glow* |
+| **Top List** | *1, 2, 3*, a colour each, with the video inside the number, then your line for it, *Vivid* |
+| **Before & After** | Your clips in pairs: the one before faded, a flash, the one after in full colour. See [Business](#business) |
+| **Customer Voice** | Long shots of somebody talking, the clips' own sound up front and the song low behind it |
+| **Event Promo** | The name in light bulbs, the date and the place one after the other, soft lights and fast cuts, *Vivid* |
+| **Place Tour** | A house, a hotel or a shop, room by room in order: slow turns, planets, and each room's name on a clean plate, *Vivid* |
+| **Food Promo** | Close, slow shots in rich colours that jump nearer on the beat, each dish and its price brushed over it, *Vivid* |
+| **Adrenaline** | Slow motion in black and white, then up to six times as fast into full colour, again and again |
+| **Drop Zone** | Tiny planets and tunnels that drop onto the road at speed, *Deep sky* |
+| **Chase** | Ahead and behind at once, whips from one to the other, black bars, *Iron* |
+| **Bullet Time** | Slow motion while the view flies round you, then everything catches up at once |
+| **Highlight Reel** | The best plays, the picture stopping in full colour with a name or a number on slanted bars, *Vivid* |
+| **Cyber Run** | Violet shadows, pink and cyan lights, torn titles, hard cuts, *Cyber* |
+| **Party Time** | Confetti from start to end, fat bouncing letters, *Vivid* |
+| **Postcards** | The picture stops in an old print's colours with the name of the place stamped on it, in the order you filmed |
+| **Super 8** | Rounded corners, dust, scratches and leaking light, *Vintage film* |
+| **Love Story** | Slow motion that melts from one moment into the next, *Golden glow* |
+| **Mini Vlog** | The clips in order with their own sound, quick jumps closer, and a short note on some of them |
 
 ## Text designs
 
@@ -110,6 +134,8 @@ alone, each style uses the one that suits it.
 | **Candy cane** | Fat letters in red and white stripes with snow on top, dropping in one by one |
 | **Power** | Huge slanted letters that slam down and crack; the numbers at the end (*4x12 80kg*) in colour on a line of their own |
 | **Barbell** | The plates slide onto a barbell and the words drop from it, the numbers in colour |
+| **Offer** | A shop's seal: the number (*-50%*, *2x1*, *$25*) huge on a star that spins in, the words on strips around it |
+| **Label** | A television's caption: a plate slides out from a coloured bar. What comes after a colon or a dash goes under it, smaller |
 | **Poster** | Huge lines of one width that rise into place |
 | **Speed** | Slanted racing letters in two tones, with streaks, that shoot in |
 | **Bars** | Each line on a slanted coloured bar |
@@ -131,7 +157,8 @@ text, colours or design in the [Overlay tab](titles.md#designs).
 turn to them. They also take dark shots, as long as something shines in them
 or the sky still has some light; the other styles pass those over.
 
-The snow, the string of lights and the soft lights are clips of their own on
+The snow, the string of lights, the soft lights, the confetti and the old
+film's dust and corners are clips of their own on
 the **Scenery** tracks: delete, move or shorten them there. A project with
 them opens only in this version or later.
 
@@ -240,6 +267,25 @@ In *Gym Hype* the **Text** lines come one at each stop, after the title.
 Film at 50 or 60 frames a second for slow motion. Mirrors and people training
 right behind you can draw the view to them, and a camera held in the hand
 shows no more than that everything moves: such moments count as rest.
+
+## Business
+
+*Product Launch*, *Flash Sale*, *Brand Story*, *Top List*, *Event Promo*,
+*Place Tour*, *Food Promo*, *Customer Voice* and *Mini Vlog* show your **Text**
+over the running video. Type one line for each thing to say; the field shows an
+example for each style.
+
+- The title comes first, then the lines in their order, spread over the
+  video. In *Top List* each comes right after its number.
+- Lines there is no room for are left out: about one for every five seconds.
+- Put the call to act, such as a phone number or your profile, in the **End
+  title** under **More options**.
+- For *Before & After* add the clips in pairs: before, after, before, after.
+- *Customer Voice* cuts to the song, not to what is said. Check where the
+  sentences start and end, and move the clips' trims where one is cut off.
+
+Clips from a phone zoom, shake and jump on the beat in these styles, and in
+the other new ones, like 360° clips.
 
 ## Lights
 

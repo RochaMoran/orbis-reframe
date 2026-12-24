@@ -674,6 +674,42 @@ Necesitan ONNX Runtime (en Debian: sudo apt install %2) y el modelo DeepFilterNe
         <translation>&amp;Quitar</translation>
     </message>
     <message>
+        <source>Kind of style</source>
+        <translation>Tipo de estilo</translation>
+    </message>
+    <message>
+        <source>Which styles the list shows</source>
+        <translation>Qué estilos muestra la lista</translation>
+    </message>
+    <message>
+        <source>All styles</source>
+        <translation>Todos los estilos</translation>
+    </message>
+    <message>
+        <source>Action</source>
+        <translation>Acción</translation>
+    </message>
+    <message>
+        <source>Business and marketing</source>
+        <translation>Negocios y marketing</translation>
+    </message>
+    <message>
+        <source>Trips and memories</source>
+        <translation>Viajes y recuerdos</translation>
+    </message>
+    <message>
+        <source>Parties and lights</source>
+        <translation>Fiestas y luces</translation>
+    </message>
+    <message>
+        <source>Text and lyrics</source>
+        <translation>Texto y letra</translation>
+    </message>
+    <message>
+        <source>Training</source>
+        <translation>Entrenamiento</translation>
+    </message>
+    <message>
         <source>The songs in %1</source>
         <translation>Las canciones de %1</translation>
     </message>
@@ -6757,6 +6793,18 @@ Instala el controlador Vulkan de la tarjeta y reinicia el equipo. Con una tarjet
         <source>Iron</source>
         <translation>Hierro</translation>
     </message>
+    <message>
+        <source>Vivid</source>
+        <translation>Vívido</translation>
+    </message>
+    <message>
+        <source>Vintage film</source>
+        <translation>Película vintage</translation>
+    </message>
+    <message>
+        <source>Cyber</source>
+        <translation>Cyber</translation>
+    </message>
 </context>
 <context>
     <name>montage</name>
@@ -6981,6 +7029,350 @@ Instala el controlador Vulkan de la tarjeta y reinicia el equipo. Con una tarjet
         <translation>El mejor momento de cada clip, en el orden en que los grabaste, con la hora del día.</translation>
     </message>
     <message>
+        <source>Product Launch</source>
+        <translation>Product Launch</translation>
+    </message>
+    <message>
+        <source>Close, slow glimpses in black and white, then a flash: your product in full colour under its name, and a line of your text for each thing it does.</source>
+        <translation>Tomas lentas y cercanas en blanco y negro, y de pronto un destello: tu producto a todo color bajo su nombre, y una línea de tu texto por cada cosa que hace.</translation>
+    </message>
+    <message>
+        <source>e.g. your product&apos;s name</source>
+        <translation>p. ej. el nombre de tu producto</translation>
+    </message>
+    <message>
+        <source>A line for each thing it does:
+Waterproof
+Lasts all day
+From $25</source>
+        <translation>Una línea por cada cosa que hace:
+Resiste el agua
+Dura todo el día
+Desde C$ 250</translation>
+    </message>
+    <message>
+        <source>Flash Sale</source>
+        <translation>Flash Sale</translation>
+    </message>
+    <message>
+        <source>Loud and quick: the discount or the price huge on a seal, confetti, bright colours and a cut on nearly every beat. Write -50%, 2x1 or a price.</source>
+        <translation>Fuerte y rápido: el descuento o el precio enorme en un sello, confeti, colores vivos y un corte en casi cada golpe. Escribe -50%, 2x1 o un precio.</translation>
+    </message>
+    <message>
+        <source>e.g. SALE -50%</source>
+        <translation>p. ej. OFERTA -50%</translation>
+    </message>
+    <message>
+        <source>A line for each offer:
+Shoes from $20
+2x1 on Friday
+Only this week</source>
+        <translation>Una línea por oferta:
+Zapatos desde C$ 500
+2x1 el viernes
+Solo esta semana</translation>
+    </message>
+    <message>
+        <source>Brand Story</source>
+        <translation>Brand Story</translation>
+    </message>
+    <message>
+        <source>Who you are and how you work: calm shots in warm light that melt into each other, with your story a line at a time.</source>
+        <translation>Quién eres y cómo trabajas: tomas tranquilas con luz cálida que se funden una en otra, con tu historia línea por línea.</translation>
+    </message>
+    <message>
+        <source>e.g. your business&apos;s name</source>
+        <translation>p. ej. el nombre de tu negocio</translation>
+    </message>
+    <message>
+        <source>Your story, a line at a time:
+Made by hand
+Since 2015
+In the heart of town</source>
+        <translation>Tu historia, línea por línea:
+Hecho a mano
+Desde 2015
+En el corazón de la ciudad</translation>
+    </message>
+    <message>
+        <source>Top List</source>
+        <translation>Top List</translation>
+    </message>
+    <message>
+        <source>1, 2, 3... with the video inside each number, a colour each, and then your line for it: reasons, tips, places, products.</source>
+        <translation>1, 2, 3... con el video dentro de cada número, cada uno de un color, y luego tu línea: razones, consejos, lugares, productos.</translation>
+    </message>
+    <message>
+        <source>e.g. 3 reasons to come</source>
+        <translation>p. ej. 3 razones para venir</translation>
+    </message>
+    <message>
+        <source>A line for each number:
+The best view
+Free parking
+Open until late</source>
+        <translation>Una línea por número:
+La mejor vista
+Parqueo gratis
+Abierto hasta tarde</translation>
+    </message>
+    <message>
+        <source>Before &amp; After</source>
+        <translation>Before &amp; After</translation>
+    </message>
+    <message>
+        <source>Your clips in pairs, the first of each before and the second after: the old one faded, a flash, and the new one in full colour. For a makeover, a repair, a training plan.</source>
+        <translation>Tus clips en parejas, el primero de cada una es el antes y el segundo el después: el viejo apagado, un destello, y el nuevo a todo color. Para un cambio de look, una reparación o un plan de entrenamiento.</translation>
+    </message>
+    <message>
+        <source>BEFORE</source>
+        <translation>ANTES</translation>
+    </message>
+    <message>
+        <source>AFTER</source>
+        <translation>DESPUÉS</translation>
+    </message>
+    <message>
+        <source>e.g. THE NEW LOOK</source>
+        <translation>p. ej. EL NUEVO LOOK</translation>
+    </message>
+    <message>
+        <source>What changed, a line each:
+New paint
+Two days of work</source>
+        <translation>Qué cambió, una línea por cosa:
+Pintura nueva
+Dos días de trabajo</translation>
+    </message>
+    <message>
+        <source>Customer Voice</source>
+        <translation>Customer Voice</translation>
+    </message>
+    <message>
+        <source>Somebody talking: long shots with the clips&apos; own sound up front and the song low behind it, and what they say or who they are on a clean plate.</source>
+        <translation>Alguien hablando: tomas largas con el sonido de los clips al frente y la canción bajita detrás, y lo que dice o quién es en un rótulo limpio.</translation>
+    </message>
+    <message>
+        <source>e.g. Ana: customer since 2020</source>
+        <translation>p. ej. Ana: clienta desde 2020</translation>
+    </message>
+    <message>
+        <source>What they say, a line at a time:
+The best service in town
+I always come back</source>
+        <translation>Lo que dice, línea por línea:
+El mejor servicio de la ciudad
+Siempre vuelvo</translation>
+    </message>
+    <message>
+        <source>Event Promo</source>
+        <translation>Event Promo</translation>
+    </message>
+    <message>
+        <source>For a concert, a race or a party: the name in light bulbs, the date and the place one after the other, soft lights and fast cuts on the beat.</source>
+        <translation>Para un concierto, una carrera o una fiesta: el nombre en bombillos, la fecha y el lugar uno tras otro, luces suaves y cortes rápidos al ritmo.</translation>
+    </message>
+    <message>
+        <source>e.g. SUMMER FEST</source>
+        <translation>p. ej. FIESTA DE VERANO</translation>
+    </message>
+    <message>
+        <source>When, where, how much:
+Saturday 15, 8 PM
+Central Park
+Tickets $10</source>
+        <translation>Cuándo, dónde, cuánto:
+Sábado 15, 8 PM
+Parque Central
+Entrada C$ 200</translation>
+    </message>
+    <message>
+        <source>Place Tour</source>
+        <translation>Place Tour</translation>
+    </message>
+    <message>
+        <source>Shows a house, a hotel or a shop the way only a 360° camera can: slow turns round each room, in order, with its name on a clean plate.</source>
+        <translation>Muestra una casa, un hotel o un local como solo puede una cámara 360°: giros lentos por cada espacio, en orden, con su nombre en un rótulo limpio.</translation>
+    </message>
+    <message>
+        <source>e.g. House for sale</source>
+        <translation>p. ej. Casa en venta</translation>
+    </message>
+    <message>
+        <source>A line for each room, in the order of the clips:
+Living room: 40 m2
+Kitchen: all new
+Terrace: sea view</source>
+        <translation>Una línea por espacio, en el orden de los clips:
+Sala: 40 m2
+Cocina: todo nuevo
+Terraza: vista al mar</translation>
+    </message>
+    <message>
+        <source>Food Promo</source>
+        <translation>Food Promo</translation>
+    </message>
+    <message>
+        <source>Makes them hungry: close, slow shots in rich colours that jump nearer on the beat, with each dish and its price brushed over it.</source>
+        <translation>Da hambre: tomas cercanas y lentas de colores intensos que saltan al ritmo, con cada plato y su precio a brochazos.</translation>
+    </message>
+    <message>
+        <source>e.g. TODAY&apos;S MENU</source>
+        <translation>p. ej. MENÚ DE HOY</translation>
+    </message>
+    <message>
+        <source>A dish and its price a line:
+Burger $8
+Tacos 3 for $5
+We deliver</source>
+        <translation>Un plato y su precio por línea:
+Hamburguesa C$ 180
+3 tacos por C$ 120
+Hacemos entregas</translation>
+    </message>
+    <message>
+        <source>Adrenaline</source>
+        <translation>Adrenaline</translation>
+    </message>
+    <message>
+        <source>Holds its breath and lets go: slow motion in black and white, then the view races up to six times as fast into full colour, again and again.</source>
+        <translation>Contiene la respiración y suelta: cámara lenta en blanco y negro, y luego la vista corre hasta seis veces más rápido a todo color, una y otra vez.</translation>
+    </message>
+    <message>
+        <source>Drop Zone</source>
+        <translation>Drop Zone</translation>
+    </message>
+    <message>
+        <source>Falls out of the sky: tiny planets and tunnels that drop onto the road at speed, landing on the beat.</source>
+        <translation>Cae del cielo: planetas pequeños y túneles que bajan a la carretera a toda velocidad y aterrizan al ritmo.</translation>
+    </message>
+    <message>
+        <source>Chase</source>
+        <translation>Chase</translation>
+    </message>
+    <message>
+        <source>As if somebody were after you: ahead and behind at once, whips from one to the other, a film&apos;s black bars and cold steel colours.</source>
+        <translation>Como si alguien te persiguiera: adelante y atrás a la vez, latigazos de uno a otro, barras negras de cine y colores fríos de acero.</translation>
+    </message>
+    <message>
+        <source>Bullet Time</source>
+        <translation>Bullet Time</translation>
+    </message>
+    <message>
+        <source>Time nearly stops and the view flies round you, then everything catches up at once. Best with clips filmed at 50 frames a second or more.</source>
+        <translation>El tiempo casi se detiene y la vista vuela a tu alrededor; luego todo se pone al día de golpe. Mejor con clips grabados a 50 cuadros por segundo o más.</translation>
+    </message>
+    <message>
+        <source>Highlight Reel</source>
+        <translation>Highlight Reel</translation>
+    </message>
+    <message>
+        <source>Like the goals on the sports news: the best plays, the picture stopping in full colour with a name or a number on slanted bars.</source>
+        <translation>Como los goles en las noticias: las mejores jugadas, la imagen se detiene a todo color con un nombre o un número sobre barras inclinadas.</translation>
+    </message>
+    <message>
+        <source>e.g. SEASON 2026</source>
+        <translation>p. ej. TEMPORADA 2026</translation>
+    </message>
+    <message>
+        <source>A line for each stop:
+Number 10
+The last minute
+3 - 1</source>
+        <translation>Una línea por pausa:
+Número 10
+El último minuto
+3 - 1</translation>
+    </message>
+    <message>
+        <source>Cyber Run</source>
+        <translation>Cyber Run</translation>
+    </message>
+    <message>
+        <source>A race through a city of the future: violet shadows, pink and cyan lights, torn titles, and cuts like a game&apos;s.</source>
+        <translation>Una carrera por una ciudad del futuro: sombras violeta, luces rosa y cian, títulos rotos y cortes de videojuego.</translation>
+    </message>
+    <message>
+        <source>Party Time</source>
+        <translation>Party Time</translation>
+    </message>
+    <message>
+        <source>Confetti from the first beat to the last, fat bouncing letters and bright colours. For a birthday, a graduation or a goal.</source>
+        <translation>Confeti del primer golpe al último, letras gordas que rebotan y colores vivos. Para un cumpleaños, una graduación o un gol.</translation>
+    </message>
+    <message>
+        <source>e.g. HAPPY BIRTHDAY ANA</source>
+        <translation>p. ej. FELIZ CUMPLEAÑOS ANA</translation>
+    </message>
+    <message>
+        <source>Postcards</source>
+        <translation>Postcards</translation>
+    </message>
+    <message>
+        <source>Your trip as a stack of postcards: the picture stops in an old print&apos;s colours, and the name of the place is stamped on it.</source>
+        <translation>Tu viaje como un montón de postales: la imagen se detiene con colores de foto antigua y se le estampa el nombre del lugar.</translation>
+    </message>
+    <message>
+        <source>e.g. GREETINGS FROM GRANADA</source>
+        <translation>p. ej. SALUDOS DESDE GRANADA</translation>
+    </message>
+    <message>
+        <source>A place for each stop, in the order of the clips:
+The old bridge
+Lake at sunset
+Home again</source>
+        <translation>Un lugar por pausa, en el orden de los clips:
+El puente viejo
+El lago al atardecer
+De vuelta en casa</translation>
+    </message>
+    <message>
+        <source>Super 8</source>
+        <translation>Super 8</translation>
+    </message>
+    <message>
+        <source>A reel found in the attic: rounded corners, dust, scratches and leaking light over warm, faded colours.</source>
+        <translation>Un rollo encontrado en el ático: esquinas redondeadas, polvo, rayones y luz que se cuela sobre colores cálidos y gastados.</translation>
+    </message>
+    <message>
+        <source>e.g. SUMMER OF 2026</source>
+        <translation>p. ej. VERANO DE 2026</translation>
+    </message>
+    <message>
+        <source>Love Story</source>
+        <translation>Love Story</translation>
+    </message>
+    <message>
+        <source>For a wedding, an anniversary or somebody you miss: slow motion that melts from one moment into the next, in golden light.</source>
+        <translation>Para una boda, un aniversario o alguien a quien extrañas: cámara lenta que se funde de un momento al otro, con luz dorada.</translation>
+    </message>
+    <message>
+        <source>e.g. ANA AND LUIS</source>
+        <translation>p. ej. ANA Y LUIS</translation>
+    </message>
+    <message>
+        <source>Mini Vlog</source>
+        <translation>Mini Vlog</translation>
+    </message>
+    <message>
+        <source>Your day as you would tell it: the clips in order with their own sound, quick jumps closer, and a short note on some of them.</source>
+        <translation>Tu día como lo contarías: los clips en orden con su propio sonido, saltos rápidos de acercamiento y una nota corta en algunos.</translation>
+    </message>
+    <message>
+        <source>e.g. A DAY WITH ME</source>
+        <translation>p. ej. UN DÍA CONMIGO</translation>
+    </message>
+    <message>
+        <source>A short note for each part of the day:
+7 AM: coffee first
+On the road
+Best lunch ever</source>
+        <translation>Una nota corta por cada parte del día:
+7 AM: primero café
+En la carretera
+El mejor almuerzo</translation>
+    </message>
+    <message>
         <source>Video in the letters</source>
         <translation>Video in the letters</translation>
     </message>
@@ -7035,6 +7427,14 @@ Instala el controlador Vulkan de la tarjeta y reinicia el equipo. Con una tarjet
     <message>
         <source>String of lights</source>
         <translation>Guirnalda de luces</translation>
+    </message>
+    <message>
+        <source>Confetti</source>
+        <translation>Confeti</translation>
+    </message>
+    <message>
+        <source>Old film</source>
+        <translation>Película antigua</translation>
     </message>
     <message>
         <source>Soft lights</source>
@@ -7494,6 +7894,22 @@ Una tarjeta NVIDIA de la serie GTX 16 / RTX 20 en adelante con un controlador ac
     <message>
         <source>The plates slide onto a barbell and the words drop from it, the numbers in colour.</source>
         <translation>Los discos entran en la barra y las palabras caen de ella, con los números en color.</translation>
+    </message>
+    <message>
+        <source>Offer</source>
+        <translation>Oferta</translation>
+    </message>
+    <message>
+        <source>A shop&apos;s seal: the number huge on a star that spins in, the words on strips around it. Write -50%, 2x1 or a price.</source>
+        <translation>El sello de una tienda: el número enorme en una estrella que entra girando, y las palabras en tiras alrededor. Escribe -50%, 2x1 o un precio.</translation>
+    </message>
+    <message>
+        <source>Label</source>
+        <translation>Rótulo</translation>
+    </message>
+    <message>
+        <source>A television&apos;s caption: a plate slides out from a coloured bar. What comes after a colon or a dash goes under it, smaller.</source>
+        <translation>El rótulo de la televisión: una placa sale desde una barra de color. Lo que va después de dos puntos o un guion sale debajo, más pequeño.</translation>
     </message>
     <message>
         <source>Poster</source>

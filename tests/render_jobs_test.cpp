@@ -524,7 +524,7 @@ void testTypeOn()
 void testScenery()
 {
     using Kind = title::Cover::Kind;
-    for (Kind kind : {Kind::Snow, Kind::Garland, Kind::Bokeh}) {
+    for (Kind kind : {Kind::Snow, Kind::Garland, Kind::Bokeh, Kind::Confetti, Kind::Film}) {
         title::Style s;
         s.text = QStringLiteral("x");
         s.cover.kind = kind;

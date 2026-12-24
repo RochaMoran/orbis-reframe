@@ -80,6 +80,23 @@ constexpr float kIronCurve = 0.75f, kIronPivot = 0.82f, kIronCold = 0.10f;
 // gain in saturation, the lift of the middles and of black.
 constexpr float kGlowWarm = 0.17f, kGlowRich = 0.4f, kGlowBow = 0.16f, kGlowBlack = 0.015f;
 
+// Vivid: the saturation gained (skin less), the lift of the middles and how
+// much of an S-curve is mixed in.
+constexpr float kVividRich = 0.55f, kVividSkin = 0.12f, kVividBow = 0.10f, kVividCurve = 0.3f;
+
+// Vintage film: the saturation it keeps, and each channel's black, white and
+// bow on the way.
+constexpr float kVintageSaturation = 0.68f;
+constexpr float kVintageBlack[3] = {0.045f, 0.065f, 0.095f};
+constexpr float kVintageWhite[3] = {0.985f, 0.94f, 0.80f};
+constexpr float kVintageBow[3] = {0.30f, 0.16f, 0.02f};
+
+// Cyber: the saturation kept, how much of its own ramp of colours (by the
+// luma) is mixed in, and the ramp.
+constexpr float kCyberSaturation = 0.95f, kCyberMix = 0.42f;
+constexpr float kCyberRamp[][3] = {
+    {0.02f, 0.01f, 0.10f}, {0.30f, 0.06f, 0.52f}, {0.93f, 0.28f, 0.72f}, {0.72f, 0.97f, 1.0f}};
+
 float smoothstep(float e0, float e1, float x)
 {
     const float t = std::clamp((x - e0) / (e1 - e0), 0.0f, 1.0f);
@@ -229,6 +246,9 @@ const Preset kTable[] = {
     {kNightLights, "Night lights", nightLights},
     {kGoldenGlow, "Golden glow", goldenGlow},
     {kIron, "Iron", iron},
+    {kVivid, "Vivid", vivid},
+    {kVintage, "Vintage film", vintage},
+    {kCyber, "Cyber", cyber},
 };
 static_assert(std::size(kTable) == kPresets.size());
 
@@ -377,6 +397,50 @@ void iron(const float in[3], float out[3])
         const float y = std::pow(x + kIronCurve * (curved - x), 1.0f / kIronPivot);
         const float dark = (1.0f - y) * (1.0f - y) * y;
         out[c] = std::clamp(y + kIronCold * dark * cold[c], 0.0f, 1.0f);
+    }
+}
+
+void vivid(const float in[3], float out[3])
+{
+    float enc[3], h, s, v;
+    for (int c = 0; c < 3; ++c)
+        enc[c] = std::clamp(in[c], 0.0f, 1.0f);
+    toHsv(enc, h, s, v);
+    const float skin = hueWindow(h, 22.0f, 14.0f, 18.0f);
+    // (What is nearly grey stays so.)
+    const float colourful = smoothstep(0.04f, 0.3f, s);
+    s = moreSaturated(s, 1.0f + (kVividRich + (kVividSkin - kVividRich) * skin) * colourful);
+    v += kVividBow * v * (1.0f - v);
+    v += kVividCurve * (v * v * (3.0f - 2.0f * v) - v);
+    fromHsv(h, s, std::clamp(v, 0.0f, 1.0f), out);
+}
+
+void vintage(const float in[3], float out[3])
+{
+    float lin[3];
+    toLinear(in, lin);
+    desaturate(lin, kVintageSaturation);
+    toEncoded(lin, out);
+    for (int c = 0; c < 3; ++c) {
+        const float e = out[c] + kVintageBow[c] * out[c] * (1.0f - out[c]);
+        out[c] = kVintageBlack[c] + (kVintageWhite[c] - kVintageBlack[c]) * e;
+    }
+}
+
+void cyber(const float in[3], float out[3])
+{
+    float lin[3];
+    toLinear(in, lin);
+    const float y = std::pow(std::max(luminance(lin), 0.0f), 1.0f / kGamma);
+    desaturate(lin, kCyberSaturation);
+    toEncoded(lin, out);
+    constexpr int kLast = int(std::size(kCyberRamp)) - 1;
+    const float at = std::clamp(y, 0.0f, 1.0f) * float(kLast);
+    const int i = std::min(int(at), kLast - 1);
+    const float t = at - float(i);
+    for (int c = 0; c < 3; ++c) {
+        const float ramp = kCyberRamp[i][c] + (kCyberRamp[i + 1][c] - kCyberRamp[i][c]) * t;
+        out[c] = std::clamp(out[c] + kCyberMix * (ramp - out[c]), 0.0f, 1.0f);
     }
 }
 

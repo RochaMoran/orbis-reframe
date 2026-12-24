@@ -163,12 +163,30 @@ struct Step {
     QString look;        // a colour look instead of the style's
     bool duo = false;    // the way ahead and the way back, half the frame each
     bool names = false;  // Order::Routine's: the exercise's line of the text over it
+    // Words::Lines: a line of the text over it, the video going on under it.
+    bool caption = false;
+    // Black, the video inside a number: one more for each of these, as many as
+    // there are lines, the line itself being the next caption's.
+    bool number = false;
+    bool after = false; // Order::Pairs: the second clip of the pair, else the first
+    QString label;      // a few words of its own, small, near the top
     // Instead of `move`: the view over the shot, `sec` being 0..1 of it.
     QList<templates::MoveKey> path;
 };
 
+// What a style is for, as the list of them is narrowed down by.
+enum class Group {
+    Action,   // fast, on the beat
+    Business, // selling and announcing
+    Memories, // trips, days, people
+    Parties,  // lights, birthdays, Christmas
+    Words,    // made around text or a song's words
+    Training,
+};
+
 struct Style {
     QString id; // stays the same across versions
+    Group group = Group::Action;
     QString name;
     QString toolTip;
     double beatMs = 500.0; // without a song
@@ -180,6 +198,7 @@ struct Style {
         InOrder, // as recorded
         OneEach, // ... one moment of each
         OneTake, // one clip without a cut: `pattern`'s first step is all of it
+        Pairs,   // two and two, the first of each before and the second after (Step::after)
         Routine  // an exercise after the other, as the clips are given: a line of
                  // Options::words and a clip each, sharing out the video; `pattern`
                  // starts anew with each of them
@@ -187,6 +206,7 @@ struct Style {
     Order order = Order::Mixed;
     QString look;                   // a built-in colour look's id (LookPresets.h)
     std::optional<double> cameraDb; // the clips' own sound under a song; none: off
+    double songDb = 0.0;            // the song's, under clips meant to be heard
     QString titlePreset;            // TitlePresets.h
     QString design;                 // Options::design, when none is asked for
     bool wordByWord = false;        // the title's words one a beat, then all of it
@@ -228,6 +248,10 @@ struct Style {
     // Made for training in front of a camera that stands still: the moments with
     // the most movement win (Source::moves), and flat clips zoom and shake too.
     bool training = false;
+    bool zoomsFlat = false; // flat clips zoom and shake as in one for training
+    // Examples of a title and of the text for it, where the usual ones say little.
+    QString titleHint;
+    QString wordsHint;
     // What is in front of the picture (title::Cover::scenery).
     struct Scenery {
         title::Cover::Kind kind = title::Cover::Kind::Snow;
@@ -299,6 +323,7 @@ struct Title {
     bool sung = false;  // comes and goes at once, in the upper part of the frame
     bool quiet = false; // ... one of a small line of them, in a plain font
     bool large = false; // as large as fits
+    float scale = 1.0f; // `designed`: of the size that suits it
     // In a graphic design (`preset` is its), as large as suits it, `y` down
     // the frame; it breaks its own lines.
     bool designed = false;

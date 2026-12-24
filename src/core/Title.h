@@ -114,9 +114,11 @@ struct Cover {
         Letters, // the text cut out of it
         Window,  // a rectangle cut out of it, `from` going to `to` over the clip
         // No colour, and something in front of the video (scenery()):
-        Snow,    // falling
-        Garland, // a string of coloured lights along the top, blinking on the beat
-        Bokeh    // large soft lights out of focus, drifting
+        Snow,     // falling
+        Garland,  // a string of coloured lights along the top, blinking on the beat
+        Bokeh,    // large soft lights out of focus, drifting
+        Confetti, // paper in bright colours, thrown up from the foot and raining down
+        Film      // an old projector's: rounded corners, dust, scratches and leaking light
     };
     // What a Letters cover does over the clip. Its lines are then all as wide
     // as each other and close together.
@@ -146,7 +148,8 @@ struct Cover {
     bool on() const { return kind != Kind::None; }
     bool scenery() const
     {
-        return kind == Kind::Snow || kind == Kind::Garland || kind == Kind::Bokeh;
+        return kind == Kind::Snow || kind == Kind::Garland || kind == Kind::Bokeh ||
+               kind == Kind::Confetti || kind == Kind::Film;
     }
     bool moves() const
     {
@@ -221,17 +224,19 @@ enum class Design {
     Festive,
     Candy,
     Power,
-    Barbell
+    Barbell,
+    Offer,
+    Label
 };
-constexpr Design kLastDesign = Design::Barbell;
+constexpr Design kLastDesign = Design::Label;
 // A design's name in project files; stays the same across versions.
 inline QString designId(Design d)
 {
     constexpr const char *kIds[] = {
-        "",        "poster", "speed",   "bars",  "sticker",   "brush",    "neon",
-        "comic",   "echo",   "glitch",  "badge", "editorial", "magazine", "signature",
-        "cinema",  "swiss",  "frame",   "fill",  "halves",    "stencil",  "retro",
-        "marquee", "trails", "festive", "candy", "power",     "barbell"};
+        "",      "poster", "speed",   "bars",      "sticker",  "brush",     "neon",   "comic",
+        "echo",  "glitch", "badge",   "editorial", "magazine", "signature", "cinema", "swiss",
+        "frame", "fill",   "halves",  "stencil",   "retro",    "marquee",   "trails", "festive",
+        "candy", "power",  "barbell", "offer",     "label"};
     return QString::fromLatin1(kIds[int(d)]);
 }
 // None for a name that isn't one's.

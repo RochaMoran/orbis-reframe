@@ -1629,6 +1629,177 @@ Scene barbell(const title::Style &s)
             }};
 }
 
+// What an offer says: the words before its number, the number with what
+// belongs to it ("-50%", "C$ 250", "2X1"), and those after.
+struct Deal {
+    QString before, number, after;
+};
+Deal dealOf(const QString &text)
+{
+    const QStringList words =
+        text.simplified().toUpper().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    const auto has = [](const QString &w, auto of) { return std::any_of(w.begin(), w.end(), of); };
+    const auto digits = [&](qsizetype i) {
+        return has(words[i], [](QChar c) { return c.isDigit(); });
+    };
+    // A currency or a percent sign on its own.
+    const auto sign = [&](qsizetype i) {
+        return words[i].size() <= 3 && has(words[i], [](QChar c) {
+                   return c == QLatin1Char('%') || c.category() == QChar::Symbol_Currency;
+               });
+    };
+    qsizetype a = 0;
+    while (a < words.size() && !digits(a))
+        ++a;
+    if (a == words.size())
+        return {words.join(QLatin1Char(' ')), {}, {}};
+    qsizetype b = a + 1;
+    if (a > 0 && sign(a - 1))
+        --a;
+    if (b < words.size() && sign(b))
+        ++b;
+    return {words.mid(0, a).join(QLatin1Char(' ')), words.mid(a, b - a).join(QLatin1Char(' ')),
+            words.mid(b).join(QLatin1Char(' '))};
+}
+
+// A shop's offer: the number huge on a seal in the accent that spins in, the
+// words on strips over and under it. Without a number, the words on the strips.
+Scene offer(const title::Style &s)
+{
+    const Deal deal = dealOf(s.text);
+    constexpr double kPad = 0.2;
+    const auto strips = [&](const QString &text) {
+        return stack(broken(text, 12), s, 2.0 * kPad + 0.04, 0.02,
+                     [](const Line &l) { return std::min(0.8, 4.2 / l.box.width()); });
+    };
+    const Block top = strips(deal.before), foot = strips(deal.after);
+    Laid number{shaped(deal.number, s)};
+    const bool sealed = !number.line.path.isEmpty();
+    double seal = 0.0; // its radius
+    if (sealed) {
+        number.size = std::min(3.4 / number.line.box.width(), 1.9);
+        seal = std::hypot(number.w() / 2.0, number.h() / 2.0) + 0.34;
+    }
+    const auto high = [&](const Block &b) { return b.lines.isEmpty() ? 0.0 : b.h + 2.0 * kPad; };
+    // The strips lie over the seal's edge a little.
+    const double lap = sealed ? 0.3 : 0.0;
+    const double topH = high(top), footH = high(foot);
+    const double h =
+        topH + footH + 2.0 * seal - (topH > 0.0 ? lap : 0.0) - (footH > 0.0 ? lap : 0.0);
+    const double w = std::max({top.w + 2.0 * kPad, foot.w + 2.0 * kPad, 2.0 * seal}) + 0.4;
+    const double sealY = -h / 2.0 + (topH > 0.0 ? topH - lap : 0.0) + seal;
+    const double topY = -h / 2.0 + topH / 2.0, footY = h / 2.0 - footH / 2.0;
+    return {w, h + 0.3, [=](QPainter &p, double q) {
+                p.setPen(Qt::NoPen);
+                if (sealed) {
+                    const double t = part(q, 0.0, 0.55);
+                    p.save();
+                    p.translate(0.0, sealY);
+                    const double grow = std::max(0.001, easeBack(t));
+                    p.scale(grow, grow);
+                    p.save();
+                    p.rotate(-120.0 * (1.0 - easeOut(t)) - 6.0);
+                    constexpr int kTeeth = 22;
+                    QPolygonF star;
+                    for (int k = 0; k < 2 * kTeeth; ++k) {
+                        const double a = std::numbers::pi * k / kTeeth;
+                        const double r = seal * (k % 2 ? 0.9 : 1.0);
+                        star << QPointF(r * std::cos(a), r * std::sin(a));
+                    }
+                    p.setBrush(colour(s.accent));
+                    p.drawPolygon(star);
+                    p.setBrush(Qt::NoBrush);
+                    p.setPen(
+                        QPen(colour(readableOn(s.accent, s.rgb), 0.55), 0.035, Qt::CustomDashLine));
+                    p.drawEllipse(QPointF(), seal * 0.84, seal * 0.84);
+                    p.restore();
+                    p.rotate(-6.0);
+                    p.fillPath(number.path(), colour(readableOn(s.accent, s.rgb)));
+                    p.restore();
+                }
+                const auto draw = [&](const Block &b, double y, double from) {
+                    const int n = int(b.lines.size());
+                    for (int i = 0; i < n; ++i) {
+                        const double t = part(q, from + 0.12 * i, from + 0.4 + 0.12 * i);
+                        if (t <= 0.0)
+                            continue;
+                        const Laid &l = b.lines[i];
+                        const uint32_t ground = sealed ? 0x141414 : i % 2 ? 0x141414 : s.accent;
+                        QRectF r = l.rect().adjusted(-kPad, -kPad, kPad, kPad);
+                        p.save();
+                        p.translate(0.0, y);
+                        p.rotate(-2.5);
+                        r.setWidth(r.width() * easeOut(part(t, 0.0, 0.7)));
+                        p.setPen(Qt::NoPen);
+                        p.setBrush(colour(ground));
+                        p.drawRect(r);
+                        p.setClipRect(r);
+                        p.fillPath(l.path(), colour(readableOn(ground, s.rgb)));
+                        p.restore();
+                    }
+                };
+                draw(top, topY, sealed ? 0.3 : 0.0);
+                draw(foot, footY, sealed ? 0.4 : 0.3);
+            }};
+}
+
+// A television's caption: a bar in the accent grows, a dark plate slides out
+// from behind it, and the text comes up in it. What follows a colon, a dash or
+// a line break goes under it, smaller.
+Scene label(const title::Style &s)
+{
+    static const QRegularExpression cut(QStringLiteral("\\s*(?::\\s|\\s[-–—|·]\\s|\\n)\\s*"));
+    QString first = s.text.trimmed(), second;
+    if (const auto m = cut.match(first); m.hasMatch() && m.capturedStart() > 0) {
+        second = first.mid(m.capturedEnd());
+        first = first.left(m.capturedStart());
+    }
+    second.replace(QLatin1Char('\n'), QLatin1Char(' '));
+    constexpr double kBar = 0.16, kPadX = 0.36, kPadY = 0.32, kSmall = 0.62;
+    constexpr double kGap = 0.26;
+    Block b = stack(broken(first, 16), s, kGap, 0.0, [](const Line &) { return 0.9; });
+    const qsizetype heads = b.lines.size();
+    const Block under =
+        heavier(stack(second.isEmpty() ? QStringList() : broken(second, 26),
+                      inFont(s, "Tenor Sans"), kGap, 0.0, [](const Line &) { return kSmall; }),
+                0.03);
+    if (!under.lines.isEmpty()) {
+        const double all = b.h + kGap + under.h;
+        for (Laid &l : b.lines)
+            l.y += (b.h - all) / 2.0;
+        for (Laid l : under.lines) {
+            l.y += (all - under.h) / 2.0;
+            b.lines.push_back(l);
+        }
+        b.h = all;
+        b.w = std::max(b.w, under.w);
+    }
+    const double plate = b.w + 2.0 * kPadX, h = b.h + 2.0 * kPadY, w = plate + kBar;
+    // All of them start at the left.
+    for (Laid &l : b.lines)
+        l.x = -w / 2.0 + kBar + kPadX + l.w() / 2.0;
+    return {w, h,
+            [=](QPainter &p, double q) {
+                p.setPen(Qt::NoPen);
+                const double up = easeOut(part(q, 0.0, 0.35));
+                const double out = easeOut(part(q, 0.2, 0.7));
+                p.setBrush(colour(0x101216, 0.86));
+                p.drawRect(QRectF(-w / 2.0 + kBar, -h / 2.0, plate * out, h));
+                p.setBrush(colour(s.accent));
+                p.drawRect(QRectF(-w / 2.0, -h / 2.0 * up, kBar, h * up));
+                p.setClipRect(QRectF(-w / 2.0 + kBar, -h / 2.0, plate * out, h));
+                const int n = int(b.lines.size());
+                for (int i = 0; i < n; ++i) {
+                    const double t = easeOut(staggered(part(q, 0.35, 1.0), i, n));
+                    p.setOpacity(t);
+                    p.fillPath(b.lines[i].path().translated(0.0, 0.4 * (1.0 - t)),
+                               colour(i < heads ? s.rgb : s.accent));
+                }
+                p.setOpacity(1.0);
+            },
+            0.0};
+}
+
 Scene sceneOf(const title::Style &s)
 {
     switch (s.design) {
@@ -1684,6 +1855,10 @@ Scene sceneOf(const title::Style &s)
         return power(s);
     case Design::Barbell:
         return barbell(s);
+    case Design::Offer:
+        return offer(s);
+    case Design::Label:
+        return label(s);
     case Design::None:
         break;
     }
@@ -1745,6 +1920,14 @@ QList<Info> make()
     add(Design::Barbell, tr("Barbell"),
         tr("The plates slide onto a barbell and the words drop from it, the numbers in colour."),
         "Archivo Black", 0xffffff, 0xff3b30);
+    add(Design::Offer, tr("Offer"),
+        tr("A shop's seal: the number huge on a star that spins in, the words on strips around "
+           "it. Write -50%, 2x1 or a price."),
+        "Anton", 0xffffff, 0xff2d3f);
+    add(Design::Label, tr("Label"),
+        tr("A television's caption: a plate slides out from a coloured bar. What comes after a "
+           "colon or a dash goes under it, smaller."),
+        "Archivo Black", 0xffffff, 0xffc21a);
     add(Design::Poster, tr("Poster"),
         tr("Huge lines of one width, like a concert poster, rising into place."), "Anton", 0xffffff,
         0xffd400);

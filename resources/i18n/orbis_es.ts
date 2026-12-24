@@ -758,8 +758,28 @@ Necesitan ONNX Runtime (en Debian: sudo apt install %2) y el modelo DeepFilterNe
         <translation>&amp;Letra</translation>
     </message>
     <message>
+        <source>Match to the &amp;song…</source>
+        <translation>&amp;Sincronizar con la canción…</translation>
+    </message>
+    <message>
+        <source>Play the song and mark where each line starts</source>
+        <translation>Reproduce la canción y marca dónde empieza cada línea</translation>
+    </message>
+    <message>
+        <source>Small, a line near the foot</source>
+        <translation>Pequeña, una línea abajo</translation>
+    </message>
+    <message>
+        <source>Large words</source>
+        <translation>Palabras grandes</translation>
+    </message>
+    <message>
         <source>&amp;Create</source>
         <translation>Cr&amp;ear</translation>
+    </message>
+    <message>
+        <source>Lyrics loo&amp;k</source>
+        <translation>Aspecto de la &amp;letra</translation>
     </message>
     <message>
         <source>Song sta&amp;rt</source>
@@ -806,6 +826,20 @@ Necesitan ONNX Runtime (en Debian: sudo apt install %2) y el modelo DeepFilterNe
         <translation>Te&amp;xto</translation>
     </message>
     <message>
+        <source>Rou&amp;tine</source>
+        <translation>Ru&amp;tina</translation>
+    </message>
+    <message>
+        <source>One line for each exercise, in the order of the clips above:
+Squat 4x12
+Bench press 4x10
+Deadlift 3x8</source>
+        <translation>Una línea por ejercicio, en el orden de los clips de arriba:
+Sentadilla 4x12
+Press banca 4x10
+Peso muerto 3x8</translation>
+    </message>
+    <message>
         <source>One line for each place this style shows text.</source>
         <translation>Una línea por cada lugar donde este estilo muestra texto.</translation>
     </message>
@@ -814,16 +848,24 @@ Necesitan ONNX Runtime (en Debian: sudo apt install %2) y el modelo DeepFilterNe
         <translation>Palabras que aparecen entre las tomas, de una en una, después de las del título.</translation>
     </message>
     <message>
-        <source>Paste the song&apos;s words, or open an .lrc or .srt file to have them come just as they are sung. Without times they come one a beat.</source>
-        <translation>Pega la letra de la canción, o abre un archivo .lrc o .srt para que aparezca justo cuando se canta. Sin tiempos, sale una palabra por golpe.</translation>
-    </message>
-    <message>
         <source>The year, if left empty</source>
         <translation>El año, si se deja vacío</translation>
     </message>
     <message>
         <source>The style&apos;s</source>
         <translation>El del estilo</translation>
+    </message>
+    <message>
+        <source>Paste the song&apos;s words, then match them to the song so that they come as they are sung. An .lrc or .srt file has the times already.</source>
+        <translation>Pega la letra y luego sincronízala con la canción para que salga cuando se canta. Un archivo .lrc o .srt ya trae los tiempos.</translation>
+    </message>
+    <message>
+        <source>The style&apos;s: large words</source>
+        <translation>La del estilo: palabras grandes</translation>
+    </message>
+    <message>
+        <source>The style&apos;s: small</source>
+        <translation>La del estilo: pequeña</translation>
     </message>
     <message>
         <source>The style&apos;s: %1</source>
@@ -840,6 +882,14 @@ Necesitan ONNX Runtime (en Debian: sudo apt install %2) y el modelo DeepFilterNe
     <message>
         <source>SUNDAY RIDE</source>
         <translation>RUTA DEL DOMINGO</translation>
+    </message>
+    <message>
+        <source>These lyrics have their times.</source>
+        <translation>Esta letra ya tiene sus tiempos.</translation>
+    </message>
+    <message>
+        <source>These lyrics have no times yet, so they won&apos;t match what is sung.</source>
+        <translation>Esta letra aún no tiene tiempos, así que no coincidirá con lo que se canta.</translation>
     </message>
     <message>
         <source>Lyrics</source>
@@ -1588,6 +1638,43 @@ Necesitan ONNX Runtime (en Debian: sudo apt install %2) y el modelo DeepFilterNe
     <message>
         <source>Could not save the calibration</source>
         <translation>No se pudo guardar la calibración</translation>
+    </message>
+</context>
+<context>
+    <name>LyricsSyncDialog</name>
+    <message>
+        <source>Match the lyrics to the song</source>
+        <translation>Sincronizar la letra con la canción</translation>
+    </message>
+    <message>
+        <source>1. Click the first line you will hear.
+2. Press Space to play the song, from where the video starts.
+3. Press Space again each time a line starts.
+Only the lines heard in the video need a time.</source>
+        <translation>1. Haz clic en la primera línea que vas a oír.
+2. Pulsa Espacio para reproducir la canción desde donde empieza el video.
+3. Pulsa Espacio otra vez cada vez que empiece una línea.
+Solo necesitan tiempo las líneas que se oyen en el video.</translation>
+    </message>
+    <message>
+        <source>&amp;Back one line</source>
+        <translation>&amp;Volver una línea</translation>
+    </message>
+    <message>
+        <source>Takes the last line&apos;s time away and plays from a little before it (Backspace)</source>
+        <translation>Quita el tiempo de la última línea y reproduce desde un poco antes (Retroceso)</translation>
+    </message>
+    <message>
+        <source>&amp;Use these times</source>
+        <translation>&amp;Usar estos tiempos</translation>
+    </message>
+    <message>
+        <source>This line starts now (Space)</source>
+        <translation>Esta línea empieza ahora (Espacio)</translation>
+    </message>
+    <message>
+        <source>Play the song (Space)</source>
+        <translation>Reproducir la canción (Espacio)</translation>
     </message>
 </context>
 <context>
@@ -5052,6 +5139,14 @@ Instala el controlador Vulkan de la tarjeta y reinicia el equipo. Con una tarjet
         <translation>Cuánto abarca la vista, de esquina a esquina. A partir de unos 90° la imagen se curva para no estirar los bordes (mira Distorsión); mirando hacia abajo con 250° o más sale un planeta pequeño.</translation>
     </message>
     <message>
+        <source>Remove the zoom</source>
+        <translation>Quitar el zoom</translation>
+    </message>
+    <message>
+        <source>Create video made this clip zoom and shake with the music. Show it still, as Fit has it.</source>
+        <translation>Crear video hizo que este clip haga zoom y se sacuda con la música. Mostrarlo quieto, según el ajuste elegido.</translation>
+    </message>
+    <message>
         <source>Auto</source>
         <translation>Automática</translation>
     </message>
@@ -6654,6 +6749,10 @@ Instala el controlador Vulkan de la tarjeta y reinicia el equipo. Con una tarjet
         <source>Golden glow</source>
         <translation>Brillo dorado</translation>
     </message>
+    <message>
+        <source>Iron</source>
+        <translation>Hierro</translation>
+    </message>
 </context>
 <context>
     <name>montage</name>
@@ -6672,6 +6771,22 @@ Instala el controlador Vulkan de la tarjeta y reinicia el equipo. Con una tarjet
     <message>
         <source>Races along and brakes to real time on the beat, with a flash and a shake on each hit.</source>
         <translation>Acelera y frena a tiempo real al ritmo, con un destello y una sacudida en cada golpe.</translation>
+    </message>
+    <message>
+        <source>Gym Hype</source>
+        <translation>Gym Hype</translation>
+    </message>
+    <message>
+        <source>For training: races up to each strong rep, then slow motion, a shake and a flash as it hits. Finds who is moving, skips the rests, and stops in black and white under your text.</source>
+        <translation>Para entrenar: acelera hasta cada repetición fuerte y ahí entra en cámara lenta, con sacudida y destello. Encuentra a quien se mueve, salta los descansos y se detiene en blanco y negro con tu texto.</translation>
+    </message>
+    <message>
+        <source>Workout</source>
+        <translation>Workout</translation>
+    </message>
+    <message>
+        <source>Your routine, exercise by exercise: type a line for each clip, such as Squat 4x12. Each comes up over its clip in black and white, then the best reps, some of them in slow motion.</source>
+        <translation>Tu rutina, ejercicio por ejercicio: escribe una línea para cada clip, como Sentadilla 4x12. Cada una sale sobre su clip en blanco y negro y luego vienen las mejores repeticiones, algunas en cámara lenta.</translation>
     </message>
     <message>
         <source>Blast Off</source>
@@ -6947,6 +7062,10 @@ Instala el controlador Vulkan de la tarjeta y reinicia el equipo. Con una tarjet
     <message>
         <source>Looking for lights in %1…</source>
         <translation>Buscando luces en %1…</translation>
+    </message>
+    <message>
+        <source>Looking for reps in %1…</source>
+        <translation>Buscando repeticiones en %1…</translation>
     </message>
     <message>
         <source>Checking the shots…</source>
@@ -7355,6 +7474,22 @@ Una tarjeta NVIDIA de la serie GTX 16 / RTX 20 en adelante con un controlador ac
     <message>
         <source>Fat letters in red and white stripes with snow on top, dropping in one by one.</source>
         <translation>Letras gordas a rayas rojas y blancas con nieve encima, que caen una a una.</translation>
+    </message>
+    <message>
+        <source>Power</source>
+        <translation>Fuerza</translation>
+    </message>
+    <message>
+        <source>Huge slanted letters that slam down and crack, with the numbers in colour.</source>
+        <translation>Letras enormes e inclinadas que caen de golpe y se agrietan, con los números en color.</translation>
+    </message>
+    <message>
+        <source>Barbell</source>
+        <translation>Barra con discos</translation>
+    </message>
+    <message>
+        <source>The plates slide onto a barbell and the words drop from it, the numbers in colour.</source>
+        <translation>Los discos entran en la barra y las palabras caen de ella, con los números en color.</translation>
     </message>
     <message>
         <source>Poster</source>

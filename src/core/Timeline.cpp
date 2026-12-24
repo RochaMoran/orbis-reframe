@@ -808,6 +808,13 @@ void Timeline::setClipFit(int clipId, ClipItem::Fit fit)
         emit clipFitChanged(c->id, fit);
 }
 
+void Timeline::setClipFraming(int clipId, const FramingTrack &track)
+{
+    ClipItem *c = mutableClipById(clipId);
+    if (c && c->setFraming(track))
+        emit clipFitChanged(c->id, c->fit);
+}
+
 void Timeline::setClipColor(int clipId, const ColorGrade &grade)
 {
     ClipItem *c = mutableClipById(clipId);

@@ -74,17 +74,17 @@ std::shared_ptr<GaugeSource> gaugeSource(const TrackClip &c, int outW, int outH,
 }
 
 // Is a title worth a layer: has it text to show, now or as its clock runs?
-// `pic`: its picture at its start.
-bool showsTitle(const TrackClip &c, const exportpipe::Still &pic)
+// `size`: its picture's at its start.
+bool showsTitle(const TrackClip &c, QSize size)
 {
-    return !pic.empty() || title::hasFields(c.title->text);
+    return size.isValid() || title::hasFields(c.title->text);
 }
 
 // A title's picture's shape at its start (exportpipe::Still: each picture
 // is placed by its own), 1 if it shows nothing then.
-double titleAspect(const exportpipe::Still &pic)
+double titleAspect(QSize size)
 {
-    return pic.empty() ? 1.0 : double(pic.width) / pic.height;
+    return size.isValid() ? double(size.width()) / size.height() : 1.0;
 }
 
 // A clip's cameras on a job: pane 0's reframe track as poseAt (none: a
@@ -465,6 +465,15 @@ bool anyTitleTelemetry(const Timeline &timeline)
     return anyTitleText(timeline, title::hasTelemetryFields);
 }
 
+// A flat clip's zoom, for its layer.
+static void setFraming(InsetFeed::Clip &f, const ClipItem &c, int outW, int outH)
+{
+    f.framing = c.framing;
+    f.fill = c.fit == ClipItem::Fit::Fill;
+    f.outW = outW;
+    f.outH = outH;
+}
+
 std::vector<InsetFeed::Clip> insetFeed(const Timeline &timeline, int outW, int outH,
                                        const PrivacyBlur &privacy, const FieldSources &sources,
                                        std::shared_ptr<LayerLender> lender)
@@ -486,6 +495,7 @@ std::vector<InsetFeed::Clip> insetFeed(const Timeline &timeline, int outW, int o
         f.look = inset::fitted(f.aspect, outW, outH, c.fit == ClipItem::Fit::Fill);
         f.fullFrame = true;
         f.colorGrade = c.renderGrade();
+        setFraming(f, c, outW, outH);
         clips.push_back(std::move(f));
     }
     // The transitions' other clips and black, over the main track, under the
@@ -527,6 +537,7 @@ std::vector<InsetFeed::Clip> insetFeed(const Timeline &timeline, int outW, int o
             f.aspect = c.sourceHeight > 0 ? double(c.sourceWidth) / c.sourceHeight : 16.0 / 9.0;
             f.look = inset::fitted(f.aspect, outW, outH, c.fit == ClipItem::Fit::Fill);
             f.colorGrade = c.renderGrade();
+            setFraming(f, c, outW, outH);
         } else if (outW > 0 && outH > 0) {
             f.aspect = double(outW) / outH;
             f.look = inset::fitted(f.aspect, outW, outH, false);
@@ -556,15 +567,15 @@ std::vector<InsetFeed::Clip> insetFeed(const Timeline &timeline, int outW, int o
             if (c.mediaMissing)
                 continue;
             std::shared_ptr<exportpipe::StillSource> drawn;
-            exportpipe::Still pic;
+            QSize size;
             if (c.isTitle()) {
                 auto title = titleSource(c, outW, outH,
                                          c.title->cover.scenery() ? kViewSceneryCapPx
                                          : c.title->cover.on()    ? kViewCoverCapPx
                                                                   : kViewFontCapPx,
                                          clock);
-                pic = title->full();
-                if (!showsTitle(c, pic) || outW <= 0)
+                size = title->fullSize();
+                if (!showsTitle(c, size) || outW <= 0)
                     continue; // no text
                 drawn = title;
             } else if (c.isGauge()) {
@@ -589,7 +600,7 @@ std::vector<InsetFeed::Clip> insetFeed(const Timeline &timeline, int outW, int o
             f.outAspect = outH > 0 ? double(outW) / outH : 16.0 / 9.0;
             if (drawn) {
                 f.still = drawn;
-                f.aspect = c.isGauge() ? gauge::aspect(c.gauge->kind) : titleAspect(pic);
+                f.aspect = c.isGauge() ? gauge::aspect(c.gauge->kind) : titleAspect(size);
                 f.frame = {};
             }
             clips.push_back(std::move(f));
@@ -645,7 +656,10 @@ std::vector<exportpipe::InsetClipJob> insetJobs(const Timeline &timeline, int ou
         j.rampTo = f.rampTo;
         j.picture = f.picture;
         j.still = f.still; // a dip's black
-        j.lookAt = [look = f.look](int64_t) { return look; };
+        if (f.framing.isEmpty())
+            j.lookAt = [look = f.look](int64_t) { return look; };
+        else
+            j.lookAt = [f](int64_t sourceMs) { return f.lookAt(sourceMs); };
         jobs.push_back(std::move(j));
     }
     for (int i = timeline.trackCount() - 1; i >= 0; --i) {
@@ -656,7 +670,7 @@ std::vector<exportpipe::InsetClipJob> insetJobs(const Timeline &timeline, int ou
             if (c.mediaMissing)
                 continue;
             std::shared_ptr<exportpipe::StillSource> drawn;
-            exportpipe::Still pic;
+            QSize size;
             if (c.isTitle()) {
                 auto title =
                     titleSource(c, outW, outH,
@@ -664,8 +678,8 @@ std::vector<exportpipe::InsetClipJob> insetJobs(const Timeline &timeline, int ou
                                 : c.title->cover.on()    ? std::max(outH, 8)
                                                          : kExportFontCapPx,
                                 clock);
-                pic = title->full();
-                if (!showsTitle(c, pic) || outW <= 0)
+                size = title->fullSize();
+                if (!showsTitle(c, size) || outW <= 0)
                     continue; // no text
                 drawn = title;
             } else if (c.isGauge()) {
@@ -693,7 +707,7 @@ std::vector<exportpipe::InsetClipJob> insetJobs(const Timeline &timeline, int ou
                 // centreX the text's anchor: each picture is placed by its
                 // own numbers, as playback places it.
                 j.still = drawn;
-                j.aspect = c.isGauge() ? gauge::aspect(c.gauge->kind) : titleAspect(pic);
+                j.aspect = c.isGauge() ? gauge::aspect(c.gauge->kind) : titleAspect(size);
                 j.frame = {};
             }
             jobs.push_back(std::move(j));

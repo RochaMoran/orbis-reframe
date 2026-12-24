@@ -3,6 +3,7 @@
 #include <QRegularExpression>
 
 #include <algorithm>
+#include <cmath>
 
 namespace lyrics {
 namespace {
@@ -16,8 +17,15 @@ QStringList wordsOf(const QString &line)
     return line.split(space, Qt::SkipEmptyParts);
 }
 
-// `line` sung over [fromMs, toMs].
-void share(QList<Word> &out, const QString &line, double fromMs, double toMs)
+// A line in brackets that isn't a time: "[Chorus]", "[ar:Artist]".
+bool isHeading(const QString &line)
+{
+    static const QRegularExpression heading(QStringLiteral("^\\s*\\[(?!\\d+:\\d)[^\\]]*\\]\\s*$"));
+    return heading.match(line).hasMatch();
+}
+
+// `line` sung over [fromMs, toMs], a line of its own.
+void share(QList<Word> &out, const QString &line, int number, double fromMs, double toMs)
 {
     const QStringList words = wordsOf(line);
     double total = 0.0;
@@ -26,7 +34,7 @@ void share(QList<Word> &out, const QString &line, double fromMs, double toMs)
     double at = fromMs;
     for (const QString &w : words) {
         const double end = at + (toMs - fromMs) * (double(w.size()) + 2.0) / total;
-        out.push_back({at, end, w});
+        out.push_back({at, end, w, number});
         at = end;
     }
 }
@@ -45,6 +53,7 @@ Lyrics parseSrt(const QStringList &lines)
     static const QRegularExpression tags(QStringLiteral("<[^>]*>|\\{[^}]*\\}"));
     Lyrics out;
     out.timed = true;
+    int number = 0;
     for (qsizetype i = 0; i < lines.size(); ++i) {
         const auto m = times.match(lines[i]);
         if (!m.hasMatch())
@@ -56,7 +65,7 @@ Lyrics parseSrt(const QStringList &lines)
             text += QLatin1Char(' ') + lines[++i];
         text.remove(tags);
         if (to > from)
-            share(out.words, text, from, to);
+            share(out.words, text, number++, from, to);
     }
     return out;
 }
@@ -98,11 +107,11 @@ Lyrics parseLrc(const QStringList &lines)
             const auto m = it.next();
             const double ms = msOf(m, 1);
             if (ms > from)
-                share(out.words, l.text.mid(read, m.capturedStart() - read), from, ms);
+                share(out.words, l.text.mid(read, m.capturedStart() - read), int(i), from, ms);
             from = std::max(from, ms);
             read = m.capturedEnd();
         }
-        share(out.words, l.text.mid(read), from, std::max(to, from + 200.0));
+        share(out.words, l.text.mid(read), int(i), from, std::max(to, from + 200.0));
     }
     return out;
 }
@@ -120,11 +129,70 @@ Lyrics parse(const QString &text)
     if (t.contains(lrc))
         return parseLrc(lines);
     Lyrics out;
-    for (const QString &w : wordsOf(t))
-        out.words.push_back({0.0, 0.0, w});
-    for (const QString &l : lines)
-        if (!l.trimmed().isEmpty())
-            out.lines << l.simplified();
+    for (const QString &l : lines) {
+        if (l.trimmed().isEmpty() || isHeading(l))
+            continue;
+        for (const QString &w : wordsOf(l))
+            out.words.push_back({0.0, 0.0, w, int(out.lines.size())});
+        out.lines << l.simplified();
+    }
+    return out;
+}
+
+QList<Line> linesOf(const QString &text)
+{
+    static const QRegularExpression time(
+        QStringLiteral("\\G\\s*\\[(\\d+):(\\d+)(?:[.:](\\d+))?\\]"));
+    static const QRegularExpression wordTime(QStringLiteral("<\\d+:\\d+(?:[.:]\\d+)?>"));
+    QList<Line> out;
+    if (text.contains(QStringLiteral("-->"))) {
+        const Lyrics cues = parse(text);
+        int number = -1;
+        for (const Word &w : cues.words) {
+            if (w.line != number)
+                out.push_back({w.fromMs, w.text});
+            else
+                out.last().text += QLatin1Char(' ') + w.text;
+            number = w.line;
+        }
+        return out;
+    }
+    bool repeats = false;
+    for (const QString &raw : text.split(QLatin1Char('\n'))) {
+        if (raw.trimmed().isEmpty() || isHeading(raw))
+            continue;
+        QList<double> at;
+        qsizetype end = 0;
+        for (auto m = time.match(raw); m.hasMatch(); m = time.match(raw, end)) {
+            at.push_back(msOf(m, 1));
+            end = m.capturedEnd();
+        }
+        const QString words = raw.mid(end).remove(wordTime).simplified();
+        if (at.isEmpty())
+            out.push_back({-1.0, words});
+        for (double ms : at)
+            out.push_back({ms, words});
+        repeats |= at.size() > 1;
+    }
+    if (repeats)
+        std::stable_sort(out.begin(), out.end(),
+                         [](const Line &a, const Line &b) { return a.ms < b.ms; });
+    return out;
+}
+
+QString withTimes(const QList<Line> &lines)
+{
+    QString out;
+    for (const Line &l : lines) {
+        if (l.ms >= 0.0) {
+            const qint64 t = std::llround(l.ms / 10.0);
+            out += QStringLiteral("[%1:%2.%3]")
+                       .arg(t / 6000, 2, 10, QLatin1Char('0'))
+                       .arg(t / 100 % 60, 2, 10, QLatin1Char('0'))
+                       .arg(t % 100, 2, 10, QLatin1Char('0'));
+        }
+        out += l.text + QLatin1Char('\n');
+    }
     return out;
 }
 

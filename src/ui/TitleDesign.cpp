@@ -11,6 +11,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QRawFont>
+#include <QRegularExpression>
 #include <QTextLayout>
 
 #include <algorithm>
@@ -1424,6 +1425,210 @@ Scene candy(const title::Style &s)
         0.6};
 }
 
+// An exercise as it is written down, "Bench press 4x10 80kg": its name, and the
+// numbers it ends with ("4×10 80KG"), empty without any.
+struct Exercise {
+    QString name, count;
+};
+Exercise exerciseOf(const QString &text)
+{
+    static const QRegularExpression times(QStringLiteral("(\\d)\\s*[xX*]\\s*(?=\\d)"));
+    QString all = text.simplified().toUpper();
+    all.replace(times, QStringLiteral("\\1×"));
+    const QStringList words = all.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    const auto numbers = [](const QString &w) {
+        return std::any_of(w.begin(), w.end(), [](QChar c) { return c.isDigit(); });
+    };
+    qsizetype first = words.size();
+    for (qsizetype i = 1; i < words.size() && first == words.size(); ++i)
+        if (numbers(words[i]))
+            first = i;
+    // What joins the two goes with neither.
+    qsizetype end = first;
+    while (end > 1 && first < words.size() && words[end - 1].size() == 1 &&
+           !words[end - 1][0].isLetterOrNumber())
+        --end;
+    return {words.mid(0, end).join(QLatin1Char(' ')), words.mid(first).join(QLatin1Char(' '))};
+}
+
+// The name's lines and the numbers under them, each across the whole width.
+Block exerciseBlock(const title::Style &s, int ideal, double width, double tallest, double gap,
+                    bool *counts)
+{
+    const Exercise e = exerciseOf(s.text);
+    QStringList lines = broken(e.name, ideal);
+    if (!e.count.isEmpty())
+        lines << e.count;
+    *counts = !e.count.isEmpty();
+    return stack(lines, s, gap, 0.0, [&](const Line &l) {
+        return std::min(width / l.box.width(), tallest / l.box.height());
+    });
+}
+
+// Huge slanted letters that slam down one line after the other and crack, the
+// numbers in the accent.
+Scene power(const title::Style &s)
+{
+    constexpr double kWidth = 5.0, kSlant = -0.14;
+    bool counts = false;
+    const Block b = exerciseBlock(s, 6, kWidth, 2.3, 0.2, &counts);
+    const int n = int(b.lines.size());
+    const double w = b.w + 2.0 * std::abs(kSlant) * b.h / 2.0 + 0.5, h = b.h + 0.5;
+    return {w, h, [=](QPainter &p, double q) {
+                p.shear(kSlant, 0.0);
+                for (int i = 0; i < n; ++i) {
+                    const Laid &l = b.lines[i];
+                    const double t = staggered(q, i, n, 0.55);
+                    if (t <= 0.0)
+                        continue;
+                    // Down from far above it, there by a third of its time.
+                    const double fall = part(t, 0.0, 0.35);
+                    const double size = 1.0 + 1.1 * (1.0 - fall) * (1.0 - fall);
+                    const bool lit = (counts && i + 1 == n) || (!counts && n > 1 && i + 1 == n);
+                    const QRectF r = l.rect();
+                    p.save();
+                    p.setOpacity(std::min(1.0, fall * 1.6));
+                    p.translate(l.x, l.y);
+                    p.scale(size, size);
+                    p.translate(-l.x, -l.y);
+                    const QPainterPath path = l.path();
+                    p.strokePath(path.translated(0.05, 0.07), roundPen(colour(0x0b0c0e), 0.12));
+                    p.fillPath(path, colour(lit ? s.accent : s.rgb));
+                    p.restore();
+                    // Splinters off to both sides as it lands.
+                    const double burst = part(t, 0.3, 0.8);
+                    if (burst > 0.0 && burst < 1.0)
+                        for (int k = 0; k < 14; ++k) {
+                            const double side = k % 2 ? 1.0 : -1.0;
+                            const double from = r.width() / 2.0 * (0.75 + 0.3 * noise(k, i));
+                            const double far = from + 0.9 * easeOut(burst) * noise(k, i + 40);
+                            const double y = r.top() + r.height() * noise(k, i + 80);
+                            const double big = 0.13 * (1.0 - burst) * (0.4 + noise(k, i + 120));
+                            const QPointF at(l.x + side * far, y);
+                            p.setPen(Qt::NoPen);
+                            p.setBrush(colour(k % 3 ? s.rgb : s.accent));
+                            p.drawPolygon(QPolygonF({at + QPointF(-big, big * 0.4),
+                                                     at + QPointF(big * 0.7, -big),
+                                                     at + QPointF(big, big * 0.8)}));
+                        }
+                    // Cracks and wear, cut out of the letters once they are down.
+                    const double worn = part(t, 0.35, 0.6);
+                    if (worn <= 0.0)
+                        continue;
+                    p.save();
+                    p.setClipPath(path);
+                    p.setCompositionMode(QPainter::CompositionMode_DestinationOut);
+                    p.setPen(Qt::NoPen);
+                    p.setBrush(Qt::black);
+                    const int marks = int(r.width() * 9.0);
+                    for (int k = 0; k < marks; ++k) {
+                        // More of them toward the foot.
+                        const double down = std::sqrt(noise(k, i + 200));
+                        const QPointF at(r.left() + r.width() * noise(k, i + 240),
+                                         r.top() + r.height() * down);
+                        const double size2 = (0.012 + 0.035 * noise(k, i + 280)) * worn;
+                        p.drawPolygon(QPolygonF({at + QPointF(-size2 * 2.2, size2),
+                                                 at + QPointF(size2 * 0.4, -size2),
+                                                 at + QPointF(size2 * 1.8, size2 * 0.2)}));
+                    }
+                    for (int k = 0; k < 2; ++k) {
+                        double x = r.left() + r.width() * (0.22 + 0.5 * k + 0.12 * noise(k, i));
+                        double y = r.top() - 0.05;
+                        QPainterPath crack(QPointF(x, y));
+                        for (int j = 1; j <= 6 && j <= 6.0 * worn + 0.5; ++j) {
+                            x += 0.24 * (noise(k * 7 + j, i + 320) - 0.42);
+                            y += r.height() / 5.5;
+                            crack.lineTo(x, y);
+                        }
+                        p.strokePath(crack, QPen(Qt::black, 0.032, Qt::SolidLine, Qt::FlatCap,
+                                                 Qt::MiterJoin));
+                    }
+                    p.restore();
+                }
+            }};
+}
+
+// A loaded barbell over the words: the bar comes across, the plates slide on
+// from both ends, and the words drop from it.
+Scene barbell(const title::Style &s)
+{
+    constexpr double kWidth = 5.6, kBar = 5.9, kPlate = 1.5, kGap = 0.24;
+    bool counts = false;
+    const Block b = exerciseBlock(s, 7, kWidth, 1.9, 0.18, &counts);
+    const int n = int(b.lines.size());
+    const double h = kPlate + kGap + b.h;
+    const double barY = -h / 2.0 + kPlate / 2.0, wordsY = h / 2.0 - b.h / 2.0;
+    return {kBar, h, [=](QPainter &p, double q) {
+                const double out = easeOut(part(q, 0.0, 0.3));
+                const auto metal = [](double y, double half, uint32_t light, uint32_t dark) {
+                    QLinearGradient g(0.0, y - half, 0.0, y + half);
+                    g.setColorAt(0.0, colour(dark));
+                    g.setColorAt(0.35, colour(light));
+                    g.setColorAt(1.0, colour(dark));
+                    return g;
+                };
+                p.setPen(Qt::NoPen);
+                // The words first: they come out from behind the bar.
+                p.save();
+                p.setClipRect(QRectF(-kBar, barY, 2.0 * kBar, h));
+                for (int i = 0; i < n; ++i) {
+                    const Laid &l = b.lines[i];
+                    const double t = part(q, 0.4 + 0.3 * i / n, 0.7 + 0.3 * i / n);
+                    if (t <= 0.0)
+                        continue;
+                    const double up = (1.0 - easeBack(t)) * (l.y + b.h / 2.0 + l.h());
+                    const QPainterPath path = l.path().translated(0.0, wordsY - up);
+                    p.strokePath(path, roundPen(colour(0x0b0c0e), 0.12));
+                    p.fillPath(path, colour(counts && i + 1 == n ? s.accent : s.rgb));
+                }
+                p.restore();
+                p.setBrush(metal(barY, 0.05, 0xf2f4f7, 0x6d737c));
+                p.drawRoundedRect(QRectF(-kBar / 2.0 * out, barY - 0.05, kBar * out, 0.1), 0.05,
+                                  0.05);
+                struct Plate {
+                    double tall, wide;
+                    uint32_t rgb;
+                };
+                const Plate plates[] = {{kPlate, 0.3, s.accent},
+                                        {kPlate * 0.8, 0.22, 0x24272c},
+                                        {kPlate * 0.56, 0.17, s.rgb}};
+                // From the inside out, each stopping against the one before.
+                double in = 1.8;
+                for (int k = 0; k < 3; ++k) {
+                    const Plate &d = plates[k];
+                    const double t = part(q, 0.12 + 0.11 * k, 0.36 + 0.11 * k);
+                    if (t > 0.0)
+                        for (double side : {-1.0, 1.0}) {
+                            const double there = in + d.wide / 2.0, end = kBar / 2.0 - d.wide / 2.0;
+                            const double at = there + (1.0 - t * t) * (end - there);
+                            const QRectF r(side * at - d.wide / 2.0, barY - d.tall / 2.0, d.wide,
+                                           d.tall);
+                            p.setOpacity(std::min(1.0, t * 2.0));
+                            const QColor c = colour(d.rgb);
+                            p.setBrush(metal(barY - 0.15 * d.tall, d.tall / 2.0,
+                                             c.lighter(118).rgb(), c.darker(150).rgb()));
+                            p.drawRoundedRect(r, 0.06, 0.06);
+                            // The rim's light.
+                            p.setBrush(colour(0xffffff, 0.28));
+                            p.drawRoundedRect(
+                                QRectF(r.left() + 0.04, r.top() + 0.06, 0.035, d.tall - 0.12),
+                                0.017, 0.017);
+                            p.setOpacity(1.0);
+                        }
+                    in += d.wide + 0.035;
+                }
+                const double clip = part(q, 0.5, 0.6);
+                if (clip > 0.0)
+                    for (double side : {-1.0, 1.0}) {
+                        p.setOpacity(clip);
+                        p.setBrush(metal(barY, 0.13, 0xe4e7ec, 0x565b63));
+                        p.drawRoundedRect(
+                            QRectF(side * (in + 0.07) - 0.06, barY - 0.13, 0.12, 0.26), 0.03, 0.03);
+                        p.setOpacity(1.0);
+                    }
+            }};
+}
+
 Scene sceneOf(const title::Style &s)
 {
     switch (s.design) {
@@ -1475,6 +1680,10 @@ Scene sceneOf(const title::Style &s)
         return festive(s);
     case Design::Candy:
         return candy(s);
+    case Design::Power:
+        return power(s);
+    case Design::Barbell:
+        return barbell(s);
     case Design::None:
         break;
     }
@@ -1530,6 +1739,12 @@ QList<Info> make()
     add(Design::Candy, tr("Candy cane"),
         tr("Fat letters in red and white stripes with snow on top, dropping in one by one."),
         "Lilita One", 0xffffff, 0xe0202e);
+    add(Design::Power, tr("Power"),
+        tr("Huge slanted letters that slam down and crack, with the numbers in colour."), "Anton",
+        0xffffff, 0xd4ff1f);
+    add(Design::Barbell, tr("Barbell"),
+        tr("The plates slide onto a barbell and the words drop from it, the numbers in colour."),
+        "Archivo Black", 0xffffff, 0xff3b30);
     add(Design::Poster, tr("Poster"),
         tr("Huge lines of one width, like a concert poster, rising into place."), "Anton", 0xffffff,
         0xffd400);

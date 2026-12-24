@@ -54,6 +54,12 @@ private:
     void pickSong();
     void pickWords();
     void findWords();
+    // Gives the words their times by ear (LyricsSyncDialog), kept next to the
+    // song for the next video.
+    void syncWords();
+    // Whether the style puts the song's words on the picture.
+    bool sings() const;
+    void showWordsNote();
     void selectSong(const QString &path);
     // The song start as typed, "1:05" or "65"; -1 when empty, none when it
     // isn't a time.
@@ -88,6 +94,9 @@ private:
     QLabel *m_wordsLabel = nullptr;
     QWidget *m_wordsRow = nullptr;
     QPlainTextEdit *m_words = nullptr;
+    QWidget *m_syncRow = nullptr;
+    QLabel *m_syncNote = nullptr;
+    QComboBox *m_wordsLook = nullptr;
     QLabel *m_problem = nullptr;
     QDialogButtonBox *m_buttons = nullptr;
 };

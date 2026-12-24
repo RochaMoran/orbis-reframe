@@ -2965,6 +2965,23 @@ void testFlatClipJson()
         const QJsonObject jb = clipJson(1);
         CHECK(jb.value("flat").toBool() && jb.value("fit").toString() == "fill");
         CHECK(!jb.contains("reframe") && !jb.contains("stabilization"));
+        // A zoom of its own is saved with it, in a version of its own, and
+        // undone like any edit.
+        FramingTrack zoom;
+        zoom.setKeys({{4000, {2.0f, 0.25f, 0.5f}, keytrack::Ease::In},
+                      {1500, {9.0f, 0.5f, -1.0f}},
+                      {1100, {1.5f}}});
+        CHECK(zoom.keys().size() == 3 &&
+              zoom.keys()[1].framing == (inset::Framing{4.0f, 0.5f, 0.0f}));
+        p.timeline()->setClipFraming(a, zoom); // no-op on a 360 clip
+        CHECK(p.timeline()->clipById(a)->framing.isEmpty());
+        p.timeline()->setClipFraming(b, zoom);
+        const QString zoomed = file + QStringLiteral(".zoom.orp");
+        CHECK(p.save(zoomed, &err));
+        Project q;
+        CHECK(q.load(zoomed, &err) && q.timeline()->clipAt(1).framing == zoom &&
+              q.timeline()->clipAt(0).framing.isEmpty());
+        p.timeline()->setClipFraming(b, {});
         // the pool lists it as a video, not a 360 clip
         const MediaItem *m = p.mediaPool()->item(phone);
         CHECK(m && m->kind == MediaItem::Kind::Video);
@@ -3138,7 +3155,8 @@ void testTitleJson()
                 QFile f(other);
                 CHECK(f.open(QIODevice::ReadOnly) &&
                       QJsonDocument::fromJson(f.readAll()).object().value("version").toInt() ==
-                          (d > int(title::Design::Retro)       ? Project::kLightsFormatVersion
+                          (d > int(title::Design::Candy)       ? Project::kFramingFormatVersion
+                           : d > int(title::Design::Retro)     ? Project::kLightsFormatVersion
                            : d > int(title::Design::Editorial) ? Project::kMoreDesignsFormatVersion
                                                                : Project::kDesignFormatVersion));
             }

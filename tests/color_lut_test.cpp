@@ -271,12 +271,17 @@ float luma709(const float c[3]) { return 0.2126f * c[0] + 0.7152f * c[1] + 0.072
 void testPresets()
 {
     using namespace color::look;
-    CHECK(kPresets.size() == 6);
+    CHECK(kPresets.size() == 7);
     const struct {
         const char *id;
         void (*formula)(const float *, float *);
-    } looks[] = {{kBlackWhite, blackWhite}, {kDeepSky, deepSky},         {kTealOrange, tealOrange},
-                 {kFaded, faded},           {kNightLights, nightLights}, {kGoldenGlow, goldenGlow}};
+    } looks[] = {{kBlackWhite, blackWhite},
+                 {kDeepSky, deepSky},
+                 {kTealOrange, tealOrange},
+                 {kFaded, faded},
+                 {kNightLights, nightLights},
+                 {kGoldenGlow, goldenGlow},
+                 {kIron, iron}};
     for (const auto &l : looks) {
         CHECK(isPreset(l.id));
         const auto lut = presetLut(l.id);
@@ -438,6 +443,31 @@ void testLights()
     }
 }
 
+// Iron: harder contrast between black and white, which stay; skin keeps more of
+// its colour than the rest.
+void testIron()
+{
+    using color::look::iron;
+    float lo[3], hi[3], out[3], h0, s0, h1, s1;
+    for (float v : {0.0f, 1.0f}) {
+        const float end[3] = {v, v, v};
+        iron(end, out);
+        CHECK(near(luma709(out), v, 0.01f));
+    }
+    const float dim[3] = {0.25f, 0.25f, 0.25f}, lit[3] = {0.65f, 0.65f, 0.65f};
+    iron(dim, lo);
+    iron(lit, hi);
+    CHECK(luma709(hi) - luma709(lo) > 0.46f && luma709(lo) > 0.12f);
+    const auto kept = [&](const float (&c)[3]) {
+        iron(c, out);
+        hueSat(c, h0, s0);
+        hueSat(out, h1, s1);
+        return s1 / s0;
+    };
+    const float skin[3] = {0.7f, 0.5f, 0.4f}, green[3] = {0.4f, 0.7f, 0.45f};
+    CHECK(kept(skin) > kept(green) + 0.1f);
+}
+
 // A clip's look in what the renderers get: a built-in one or a file, its
 // strength as the mix, none when off; a later version's look or a missing
 // file left out with why.
@@ -500,6 +530,7 @@ int main()
     testTealOrange();
     testFaded();
     testLights();
+    testIron();
     testLookGrade();
     return modeltest::finish("color_lut_test");
 }

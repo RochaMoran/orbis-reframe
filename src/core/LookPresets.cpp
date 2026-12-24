@@ -71,6 +71,11 @@ constexpr float kFadeSaturation = 0.8f, kFadeWarm = 0.012f;
 constexpr float kNightToe = 0.022f, kNightLift = 0.95f, kNightLiftFrom = 0.09f;
 constexpr float kNightDull = 0.45f, kNightRich = 0.45f, kNightBlue = 0.16f;
 
+// Iron: the saturation skin and everything else keeps, how much of an S-curve
+// is mixed in, the power that moves its middle down, and the cold in the dark.
+constexpr float kIronSkin = 0.92f, kIronOther = 0.68f;
+constexpr float kIronCurve = 0.75f, kIronPivot = 0.82f, kIronCold = 0.10f;
+
 // Golden glow: the warm tint (more of it the brighter), what reds and greens
 // gain in saturation, the lift of the middles and of black.
 constexpr float kGlowWarm = 0.17f, kGlowRich = 0.4f, kGlowBow = 0.16f, kGlowBlack = 0.015f;
@@ -217,9 +222,13 @@ struct Preset {
 };
 
 const Preset kTable[] = {
-    {kBlackWhite, "Black & White", blackWhite},  {kDeepSky, "Deep sky", deepSky},
-    {kTealOrange, "Teal & orange", tealOrange},  {kFaded, "Faded film", faded},
-    {kNightLights, "Night lights", nightLights}, {kGoldenGlow, "Golden glow", goldenGlow},
+    {kBlackWhite, "Black & White", blackWhite},
+    {kDeepSky, "Deep sky", deepSky},
+    {kTealOrange, "Teal & orange", tealOrange},
+    {kFaded, "Faded film", faded},
+    {kNightLights, "Night lights", nightLights},
+    {kGoldenGlow, "Golden glow", goldenGlow},
+    {kIron, "Iron", iron},
 };
 static_assert(std::size(kTable) == kPresets.size());
 
@@ -349,6 +358,26 @@ void goldenGlow(const float in[3], float out[3])
     toEncoded(lin, out);
     for (int c = 0; c < 3; ++c)
         out[c] = kGlowBlack + (1.0f - kGlowBlack) * out[c];
+}
+
+void iron(const float in[3], float out[3])
+{
+    float enc[3], h, s, v;
+    for (int c = 0; c < 3; ++c)
+        enc[c] = std::clamp(in[c], 0.0f, 1.0f);
+    toHsv(enc, h, s, v);
+    const float skin = hueWindow(h, 22.0f, 14.0f, 22.0f);
+    s *= kIronOther + (kIronSkin - kIronOther) * skin;
+    fromHsv(h, s, v, enc);
+    static const std::array<float, 3> cold = tint(0.0f, 0.4f, 1.0f);
+    for (int c = 0; c < 3; ++c) {
+        // An S-curve that turns round below the middle: a gym is dim.
+        const float x = std::pow(enc[c], kIronPivot);
+        const float curved = x * x * (3.0f - 2.0f * x);
+        const float y = std::pow(x + kIronCurve * (curved - x), 1.0f / kIronPivot);
+        const float dark = (1.0f - y) * (1.0f - y) * y;
+        out[c] = std::clamp(y + kIronCold * dark * cold[c], 0.0f, 1.0f);
+    }
 }
 
 std::shared_ptr<const Lut3D> presetLut(std::string_view id)

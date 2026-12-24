@@ -98,6 +98,7 @@ bool ClipItem::removeKeysOutsideTrim()
     bool removed = reframe.removeOutside(trimInMs, trimOutMs);
     for (ReframeTrack &t : panes)
         removed = t.removeOutside(trimInMs, trimOutMs) || removed;
+    removed = framing.removeOutside(trimInMs, trimOutMs) || removed;
     return removed;
 }
 
@@ -145,6 +146,14 @@ bool ClipItem::setFit(Fit f)
     if (fit == f)
         return false;
     fit = f;
+    return true;
+}
+
+bool ClipItem::setFraming(const FramingTrack &track)
+{
+    if (!flat || framing == track)
+        return false;
+    framing = track;
     return true;
 }
 

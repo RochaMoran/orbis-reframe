@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../core/FramingTrack.h"
 #include "../core/TrackClip.h" // inset::Look / Frame, InsetKeyTrack
 #include "../render/EquirectViewportWindow.h"
 
@@ -58,6 +59,17 @@ public:
         // layer: decoded at a larger size, with its colour grade.
         bool fullFrame = false;
         color::Grade colorGrade;
+        // Its zoom (ClipItem::framing), `look` being where it goes without:
+        // covering the output with `fill`, inside it otherwise.
+        FramingTrack framing;
+        bool fill = false;
+        inset::Look lookAt(qint64 sourceMs) const
+        {
+            if (!framing.isEmpty())
+                return inset::framed(aspect, outW, outH, fill, framing.sample(sourceMs));
+            return keys.isEmpty() ? look : keys.sample(sourceMs);
+        }
+        int outW = 0, outH = 0; // framing's: the output's shape
         // A title (or a dip's black): its pictures from this, nothing
         // decoded (`path` empty). A title's look's width is its text size,
         // and each picture says how it sits on the look

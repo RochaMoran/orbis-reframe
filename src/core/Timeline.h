@@ -437,6 +437,10 @@ public slots:
     // How a flat clip fills the output frame (ClipItem::fit); the Video tab
     // edits it. No-op on a 360 clip.
     void setClipFit(int clipId, ClipItem::Fit fit);
+    // How close a flat clip is shown (ClipItem::framing): all of its keys, an
+    // empty track to show it as its fit has it. No-op on a 360 clip. Emits
+    // clipFitChanged.
+    void setClipFraming(int clipId, const FramingTrack &track);
     // Colour grade (clamped to ColorGrade's own ranges); the Colour panel edits
     // all four fields together.
     void setClipColor(int clipId, const ColorGrade &grade);
@@ -521,7 +525,7 @@ signals:
     // One clip's highlight marks changed: one of the user's added or
     // deleted, a camera one hidden or shown again.
     void clipMarksChanged(int id);
-    // One flat clip's fit changed. Carries the new value.
+    // One flat clip's fit or framing changed. Carries its fit.
     void clipFitChanged(int id, ClipItem::Fit fit);
     // One clip's colour grade changed. Carries the new value.
     void clipColorChanged(int id, ColorGrade grade);

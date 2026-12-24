@@ -51,8 +51,8 @@ void checkPlan(const Plan &p, const QList<Source> &sources, const Song &song, co
         ok = ok && double(s.inMs) + needMs <= double(src.durationMs) + 2.0;
         ok = ok && s.speed >= ClipItem::kMinSpeed && s.speed <= ClipItem::kMaxSpeed;
         ok = ok && (!s.follows || (i > 0 && p.shots[i - 1].source == s.source));
-        if (src.flat) {
-            ok = ok && s.keys.isEmpty() && !s.inset;
+        if (src.flat && s.keys.isEmpty()) {
+            ok = ok && !s.inset;
         } else {
             ok = ok && s.keys.size() >= 2 && s.keys.first().sec == 0.0 &&
                  std::abs(s.keys.last().sec * 1000.0 - double(s.endMs - at)) < 2.0;
@@ -78,7 +78,7 @@ void checkPlan(const Plan &p, const QList<Source> &sources, const Song &song, co
 
 void testEveryStyle()
 {
-    CHECK(styles().size() == 25 && styles().first().id == QStringLiteral("lyric-ride"));
+    CHECK(styles().size() == 27 && styles().first().id == QStringLiteral("lyric-ride"));
     for (const Style &style : styles()) {
         CHECK(style.order != Style::Order::OneTake || style.pattern.size() == 1);
         for (const Step &s : style.opening + style.pattern + style.ending)
@@ -167,6 +167,8 @@ void testWordsAndCovers()
                 w.lengthMs = length;
                 w.title = QStringLiteral("SUNDAY RIDE");
                 w.endTitle = QStringLiteral("BYE");
+                w.wordsLook =
+                    length == 15000 ? Options::WordsLook::Auto : Options::WordsLook::Large;
                 w.words = lyrics::parse(
                     timed ? QStringLiteral("[00:01]one two three\n[00:14]four five, six seven\n"
                                            "[00:22]eight nine ten eleven")
@@ -195,6 +197,53 @@ void testWordsAndCovers()
                 }
                 CHECK(text > 0 || (timed && style.words == Style::Words::Lines));
             }
+
+    // Small: a line as it is written while it is sung, on as many as two rows.
+    {
+        Options w;
+        w.style = QStringLiteral("full-throttle");
+        w.songFromMs = 20000;
+        const qint64 in = plan(clips(3), song, w).songInMs;
+        const auto at = [&](double ms) { return lyrics::Line{double(in) + ms, {}}; };
+        QList<lyrics::Line> lines{at(0), at(12000), at(15000), at(18000)};
+        lines[1].text = QStringLiteral("Down by the river, we ride");
+        lines[2].text = QStringLiteral(
+            "and a line that goes on for so long that no two rows of it are ever enough");
+        w.words = lyrics::parse(lyrics::withTimes(lines));
+        QList<Title> shown;
+        for (const Title &t : plan(clips(3), song, w).titles)
+            if (t.sung)
+                shown << t;
+        CHECK(shown.size() >= 3);
+        CHECK(!shown.isEmpty() && std::abs(shown[0].startMs - 12000) <= 10 &&
+              std::abs(shown[0].spanMs - 3000) <= 20 &&
+              shown[0].text == QStringLiteral("Down by the river, we ride"));
+        for (const Title &t : shown)
+            CHECK(t.text.size() > 20 && t.spanMs >= 900); // none a last word alone
+        for (const Title &t : shown)
+            CHECK(t.quiet && t.size < 0.05f && t.y > 0.7f && t.text.count(u'\n') <= 1);
+        w.wordsLook = Options::WordsLook::Large;
+        for (const Title &t : plan(clips(3), song, w).titles)
+            CHECK(!t.quiet);
+    }
+
+    // Lines, their times and back; headings are no words.
+    {
+        const QString pasted = QStringLiteral("[Verse 1: Someone]\nfirst line\n\nsecond line\n");
+        CHECK(lyrics::parse(pasted).words.size() == 4 && lyrics::parse(pasted).lines.size() == 2);
+        QList<lyrics::Line> lines = lyrics::linesOf(pasted);
+        CHECK(lines.size() == 2 && lines[0].ms < 0.0 && lines[0].text == u"first line");
+        lines[1].ms = 72340.0;
+        const QString lrc = lyrics::withTimes(lines);
+        CHECK(lrc == QStringLiteral("first line\n[01:12.34]second line\n"));
+        const lyrics::Lyrics timed = lyrics::parse(lrc);
+        CHECK(timed.timed && timed.words.size() == 2 &&
+              std::abs(timed.words[0].fromMs - 72340.0) < 1.0);
+        lines =
+            lyrics::linesOf(QStringLiteral("[ar:X]\n[00:30][00:10.5]again\n[00:20]<00:20>once"));
+        CHECK(lines.size() == 3 && std::abs(lines[0].ms - 10500.0) < 1.0 &&
+              lines[1].text == u"once" && std::abs(lines[2].ms - 30000.0) < 1.0);
+    }
 
     // A countdown is a number a beat, right after each other.
     {
@@ -375,7 +424,7 @@ void testFaces()
                 CHECK(k.shape != templates::MoveKey::Shape::View || k.pitchDeg > 8.0);
         }
         if (style.order == Style::Order::Mixed)
-            CHECK(style.lights || faces >= 3);
+            CHECK(style.lights || style.training || faces >= 3);
         for (const Shot &s : p.shots)
             if ((s.inset || s.duo) && s.source < 2)
                 CHECK(s.backYawDeg == some[s.source].faces[0].yawDeg && s.backPitchDeg > 10.0);
@@ -481,6 +530,32 @@ void testDesigns()
                       t.cover.move == title::Cover::Move::Stack || t.spanMs >= 450);
         }
     }
+}
+
+// The lines on a style's stops are in the design asked for, also in one the
+// video shows through.
+void testDesignOnStops()
+{
+    for (const char *styleId : {"gym-hype", "freeze-frame"})
+        for (const char *design : {"", "neon", kCutoutDesign, "cutout-through", "cutout-split",
+                                   "cutout-wall", "cutout-colour", "cutout-paper"}) {
+            Options o;
+            o.style = QString::fromLatin1(styleId);
+            o.design = QString::fromLatin1(design);
+            o.words = lyrics::parse(QStringLiteral("PUSH\nAGAIN"));
+            const Song song = steadySong(468.75, 400);
+            const Plan p = plan(clips(4), song, o);
+            checkPlan(p, clips(4), song, qPrintable(o.style + o.design));
+            int lines = 0;
+            for (const Title &t : p.titles) {
+                if (t.text != QStringLiteral("PUSH") && t.text != QStringLiteral("AGAIN"))
+                    continue;
+                ++lines;
+                CHECK(findCutout(o.design) ? t.cover.kind == title::Cover::Kind::Letters
+                                           : t.designed);
+            }
+            CHECK(lines == 2);
+        }
 }
 
 // Two styles made from the same clips: much of what they show differs, and
@@ -618,6 +693,97 @@ void testLights()
         CHECK(!s.lit);
 }
 
+// Styles for training: the reps, not the rests; the zoom on whoever moves, a
+// 360 view turned to them; a routine's lines over the clips they go with.
+void testTraining()
+{
+    // Sets at 10-25 s and 40-50 s, on the left of a flat picture.
+    const auto trained = [](int n, bool flat) {
+        QList<Source> out = clips(n);
+        for (Source &s : out) {
+            s.flat = flat;
+            for (qint64 at = 200; at < s.durationMs; at += 200) {
+                const bool set = (at > 10000 && at < 25000) || (at > 40000 && at < 50000);
+                s.moves.push_back({at, set ? 1.0 : 0.02, 0.3, 0.6, -120.0, -10.0});
+            }
+            s.energy = energyOf(s.moves, s.durationMs);
+        }
+        return out;
+    };
+    const QList<float> energy = trained(1, true).first().energy;
+    CHECK(energy.size() == 120 && energy[10] < 0.0f && energy[35] > 0.9f && energy[70] < 0.0f);
+    CHECK(energyOf(QList<Source::Move>{}, 1000).isEmpty());
+
+    const Song song = steadySong(468.75, 400);
+    for (const char *id : {"gym-hype", "workout"})
+        for (bool flat : {true, false})
+            for (int n : {1, 4}) {
+                const QList<Source> some = trained(n, flat);
+                Options o;
+                o.style = QString::fromLatin1(id);
+                o.title = QStringLiteral("LEG DAY");
+                o.words = lyrics::parse(QStringLiteral("Squat 4x12\nLeg press 4x10\nLunges 3x12"));
+                const Plan p = plan(some, song, o);
+                checkPlan(p, some, song, id);
+                qint64 at = 0, inSet = 0;
+                for (const Shot &s : p.shots) {
+                    const qint64 span = s.endMs - at;
+                    at = s.endMs;
+                    const double middle = double(s.inMs) + double(span) * s.speed / 2.0;
+                    if ((middle > 9000 && middle < 26000) || (middle > 39000 && middle < 51000))
+                        inSet += span;
+                    CHECK(s.keys.size() >= 2);
+                    if (flat)
+                        CHECK(std::abs(s.focusX - 0.3) < 0.01 && std::abs(s.focusY - 0.6) < 0.01);
+                    else
+                        CHECK(std::abs(std::remainder(s.yawDeg + 120.0, 360.0)) < 0.01);
+                }
+                // (A lone clip hasn't enough of them for all of it.)
+                std::printf("      %s, %d clips: %d%% in a set\n", id, n,
+                            int(inSet * 100 / p.lengthMs));
+                CHECK(inSet * 100 > p.lengthMs * (n == 1 ? 40 : 70));
+            }
+
+    // Four clips and three lines: each line over its own clip, the last bare.
+    Options o;
+    o.style = QStringLiteral("workout");
+    o.words = lyrics::parse(QStringLiteral("Squat 4x12\nLeg press 4x10\nLunges 3x12"));
+    const auto shown = [&](const Plan &p) {
+        QList<std::pair<QString, int>> out;
+        for (const Title &t : p.titles)
+            if (t.text.contains(QLatin1Char('X')))
+                for (const Shot &s : p.shots)
+                    if (s.endMs > t.startMs + 50) {
+                        out.push_back({t.text, s.source});
+                        CHECK(s.look == QStringLiteral("bw"));
+                        break;
+                    }
+        return out;
+    };
+    const QList<Source> four = trained(4, true);
+    const Plan p = plan(four, song, o);
+    const auto lines = shown(p);
+    CHECK(lines.size() == 3);
+    for (int i = 0; i < lines.size(); ++i)
+        CHECK(lines[i].second == i);
+    CHECK(lines.size() == 3 && lines[1].first == QStringLiteral("LEG PRESS 4X10"));
+    // The clips one after the other.
+    for (int i = 1; i < p.shots.size(); ++i)
+        CHECK(p.shots[i].source >= p.shots[i - 1].source);
+    // One clip with all three in it: they come as they were filmed.
+    const Plan one = plan(trained(1, true), song, o);
+    CHECK(shown(one).size() == 3);
+    // More than there is time for: the first ones, and nothing breaks.
+    const QList<Source> many = trained(30, true);
+    const Plan full = plan(many, song, o);
+    checkPlan(full, many, song, "many");
+    CHECK(shown(full).size() == 3);
+    // Nobody seen moving, no text: still a video.
+    const QList<Source> bare = clips(3);
+    o.words = {};
+    checkPlan(plan(bare, song, o), bare, song, "bare");
+}
+
 // The scenery in front of a style's video: the snow all through it, the lights
 // while the titles at both ends are up.
 void testScenery()
@@ -656,8 +822,10 @@ int main()
     testOrder();
     testEnergy();
     testDesigns();
+    testDesignOnStops();
     testTaste();
     testScenery();
     testLights();
+    testTraining();
     return modeltest::finish("montage_test");
 }

@@ -591,6 +591,12 @@ void FlatVideoReader::setOutputSize(int width, int height)
     d->curConverted = false;
 }
 
+void FlatVideoReader::setKeyframesOnly(bool on)
+{
+    if (d->ctx)
+        d->ctx->skip_frame = on ? AVDISCARD_NONKEY : AVDISCARD_DEFAULT;
+}
+
 void FlatVideoReader::setOutputFormat(Format format)
 {
     if (format == d->format)

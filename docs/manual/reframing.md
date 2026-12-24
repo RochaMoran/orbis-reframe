@@ -631,5 +631,8 @@ view and **Track subject…**:
 | **Whole picture, with bars** | The whole video, with black bars where its shape differs from your video's. The default. |
 | **Fill the frame, edges cropped** | The video fills the frame; what sticks out at two sides is cut off. |
 
+A clip that [Create video](create-video.md#training) made zoom with the music
+also has **Remove the zoom**, which shows it still.
+
 A flat video isn't split into panes either: the **Split screen** section
 says so instead of showing its settings.

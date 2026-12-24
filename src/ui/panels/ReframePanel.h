@@ -72,7 +72,8 @@ public:
     // A clip is shown. A flat video (ClipItem::flat) isn't reframed: the
     // view fields and Track subject give way to how it fills the output
     // frame -- the whole picture with bars, or filling the frame (`fill`).
-    void setClip(bool flat, bool fill = false);
+    // `zooms`: a flat clip has a zoom of its own (ClipItem::framing).
+    void setClip(bool flat, bool fill = false, bool zooms = false);
     // No clip to reframe: the body greys out, as a 360 clip's with one pane.
     // While tracking runs it stays live, so Stop tracking can be clicked.
     void setNoClip();
@@ -107,6 +108,8 @@ signals:
     void pasteKeyframeRequested();
     // The Fit choice of a flat clip changed.
     void fitEdited(bool fill);
+    // Show the flat clip without its zoom.
+    void framingCleared();
     // The button was clicked: start drawing a box around the subject (or,
     // while selecting, stop).
     void trackSubjectToggled(bool start);
@@ -160,6 +163,7 @@ private:
     QLabel *m_trackStatus = nullptr;
     QLabel *m_unkeyed = nullptr;
     QComboBox *m_fit = nullptr;
+    QPushButton *m_clearFraming = nullptr;
     QComboBox *m_pane = nullptr;
     pane::Layout m_paneLayout = pane::Layout::Single;
     bool m_flat = false;

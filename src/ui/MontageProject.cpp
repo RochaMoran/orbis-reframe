@@ -29,6 +29,7 @@
 #include <QSet>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <numbers>
@@ -74,6 +75,24 @@ void setHeavyFont(title::Style &style)
     }
 }
 
+// A plain font of a middle weight, for words that aren't to draw the eye.
+void setQuietFont(title::Style &style)
+{
+    static const QString family = [] {
+        const QStringList have = QFontDatabase::families();
+        for (const char *name :
+             {"Montserrat SemiBold", "Segoe UI Semibold", "Inter SemiBold", "Noto Sans SemiBold"})
+            if (const QString f = QString::fromLatin1(name); have.contains(f))
+                return f;
+        return QString();
+    }();
+    style.bold = family.isEmpty();
+    if (!family.isEmpty())
+        style.font = family;
+    style.italic = false;
+    style.letterSpacing = 0.0f;
+}
+
 // The words sung or cut out go with the titles where their design's font is
 // one of heavy capitals.
 void setFontOf(title::Style &style, const QString &design)
@@ -82,7 +101,8 @@ void setFontOf(title::Style &style, const QString &design)
     const titledesign::Info *i = titledesign::find(design);
     constexpr Design kHeavy[] = {Design::Poster,  Design::Speed,   Design::Bars,   Design::Sticker,
                                  Design::Comic,   Design::Echo,    Design::Glitch, Design::Swiss,
-                                 Design::Stencil, Design::Marquee, Design::Candy};
+                                 Design::Stencil, Design::Marquee, Design::Candy,  Design::Power,
+                                 Design::Barbell};
     if (!i || std::ranges::find(kHeavy, i->design) == std::end(kHeavy))
         return;
     titledesign::registerFonts();
@@ -150,9 +170,12 @@ Media read(const Request &request, const ClipBackend &backend, const ReadMotion 
 {
     Media out;
     QStringList files = request.files;
-    std::sort(files.begin(), files.end(), [](const QString &a, const QString &b) {
-        return QFileInfo(a).fileName() < QFileInfo(b).fileName();
-    });
+    // A routine goes by the list: the first clip with the first line.
+    const montage::Style *style = montage::findStyle(request.options.style);
+    if (!style || style->order != montage::Style::Order::Routine)
+        std::sort(files.begin(), files.end(), [](const QString &a, const QString &b) {
+            return QFileInfo(a).fileName() < QFileInfo(b).fileName();
+        });
     const double steps = double(files.size()) + (request.song.isEmpty() ? 0.0 : 1.0);
     double done = 0.0;
     QStringList seen;
@@ -396,6 +419,13 @@ Finders finders(const renderjobs::Tracks &tracks)
                     return std::nullopt;
                 return montage::Source::LightLook{
                     sourceMs, lightspots::find(frame.rgba.data(), frame.width, frame.height, stab)};
+            },
+            [spheres](const ClipItem &clip, qint64 sourceMs, float stab[9]) {
+                const core::GpuJobScope gpuJob;
+                const stitch::Frame frame = spheres->at(clip, sourceMs, stab);
+                return frame.rgba.empty()
+                           ? bodymotion::Grey{}
+                           : bodymotion::shrunk(frame.rgba.data(), frame.width, frame.height, 192);
             }};
 }
 
@@ -487,6 +517,54 @@ bool review(Media &media, const Request &request, const Still &still,
                     return false;
                 lookAt(f, clip, f.source.durationMs * (2 * k + 1) / (2 * looks));
             }
+        }
+    // Who trains in front of a camera that stands still: in a flat video all
+    // the way through, in a 360 clip, where a look takes long, every so often.
+    constexpr qint64 kMovesEveryMs = 2000, kMoveMs = 250;
+    constexpr int kMostMoveLooks = 60;
+    if (style && style->training)
+        for (Media::File &f : media.files) {
+            montage::Source &s = f.source;
+            if (s.durationMs < montage::kMinSourceMs)
+                continue;
+            const QString label =
+                tr("Looking for reps in %1…").arg(QFileInfo(f.item.path).fileName());
+            bool stopped = false;
+            const auto on = [&](double fraction) {
+                stopped = stopped || !progress(label, fraction);
+                return !stopped;
+            };
+            if (s.flat) {
+                s.moves = bodymotion::watch(f.item.path, on);
+            } else if (find.sphere) {
+                Media one;
+                one.files = {f};
+                Project trial;
+                if (!build(trial, one, request))
+                    continue;
+                const ClipItem clip = trial.timeline()->clipAt(0);
+                const int looks = std::clamp(int(s.durationMs / kMovesEveryMs), 1, kMostMoveLooks);
+                bodymotion::Watcher watcher(true);
+                QHash<qint64, std::array<float, 9>> stabs;
+                for (int k = 0; k < looks && on(double(k) / looks); ++k) {
+                    const qint64 atMs = s.durationMs * (2 * k + 1) / (2 * looks);
+                    std::array<float, 9> stab{};
+                    const bodymotion::Grey before = find.sphere(clip, atMs, stab.data());
+                    const bodymotion::Grey after = find.sphere(clip, atMs + kMoveMs, stab.data());
+                    watcher.look(atMs, before, after);
+                    stabs.insert(atMs, stab);
+                }
+                s.moves = watcher.moves();
+                for (montage::Source::Move &m : s.moves) {
+                    const auto [yaw, pitch] = bodymotion::viewOf(m.x, m.y, stabs[m.atMs].data());
+                    m.yawDeg = yaw;
+                    m.pitchDeg = pitch;
+                }
+            }
+            if (stopped)
+                return false;
+            if (!s.moves.isEmpty())
+                s.energy = montage::energyOf(s.moves, s.durationMs);
         }
     constexpr int kRounds = 12;
     const bool upright = request.output.height > request.output.width;
@@ -651,6 +729,30 @@ bool build(Project &project, const Media &media, const Request &request,
         beforeOutMs = clip.trimOutMs;
         if (flat) {
             timeline->setClipFit(id, ClipItem::Fit::Fill);
+            // Zoomed in by this much at the keys' zoom of 1: room to go out to
+            // and to shake in.
+            constexpr double kRoom = 1.15;
+            // A view is about this wide: what a turn of it moves the picture.
+            constexpr double kViewDeg = 90.0;
+            const double length = shot.keys.isEmpty() ? 0.0 : shot.keys.last().sec;
+            QList<FramingKey> keys;
+            for (const templates::MoveKey &k : shot.keys) {
+                FramingKey key;
+                key.timeMs =
+                    clip.trimInMs +
+                    (length > 0.0 ? std::llround(double(clip.trimmedDurationMs()) * k.sec / length)
+                                  : 0);
+                const bool view = k.shape == templates::MoveKey::Shape::View;
+                const double zoom = view ? std::max(1.0, kRoom / k.zoom) : 1.0;
+                key.framing = {float(zoom),
+                               float(shot.focusX + (view ? k.yawDeg / kViewDeg / zoom : 0.0)),
+                               float(shot.focusY - (view ? k.pitchDeg / kViewDeg / zoom : 0.0))};
+                key.ease = k.ease;
+                keys.push_back(key);
+            }
+            FramingTrack framing;
+            framing.setKeys(keys);
+            timeline->setClipFraming(id, framing);
         } else {
             // Lean follow keeps a ride's corners; a camera in the hand has no
             // posture to follow, and is held level.
@@ -752,7 +854,7 @@ bool build(Project &project, const Media &media, const Request &request,
         // A date's field is written out in about twenty letters.
         const QString shown =
             t.text.contains(QLatin1Char('{')) ? QString(26, QLatin1Char('0')) : t.text;
-        const bool heavy = !t.designed && (t.cover.on() || t.sung || t.large);
+        const bool heavy = !t.designed && !t.quiet && (t.cover.on() || t.sung || t.large);
         if (t.preset == QLatin1String("caption")) {
             // The date and time: a small sign in narrow capitals.
             titledesign::registerFonts();
@@ -761,8 +863,12 @@ bool build(Project &project, const Media &media, const Request &request,
         }
         if (heavy)
             setHeavyFont(words);
-        if (t.sung)
+        if (t.quiet) {
+            setQuietFont(words);
+            words.rgb = 0xffffff;
+        } else if (t.sung) {
             setFontOf(words, design);
+        }
         // The heavy fonts are wider.
         const float fits = fittingSize(shown, words, aspect) * (heavy ? 0.88f : 1.0f);
         look.width =

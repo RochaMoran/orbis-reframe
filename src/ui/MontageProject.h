@@ -1,5 +1,6 @@
 #pragma once
 
+#include "BodyMotion.h"
 #include "ClipBackend.h"
 #include "RenderJobs.h"
 #include "../core/MediaPool.h"
@@ -99,13 +100,20 @@ using FindFace =
 // steadied likewise; none when the frame can't be read.
 using FindLights =
     std::function<std::optional<montage::Source::LightLook>(const ClipItem &clip, qint64 sourceMs)>;
+// A small picture of the whole sphere (equirectangular, not steadied: the
+// camera stands still) and `stab`, ReframeView::stab; empty when it can't be read.
+using ReadSphere =
+    std::function<bodymotion::Grey(const ClipItem &clip, qint64 sourceMs, float stab[9])>;
 struct Finders {
     FindFace face;
     FindLights lights;
+    ReadSphere sphere;
 };
 // With `find.face`, also looks for faces through each clip used, and at the
 // moment of each shot of one; with `find.lights`, for a style made for them,
-// for lights through every clip and over each shot of some.
+// for lights through every clip and over each shot of some. For a style made for
+// training, looks for who moves (montage::Source::moves) in every clip: in a 360
+// one with `find.sphere`.
 bool review(Media &media, const Request &request, const Still &still,
             const std::function<bool(const QString &label, double fraction)> &progress,
             const Finders &find = {});

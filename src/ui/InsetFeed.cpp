@@ -234,7 +234,7 @@ std::vector<EquirectViewportWindow::InsetDraw> InsetFeed::frameFor(qint64 clockM
                 d.rgba = pic.rgba;
                 d.width = pic.width;
                 d.height = pic.height;
-                const inset::Look look = c.keys.isEmpty() ? c.look : c.keys.sample(c.sourceAt(ms));
+                const inset::Look look = c.lookAt(c.sourceAt(ms));
                 d.aspect =
                     pic.widthPerSize > 0.0 ? double(pic.width) / std::max(1, pic.height) : c.aspect;
                 d.look = pic.widthPerSize > 0.0
@@ -285,7 +285,7 @@ std::vector<EquirectViewportWindow::InsetDraw> InsetFeed::frameFor(qint64 clockM
             d.rgba = s.shown.rgba;
             d.width = s.shown.width;
             d.height = s.shown.height;
-            const inset::Look look = c.keys.isEmpty() ? c.look : c.keys.sample(c.sourceAt(ms));
+            const inset::Look look = c.lookAt(c.sourceAt(ms));
             d.look = inset::moved(look, c.motion, local, c.spanMs(), c.aspect, c.outAspect);
             d.anchorDx = d.look.centerX - look.centerX;
             d.anchorDy = d.look.centerY - look.centerY;

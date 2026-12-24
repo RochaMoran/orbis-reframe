@@ -678,9 +678,39 @@ struct ParsedClip {
     SourceStitch stitch;
     bool flat = false;
     ClipItem::Fit fit = ClipItem::Fit::Bars;
+    FramingTrack framing;
     QList<qint64> marks;
     QList<qint64> hiddenMarks;
 };
+
+json framingToJson(const FramingTrack &track)
+{
+    json keys = json::array();
+    for (const FramingKey &k : track.keys()) {
+        json jk = {{"tMs", static_cast<qint64>(k.timeMs)},
+                   {"zoom", k.framing.zoom},
+                   {"x", k.framing.x},
+                   {"y", k.framing.y}};
+        if (k.ease != keytrack::Ease::Linear)
+            jk["ease"] = keytrack::easeName(k.ease);
+        keys.push_back(std::move(jk));
+    }
+    return keys;
+}
+
+FramingTrack framingFromJson(const json &j)
+{
+    QList<FramingKey> keys;
+    if (j.is_array())
+        for (const json &jk : j)
+            if (jk.is_object())
+                keys.push_back({jk.value("tMs", qint64(0)),
+                                {jk.value("zoom", 1.0f), jk.value("x", 0.5f), jk.value("y", 0.5f)},
+                                keytrack::easeFromName(jk.value("ease", std::string()))});
+    FramingTrack track;
+    track.setKeys(keys);
+    return track;
+}
 
 json marksToJson(const QList<qint64> &marks)
 {
@@ -1255,6 +1285,7 @@ Project::Project(QObject *parent)
     connect(m_timeline, &Timeline::clipsReordered, this, edited);
     connect(m_timeline, &Timeline::clipTrimChanged, this, edited);
     connect(m_timeline, &Timeline::clipReframeChanged, this, edited);
+    connect(m_timeline, &Timeline::clipFitChanged, this, edited);
     connect(m_timeline, &Timeline::clipColorChanged, this, edited);
     connect(m_timeline, &Timeline::clipEffectsChanged, this, edited);
     connect(m_timeline, &Timeline::clipStabilizationChanged, this, edited);
@@ -1941,6 +1972,7 @@ int Project::resetWithClip(const MediaItem &source, int audioStreams,
 QByteArray Project::buildDocument(const QDir *projectDir) const
 {
     json clips = json::array();
+    bool anyFraming = false; // a flat clip's zoom
     bool anyFlat = false;
     bool anyLut = false;
     bool anyDirectionLock = false;
@@ -1982,6 +2014,10 @@ QByteArray Project::buildDocument(const QDir *projectDir) const
             }
             if (c.fit == ClipItem::Fit::Fill)
                 clips.back()["fit"] = "fill";
+            if (!c.framing.isEmpty()) {
+                clips.back()["framing"] = framingToJson(c.framing);
+                anyFraming = true;
+            }
             if (!c.marks.isEmpty()) {
                 clips.back()["marks"] = marksToJson(c.marks);
                 anyMark = true;
@@ -2095,6 +2131,7 @@ QByteArray Project::buildDocument(const QDir *projectDir) const
     bool anyBrace = false; // a clock field, or an escaped brace
     bool anyGauge = false;
     bool anyLights = false;        // a design or a cover of version 30
+    bool anyGym = anyFraming;      // ... or a design of version 31
     bool anyMotionOverlay = false; // a lean, G or route gauge, a lean or G field
     for (int i = 0; i < m_timeline->trackCount(); ++i) {
         const Track &t = m_timeline->trackAt(i);
@@ -2111,6 +2148,7 @@ QByteArray Project::buildDocument(const QDir *projectDir) const
                                      c.title->cover.moves()));
                 anyLights |= c.isTitle() &&
                              (c.title->design > title::Design::Retro || c.title->cover.scenery());
+                anyGym |= c.isTitle() && c.title->design > title::Design::Candy;
                 anyStyledTitle |= c.isTitle() && styledTitle(*c.title);
                 anyMotion |= !c.motion.isNone();
                 anyBrace |= c.isTitle() && c.title->text.contains(QLatin1Char('{'));
@@ -2229,7 +2267,8 @@ QByteArray Project::buildDocument(const QDir *projectDir) const
     }
     json doc = {
         {"format", kFormatTag},
-        {"version", anyLights                              ? kLightsFormatVersion
+        {"version", anyGym                                 ? kFramingFormatVersion
+                    : anyLights                            ? kLightsFormatVersion
                     : anyNewDesign                         ? kMoreDesignsFormatVersion
                     : anyDesign                            ? kDesignFormatVersion
                     : anyCover                             ? kCoverFormatVersion
@@ -2340,6 +2379,8 @@ bool Project::applyDocument(const QByteArray &text, const QDir *projectDir, QStr
             pc.flat = jc.value("flat", false);
             if (pc.flat && jc.value("fit", std::string()) == "fill")
                 pc.fit = ClipItem::Fit::Fill;
+            if (pc.flat && jc.contains("framing"))
+                pc.framing = framingFromJson(jc.at("framing"));
             if (jc.contains("marks"))
                 pc.marks = marksFromJson(jc.at("marks"));
             if (!pc.flat && jc.contains("hiddenMarks"))
@@ -2539,6 +2580,7 @@ bool Project::applyDocument(const QByteArray &text, const QDir *projectDir, QStr
         const int id = m_timeline->appendClip(pc.sourcePath, pc.sourceDurationMs, pc.fps,
                                               pc.sourceWidth, pc.sourceHeight, 0, pc.flat);
         m_timeline->setClipFit(id, pc.fit);
+        m_timeline->setClipFraming(id, pc.framing);
         // appendClip set the trim to the whole source; narrow it to the saved
         // range as it is: one from before trims landed on frames keeps its
         // place, and so its export.

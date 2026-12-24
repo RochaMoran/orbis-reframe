@@ -230,6 +230,13 @@ ReframePanel::ReframePanel(QWidget *parent)
     form()->addRow(tr("Fit"), m_fit);
     setRowShown(m_fit, false);
     connect(m_fit, &QComboBox::activated, this, [this](int i) { emit fitEdited(i == 1); });
+    m_clearFraming = new QPushButton(tr("Remove the zoom"), this);
+    m_clearFraming->setObjectName(QStringLiteral("reframeClearFramingButton"));
+    m_clearFraming->setToolTip(tr("Create video made this clip zoom and shake with the music. "
+                                  "Show it still, as Fit has it."));
+    form()->addRow(m_clearFraming);
+    setRowShown(m_clearFraming, false);
+    connect(m_clearFraming, &QPushButton::clicked, this, &ReframePanel::framingCleared);
 
     addMoreOptions();
     m_distortionRow = new QWidget(this);
@@ -542,7 +549,7 @@ void ReframePanel::setClipUnkeyed(bool unkeyed)
     m_unkeyed->setVisible(unkeyed && !m_flat);
 }
 
-void ReframePanel::setClip(bool flat, bool fill)
+void ReframePanel::setClip(bool flat, bool fill, bool zooms)
 {
     m_hasClip = true;
     updateBodyEnabled();
@@ -559,6 +566,7 @@ void ReframePanel::setClip(bool flat, bool fill)
     if (flat)
         m_unkeyed->hide();
     setRowShown(m_fit, flat);
+    setRowShown(m_clearFraming, flat && zooms);
     m_fit->setCurrentIndex(fill ? 1 : 0);
     showPaneRow();
     setHint(flat ? tr("A flat video is shown as it is, not reframed.")

@@ -54,6 +54,8 @@ text design in its list for the same.
 |---|---|
 | **Lyric Ride** | One clip without a cut. Opens black with your video inside the title's words, a window opens on it, and the song's words come one by one, with flashes on the beat |
 | **Velocity** | Races along and brakes to real time on the beat, with a flash and a shake on each hit, *Teal & orange* |
+| **Gym Hype** | For training: races up to each strong rep, then slow motion, a shake and a flash as it hits, and stops in black and white under your text, *Iron*. See [Training](#training) |
+| **Workout** | Your [routine](#training), exercise by exercise: each one's name and sets over its clip in black and white, then its best reps, *Iron* |
 | **Blast Off** | *5, 4, 3, 2, 1*, a colour each, with the video inside the numbers; the view flies through the last one into whips and ramps |
 | **Full Throttle** | One stretch after the other races up to six times as fast and drops to real time on the beat, with a whip or a punch into each |
 | **Word Rush** | Your title and the song's words, one at a time, cut out of bright colours between fast shots |
@@ -106,6 +108,8 @@ alone, each style uses the one that suits it.
 | **Marquee** | A theatre's sign whose light bulbs come on one after the other |
 | **Festive** | Golden script under a string of coloured Christmas lights |
 | **Candy cane** | Fat letters in red and white stripes with snow on top, dropping in one by one |
+| **Power** | Huge slanted letters that slam down and crack; the numbers at the end (*4x12 80kg*) in colour on a line of their own |
+| **Barbell** | The plates slide onto a barbell and the words drop from it, the numbers in colour |
 | **Poster** | Huge lines of one width that rise into place |
 | **Speed** | Slanted racing letters in two tones, with streaks, that shoot in |
 | **Bars** | Each line on a slanted coloured bar |
@@ -136,17 +140,35 @@ it would stutter.
 
 ## The song's words
 
-Every style can put the song's words on the picture. Paste them under
-**Lyrics**, or press **Open…** for a file:
+Most styles can put the song's words on the picture. Paste them under
+**Lyrics**, all of the song's or only the part you use; headings such as
+`[Chorus]` are left out. Or press **Open…** for a file.
 
-- an **.lrc** or **.srt** file has times, so each word comes as it is sung;
-- without times the words come one a beat, two when there are many.
+Pasted words have no times, so on their own they come at the pace of the beat
+and don't match the singing. To match them:
+
+1. Pick the song, and its start if you want a particular part.
+2. Press **Match to the song…** under the words.
+3. Click the first line you will hear and press `Space`: the song plays from
+   where the video starts.
+4. Press `Space` as each line starts. `Backspace` takes the last one back and
+   plays it again.
+
+Only the lines heard in the video need a time. They are saved next to the song
+(`song.lrc`), so the next video to it has them. An **.lrc** or **.srt** file
+has its times already; if they are off, it was made for another version of the
+song.
+
+The words show small, a line at a time near the foot. **More options ▸ Lyrics
+look** has them large instead, a few at a time, as *Lyric Ride*, *Kinetic
+Type* and *Sing Along* always do unless you ask for small.
 
 A file with the song's name next to it (`song.mp3` and `song.lrc`) is picked
 up by itself.
 
 **Freeze Frame** and **Movie Trailer** show your own **Text** instead: one
-line for each stop or card, in order.
+line for each stop or card, in order. In a **Video in the letters** design the
+stopped picture shows through the line.
 
 ## Changing the effects
 
@@ -186,6 +208,38 @@ along the road instead. The search looks at a few moments of each clip, on
 your computer only, and doesn't know who anyone is. A closed dark visor, a face
 in deep shade or one far away isn't found: turn that shot yourself with its
 [keyframes](reframing.md).
+
+## Training
+
+*Gym Hype* and *Workout* are for clips filmed by a camera that stands still:
+a 360° camera on a tripod or a phone against a bottle. They look through each
+clip for who is moving in one and the same place, turn or zoom to them, take
+the shots from the sets and pass over the rests. In these two, flat videos
+zoom, shake and jump on the beat like 360° clips. To take that off a clip,
+select it and press **Remove the zoom** in the **Reframe** section.
+
+For *Workout*, open **More options** and type your **Routine**, one line for
+each exercise, in the order of the clips in the list:
+
+```
+Squat 4x12
+Bench press 4x10 80kg
+Deadlift 3x8
+```
+
+- The first ticked clip goes with the first line, and so on. The list keeps
+  the order you added the clips in.
+- Clips without a line are shown without a name.
+- With more lines than clips, each clip holds several exercises: one
+  recording of the whole session works, as long as they come in that order.
+- Each exercise gets the same share of the video, about 3 seconds at least.
+  Pick a longer video for a long routine, or the last ones are left out.
+
+In *Gym Hype* the **Text** lines come one at each stop, after the title.
+
+Film at 50 or 60 frames a second for slow motion. Mirrors and people training
+right behind you can draw the view to them, and a camera held in the hand
+shows no more than that everything moves: such moments count as rest.
 
 ## Lights
 

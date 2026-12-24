@@ -234,8 +234,12 @@ public:
     // build would show plain text, and letters that stand still. 30 added
     // designs (those after "retro") and the covers that are scenery ("snow",
     // "garland", "bokeh", with their "beatMs"): an older build would show
-    // plain text, and a black frame.
-    static constexpr int kFormatVersion = 30;
+    // plain text, and a black frame. 31 added a flat clip's "framing" ([{tMs,
+    // zoom, x, y, ease}], written only for a clip that has keys) and designs
+    // (those after "candy"): an older build would show the whole picture
+    // without its zooms, and plain text.
+    static constexpr int kFormatVersion = 31;
+    static constexpr int kFramingFormatVersion = 31;
     static constexpr int kLightsFormatVersion = 30;
     static constexpr int kMoreDesignsFormatVersion = 29;
     static constexpr int kDesignFormatVersion = 28;

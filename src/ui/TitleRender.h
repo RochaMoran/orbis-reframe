@@ -2,6 +2,8 @@
 
 #include "../core/Title.h"
 
+#include <QSize>
+
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -49,6 +51,11 @@ Picture render(const title::Style &style, int fontPx, int visible = -1, bool tab
 // The same if it has been made and is still kept, else an empty picture.
 Picture cached(const title::Style &style, int fontPx, int visible = -1, bool tabularDigits = false,
                double aspect = 1.0);
+// How large the picture of all of it is, without making it: cheap for any
+// number of titles. Invalid where there is nothing to draw.
+QSize sizeOf(const title::Style &style, int fontPx, bool tabularDigits = false,
+             double aspect = 1.0);
+
 constexpr int kWindowSteps = 2000;
 constexpr int kSceneryStepMs = 16;
 

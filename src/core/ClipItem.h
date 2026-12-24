@@ -1,6 +1,7 @@
 #pragma once
 
 #include <limits>
+#include "FramingTrack.h"
 #include "HighlightMarks.h"
 #include "PaneLayout.h"
 #include "ReframeTrack.h"
@@ -105,6 +106,9 @@ struct ClipItem {
         Fill
     };
     Fit fit = Fit::Bars;
+    // How close a flat clip is shown, over its source time (on top of `fit`).
+    // Unused on a 360 clip.
+    FramingTrack framing;
     // Set on project load (step 4) when sourcePath can't be found. The clip
     // stays on the timeline so the edit isn't lost.
     bool mediaMissing = false;
@@ -256,6 +260,7 @@ struct ClipItem {
     bool setBlurAdditions(const std::vector<privacy::BlurAddition> &additions);
     bool setSpeed(double s); // clamped to [kMinSpeed, kMaxSpeed]
     bool setFit(Fit f);
+    bool setFraming(const FramingTrack &track); // refused on a 360 clip
     // A mark of the user's at `sourceMs` (clamped to the source). Refused
     // within a frame of a mark the clip shows (`cameraMarks`: its file's);
     // a hidden camera mark there is shown again instead.

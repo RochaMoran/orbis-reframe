@@ -29,12 +29,14 @@ void usage()
                 "  --montage ID      lyric-ride, velocity, blast-off, full-throttle,\n"
                 "                    word-rush, rapid-fire, colour-burst, spin-out,\n"
                 "                    night-lights, light-show, christmas,\n"
+                "                    gym-hype, workout,\n"
                 "                    beat-drop, glitch-hype,\n"
                 "                    kinetic-type, sing-along, freeze-frame, countdown,\n"
                 "                    trailer, dual-cam,\n"
                 "                    year-recap, moto-hype, road-trip, cinematic,\n"
                 "                    rider-pov, day-recap\n"
                 "  --lyrics F        an .lrc, .srt or text file\n"
+                "  --lyrics-look X   small, large; default: the style's\n"
                 "  --song F          an audio file\n"
                 "  --song-start SEC  default: where the music picks up\n"
                 "  --length SEC      default 30\n"
@@ -42,7 +44,7 @@ void usage()
                 "  --title T         --end-title T\n"
                 "  --design ID       how the titles are drawn: magazine, stencil,\n"
                 "                    signature, cinema, frame, fill, halves, swiss,\n"
-                "                    retro, trails, marquee, festive, candy,\n"
+                "                    retro, trails, marquee, festive, candy, power, barbell,\n"
                 "                    poster, speed, bars,\n"
                 "                    sticker, brush, neon, comic, echo, glitch, badge,\n"
                 "                    editorial, cutout (also -through, -split, -wall,\n"
@@ -92,7 +94,11 @@ int main(int argc, char **argv)
                 return 1;
             }
             r.options.words = lyrics::parse(QString::fromUtf8(f.readAll()));
-        } else if (k == QLatin1String("--length"))
+        } else if (k == QLatin1String("--lyrics-look"))
+            r.options.wordsLook = v == QLatin1String("small")   ? montage::Options::WordsLook::Small
+                                  : v == QLatin1String("large") ? montage::Options::WordsLook::Large
+                                                                : montage::Options::WordsLook::Auto;
+        else if (k == QLatin1String("--length"))
             r.options.lengthMs = qint64(v.toDouble() * 1000.0);
         else if (k == QLatin1String("--seed"))
             r.options.seed = v.toUInt();
@@ -161,6 +167,15 @@ int main(int argc, char **argv)
             std::printf("lights %s: %d looks, the best %.2f\n",
                         qPrintable(QFileInfo(f.item.path).fileName()), int(f.source.lights.size()),
                         most);
+    }
+    for (const montageproject::Media::File &f : media.files) {
+        if (f.source.moves.isEmpty())
+            continue;
+        std::printf("moves %s: a digit a second, 9 the most:\n  ",
+                    qPrintable(QFileInfo(f.item.path).fileName()));
+        for (qsizetype i = 0; i < f.source.energy.size(); i += 2)
+            std::printf("%d", int(std::clamp(f.source.energy[i] * 6.0f, 0.0f, 9.0f)));
+        std::printf("\n");
     }
     for (const QString &why : media.refused)
         std::printf("left out: %s\n", qPrintable(why));

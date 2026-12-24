@@ -36,12 +36,24 @@ public:
     // The song start was changed: the next listen begins there.
     void startChanged();
 
+    // Playing from the start of the video or on from where it was stopped, or
+    // from `ms`; and stopping.
+    void listen();
+    void listenFrom(qint64 ms) { play(ms); }
+    void stop() { pause(); }
+    bool isPlaying() const { return m_playing; }
+    // Where in the song it is while it plays; -1: stopped, or not read yet.
+    qint64 positionMs() const;
+    // The "Start here" button shows (the default) or not.
+    void setStartButton(bool shown);
+
     // "1:05", or "1:05.5" with `tenths`.
     static QString asTime(qint64 ms, bool tenths = false);
 
 signals:
     // The video is to start here in the song.
     void startPicked(qint64 ms);
+    void playingChanged();
 
 protected:
     void hideEvent(QHideEvent *event) override;

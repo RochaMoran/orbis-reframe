@@ -5,7 +5,7 @@ there are three: **Sharpen**, which makes edges and detail crisper, the
 **Vignette**, which makes the picture darker (or lighter) toward its edges
 and draws the eye to the middle, and **Grain**, the look of film; and a
 **colour look**: **Black & White**, **Deep sky**, **Teal & orange**,
-**Faded film**, **Night lights**, **Golden glow**, or a LUT of your own. More are planned.
+**Faded film**, **Night lights**, **Golden glow**, **Iron**, or a LUT of your own. More are planned.
 
 ![A clip with a vignette, the Effects tab, the clip's Effects section, and the ✦ on clips with an effect](images/effects.jpg)
 
@@ -84,12 +84,14 @@ The **Colour looks** in the **Effects** tab:
   brightness alone, so lights don't grow a glow around them.
 - **Golden glow** looks like candle light: everything warmer and a little
   brighter in the middle, with richer reds and greens.
+- **Iron** is for the gym: hard contrast that draws out muscle and metal, the
+  colours held back, skin the least.
 - **Custom LUT** asks for a `.cube` file (or the `.zip` a LUT pack comes
   in, as **Load LUT…** in **Colour** does) and makes it the clip's look.
 
 | Setting | What it does | Range |
 |---|---|---|
-| **Look** | Which look: a built-in one (**Black & White**, **Deep sky**, **Teal & orange**, **Faded film**, **Night lights**, **Golden glow**), a LUT file the project has, or **Load LUT…** to pick another file. | |
+| **Look** | Which look: a built-in one (**Black & White**, **Deep sky**, **Teal & orange**, **Faded film**, **Night lights**, **Golden glow**, **Iron**), a LUT file the project has, or **Load LUT…** to pick another file. | |
 | **Strength** | How much of the look: 100 % is the look itself, 0 % the clip without it. 50 % of **Black & White** gives faded colours. | 0 % to 100 % (new: 100 %) |
 
 A clip has one colour look. Dropping another one on it replaces it; to

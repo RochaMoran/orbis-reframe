@@ -78,6 +78,19 @@ struct Source {
         QList<Light> seen;
     };
     QList<LightLook> lights;
+    // Moments looked at for somebody moving in front of a camera that stands
+    // still (bodymotion), by time: how much, 0 at rest and about 1 in the
+    // middle of a set, and where -- the point of a flat video's picture (0..1),
+    // or a view's yaw and pitch in a 360 clip, degrees. Empty: not looked at.
+    struct Move {
+        qint64 atMs = 0;
+        double strength = 0.0;
+        double x = 0.5;
+        double y = 0.5;
+        double yawDeg = 0.0;
+        double pitchDeg = 0.0;
+    };
+    QList<Move> moves;
     int year = 0;     // when it was filmed; 0: not known
     int month = 0;    // 1..12
     bool ride = true; // filmed on something moving, not by hand
@@ -88,6 +101,8 @@ struct Source {
 std::optional<double> riderYawDeg(const Source &source);
 // `energy` from a clip's lean and G-forces.
 QList<float> energyOf(const MotionTelemetry &motion, qint64 durationMs);
+// ... and from what moves in front of it (Source::moves).
+QList<float> energyOf(const QList<Source::Move> &moves, qint64 durationMs);
 
 // The song's beats, ms. None: cut at the style's own pace.
 struct Song {
@@ -121,6 +136,7 @@ enum class View {
             // (not in a style made for lights)
     Lights, // the best of the lights in the dark, followed as they go by; none
             // seen: the way ahead
+    Mover,  // whoever is moving (Source::moves); not looked for: the way ahead
 };
 // How the picture goes over to a shot from the one before.
 enum class Cut {
@@ -146,6 +162,7 @@ struct Step {
     bool card = false;   // black, the video inside a line of text
     QString look;        // a colour look instead of the style's
     bool duo = false;    // the way ahead and the way back, half the frame each
+    bool names = false;  // Order::Routine's: the exercise's line of the text over it
     // Instead of `move`: the view over the shot, `sec` being 0..1 of it.
     QList<templates::MoveKey> path;
 };
@@ -162,7 +179,10 @@ struct Style {
         Mixed,   // the clips by turns
         InOrder, // as recorded
         OneEach, // ... one moment of each
-        OneTake  // one clip without a cut: `pattern`'s first step is all of it
+        OneTake, // one clip without a cut: `pattern`'s first step is all of it
+        Routine  // an exercise after the other, as the clips are given: a line of
+                 // Options::words and a clip each, sharing out the video; `pattern`
+                 // starts anew with each of them
     };
     Order order = Order::Mixed;
     QString look;                   // a built-in colour look's id (LookPresets.h)
@@ -182,10 +202,11 @@ struct Style {
         Single,  // one at a time, in the upper part
         Stacked, // a few build up line by line, one of them big and in `accent`
         Karaoke, // a few at once, the one being sung in `accent`
-        Lines,   // not sung: a line of the text on each freeze or card
+        Lines,   // not sung: a line of the text on each freeze, card or exercise
         Rush     // not sung: the title and the text over and over, a word a card
     };
     Words words = Words::Single;
+    bool wordsLead = false; // made for the song's words: they show large
     uint32_t accent = 0xffd400;
     double pulse = 0.0;       // the view jumps closer by this much on the beat
     int pulseEvery = 1;       // ... on every so many
@@ -204,6 +225,9 @@ struct Style {
     // Made for the dark: shots with lamps or signs in it are fine, and the
     // clips and moments with the most lights to see (Source::lights) win.
     bool lights = false;
+    // Made for training in front of a camera that stands still: the moments with
+    // the most movement win (Source::moves), and flat clips zoom and shake too.
+    bool training = false;
     // What is in front of the picture (title::Cover::scenery).
     struct Scenery {
         title::Cover::Kind kind = title::Cover::Kind::Snow;
@@ -226,6 +250,14 @@ struct Options {
     QString design; // how the titles are drawn; empty: the style's way
     // The words for a style that sings. Without times: one a beat.
     lyrics::Lyrics words;
+    // How the song's words look: a line at a time, small, near the foot, or
+    // large the style's way. Auto: large in a style made for them (wordsLead).
+    enum class WordsLook {
+        Auto,
+        Small,
+        Large
+    };
+    WordsLook wordsLook = WordsLook::Auto;
     double aspect = 9.0 / 16.0; // the frame's, for how large words can be
 };
 
@@ -244,6 +276,10 @@ struct Shot {
     // whole frame or a pane; below 0: none is meant to.
     double faceAt = -1.0;
     bool lit = false; // turned to lights (Source::lights), and follows them
+    // In a flat clip `keys` are a zoom (their `zoom`, and a shake's yaw and
+    // pitch) on this point of its picture, 0..1; none: shown as it is.
+    double focusX = 0.5;
+    double focusY = 0.5;
     // What the other pane of `inset` and `duo` looks at.
     double backYawDeg = 180.0;
     double backPitchDeg = 0.0;
@@ -261,6 +297,7 @@ struct Title {
     QString text;
     title::Cover cover; // over the whole frame, `preset` unused but for its font
     bool sung = false;  // comes and goes at once, in the upper part of the frame
+    bool quiet = false; // ... one of a small line of them, in a plain font
     bool large = false; // as large as fits
     // In a graphic design (`preset` is its), as large as suits it, `y` down
     // the frame; it breaks its own lines.

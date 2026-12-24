@@ -36,10 +36,13 @@ constexpr const char *kNightLights = "night-lights";
 // Golden glow: candle light -- warm highlights and middles, reds and greens
 // richer, the darkest parts a touch lifted.
 constexpr const char *kGoldenGlow = "golden-glow";
+// Iron: hard contrast that draws out muscle and metal, the colours held back
+// (skin the least), the dark parts a little cold.
+constexpr const char *kIron = "iron";
 
 // The built-in looks' ids, in the library's order.
-constexpr std::array<const char *, 6> kPresets{kBlackWhite, kDeepSky,     kTealOrange,
-                                               kFaded,      kNightLights, kGoldenGlow};
+constexpr std::array<const char *, 7> kPresets{kBlackWhite,  kDeepSky,    kTealOrange, kFaded,
+                                               kNightLights, kGoldenGlow, kIron};
 
 constexpr bool isPreset(std::string_view id)
 {
@@ -62,6 +65,7 @@ void tealOrange(const float in[3], float out[3]);
 void faded(const float in[3], float out[3]);
 void nightLights(const float in[3], float out[3]);
 void goldenGlow(const float in[3], float out[3]);
+void iron(const float in[3], float out[3]);
 
 } // namespace look
 } // namespace color

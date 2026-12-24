@@ -39,6 +39,7 @@
 #include "TransitionsPanel.h"
 #include "TemplatesPanel.h"
 #include "CreateVideoDialog.h"
+#include "LyricsSyncDialog.h"
 #include "SongPreview.h"
 #include "UntestedCameraNotice.h"
 #include "WaveformCache.h"
@@ -50,6 +51,7 @@
 #include "../core/Autosave.h"
 #include "../core/DataPaths.h"
 #include "../core/MediaPool.h"
+#include "BodyMotion.h"
 #include "../core/LookPresets.h"
 #include "../core/Project.h"
 #include "../core/Templates.h"
@@ -3211,13 +3213,14 @@ void testLooks(const Ctx &c)
     CHECK(choice && strength && remove && problem && looks && c.timeline->count() >= 2);
     if (!undo || !choice || !strength || !remove || !problem || !looks || c.timeline->count() < 2)
         return;
-    CHECK(looks->count() == 7 && looks->item(0)->text() == QStringLiteral("Black & White") &&
+    CHECK(looks->count() == 8 && looks->item(0)->text() == QStringLiteral("Black & White") &&
           looks->item(1)->text() == QStringLiteral("Deep sky") &&
           looks->item(2)->text() == QStringLiteral("Teal & orange") &&
           looks->item(3)->text() == QStringLiteral("Faded film") &&
           looks->item(4)->text() == QStringLiteral("Night lights") &&
           looks->item(5)->text() == QStringLiteral("Golden glow") &&
-          looks->item(6)->text() == QStringLiteral("Custom LUT"));
+          looks->item(6)->text() == QStringLiteral("Iron") &&
+          looks->item(7)->text() == QStringLiteral("Custom LUT"));
     settle(c);
     CHECK(seekTo(c, 1000));
     settle(c);
@@ -5780,6 +5783,49 @@ void testCreateVideo(const Ctx &c)
                   2.0);
     }
 
+    // Who trains: a weight going up and down in one place, not somebody walking
+    // by, nor the camera being moved; where on a sphere, the view that shows it.
+    {
+        const auto picture = [](int weight, int walker, uint8_t ground) {
+            bodymotion::Grey g{96, 48, std::vector<uint8_t>(96 * 48, ground)};
+            const auto box = [&](int x, int y, int w, int h, uint8_t v) {
+                for (int j = std::max(0, y); j < std::min(48, y + h); ++j)
+                    for (int i = std::max(0, x); i < std::min(96, x + w); ++i)
+                        g.px[size_t(j) * 96 + i] = v;
+            };
+            box(20, 20 + weight, 8, 4, 220);
+            box(walker, 10, 6, 30, 200);
+            return g;
+        };
+        for (bool sphere : {false, true}) {
+            bodymotion::Watcher watcher(sphere);
+            bodymotion::Grey before = picture(0, -20, 60);
+            for (int k = 1; k <= 100; ++k) {
+                const bool set = k > 30 && k <= 70;
+                // By at the start, on the other side of the picture.
+                bodymotion::Grey now =
+                    picture(set ? 6 * (k % 2) : 0, k < 20 ? 95 - 3 * k : -20, k == 85 ? 140 : 60);
+                watcher.look(k * 200, before, now);
+                before = std::move(now);
+            }
+            const auto moves = watcher.moves();
+            CHECK(moves.size() == 100);
+            for (const montage::Source::Move &m : moves) {
+                const qint64 k = m.atMs / 200;
+                if (k > 32 && k <= 70)
+                    CHECK(m.strength > 0.8 && std::abs(m.x - 0.25) < 0.03 &&
+                          std::abs(m.y - 0.52) < 0.05);
+                else if (k > 72 || k < 15)
+                    CHECK(m.strength < 0.3);
+            }
+        }
+        const float level[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+        const float turned[9] = {0, 0, 1, 0, 1, 0, -1, 0, 0};
+        const auto ahead = bodymotion::viewOf(0.5, 0.25, level);
+        CHECK(std::abs(ahead.first) < 0.01 && std::abs(ahead.second - 45.0) < 0.01);
+        CHECK(std::abs(std::abs(bodymotion::viewOf(0.5, 0.5, turned).first) - 90.0) < 0.01);
+    }
+
     // A folder's videos: its own, or those below it when it has none.
     const QDir card(QDir(c.dir).filePath(QStringLiteral("card")));
     CHECK(card.mkpath(QStringLiteral("DCIM/Camera01")));
@@ -5883,6 +5929,32 @@ void testCreateVideo(const Ctx &c)
         play->click();
         listen.hide();
         CHECK(play->text() == stops);
+        // A song's words get their times by ear.
+        LyricsSyncDialog sync(song, QStringLiteral("one\ntwo\nthree"), options, nullptr,
+                              AudioOutput::Backend::Null);
+        auto *now = sync.findChild<QPushButton *>(QStringLiteral("lyricsSyncNow"));
+        auto *back = sync.findChild<QPushButton *>(QStringLiteral("lyricsSyncBack"));
+        auto *lines = sync.findChild<QListWidget *>(QStringLiteral("lyricsSyncLines"));
+        auto *heard = sync.findChild<SongPreview *>();
+        CHECK(now && back && lines && heard && lines->count() == 3 && !back->isEnabled());
+        options.songFromMs = 5000;
+        sync.show();
+        lines->setCurrentRow(1);
+        now->click(); // plays
+        CHECK(sync.words() == QStringLiteral("one\ntwo\nthree\n"));
+        CHECK(waitFor([&] { return heard->positionMs() > 300; }));
+        const double at = double(heard->positionMs());
+        now->click();
+        const QList<lyrics::Line> given = lyrics::linesOf(sync.words());
+        CHECK(given.size() == 3 && given[0].ms < 0.0 && given[2].ms < 0.0 &&
+              std::abs(given[1].ms + LyricsSyncDialog::kReactionMs - at) < 400.0);
+        CHECK(lines->currentRow() == 2 && back->isEnabled());
+        back->click();
+        CHECK(lines->currentRow() == 1 && !back->isEnabled() &&
+              lyrics::linesOf(sync.words())[1].ms < 0.0);
+        sync.hide();
+        CHECK(!heard->isPlaying());
+
         CHECK(SongPreview::asTime(65500) == QLatin1String("1:05") &&
               SongPreview::asTime(65540, true) == QLatin1String("1:05.5") &&
               SongPreview::asTime(59970, true) == QLatin1String("1:00"));

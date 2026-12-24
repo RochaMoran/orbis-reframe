@@ -535,6 +535,20 @@ void testFullFrameCopy(const std::string &dir)
         j.trimOutMs = 2000;
         j.aspect = aspect;
         const inset::Look look = inset::fitted(aspect, W, H, fill);
+        // Without a zoom, framed is the same; with one it never bares an edge
+        // that was covered, and has the point asked for in the middle.
+        CHECK(inset::framed(aspect, W, H, fill, {}) == look);
+        for (float x : {0.0f, 0.5f, 0.6f}) {
+            const inset::Look l = inset::framed(aspect, W, H, fill, {1.8f, x, 0.9f});
+            const inset::Rect r = inset::place(l, {}, aspect, W, H);
+            const auto across = [](double from, double size, double out, double at) {
+                return size >= out ? from <= 0.01 && from + size >= out - 0.01 &&
+                                         (std::abs(from + at * size - out / 2.0) < 0.5 ||
+                                          std::abs(from) < 0.5 || std::abs(from + size - out) < 0.5)
+                                   : std::abs(from + size / 2.0 - out / 2.0) < 0.5;
+            };
+            CHECK(across(r.x, r.w, W, x) && across(r.y, r.h, H, 0.9));
+        }
         j.lookAt = [look](int64_t) { return look; };
         return j;
     };

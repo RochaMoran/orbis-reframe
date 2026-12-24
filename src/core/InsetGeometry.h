@@ -128,6 +128,51 @@ inline Look fitted(double aspect, int outW, int outH, bool fill)
     return l;
 }
 
+// How a full-frame layer is framed (FramingTrack keyframes it): shown this much
+// larger than its fit, the point `x`, `y` of its picture (0..1 of it) in the
+// middle of the frame.
+struct Framing {
+    float zoom = 1.0f;
+    float x = 0.5f;
+    float y = 0.5f;
+
+    static constexpr float kMaxZoom = 4.0f;
+
+    Framing clamped() const
+    {
+        const auto in = [](float v, float lo, float hi, float other) {
+            return std::isfinite(v) ? std::clamp(v, lo, hi) : other;
+        };
+        return {in(zoom, 1.0f, kMaxZoom, 1.0f), in(x, 0.0f, 1.0f, 0.5f), in(y, 0.0f, 1.0f, 0.5f)};
+    }
+    bool operator==(const Framing &) const = default;
+};
+
+inline Framing lerp(const Framing &a, const Framing &b, float t)
+{
+    const auto l = [t](float x, float y) { return x + (y - x) * t; };
+    return {l(a.zoom, b.zoom), l(a.x, b.x), l(a.y, b.y)};
+}
+
+// fitted() with `f` on top. The picture never leaves a gap it didn't have: it
+// is moved only as far as it reaches past the frame, and stays in the middle
+// where it doesn't.
+inline Look framed(double aspect, int outW, int outH, bool fill, const Framing &f)
+{
+    Look l = fitted(aspect, outW, outH, fill);
+    if (outW <= 0 || outH <= 0 || !(aspect > 0.0))
+        return l;
+    l.width *= f.zoom;
+    const float height = float(double(l.width) * outW / aspect / outH);
+    const auto middle = [](float size, float at) {
+        const float room = std::max(0.0f, (size - 1.0f) / 2.0f);
+        return 0.5f + std::clamp((0.5f - at) * size, -room, room);
+    };
+    l.centerX = middle(l.width, f.x);
+    l.centerY = middle(height, f.y);
+    return l;
+}
+
 // How the output pixel whose centre is at (px, py) is covered: `alpha` is the
 // inset's coverage there (antialiased over one pixel at the edge and the
 // rounded corners), `border` how much of it is the border colour rather than

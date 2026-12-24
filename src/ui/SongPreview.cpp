@@ -297,9 +297,27 @@ void SongPreview::toggle()
 {
     if (m_playing)
         pause();
-    else if (!m_song.isEmpty())
+    else
+        listen();
+}
+
+void SongPreview::listen()
+{
+    if (!m_playing && !m_song.isEmpty())
         play(m_pausedMs);
 }
+
+qint64 SongPreview::positionMs() const
+{
+    if (!m_playing)
+        return -1;
+    const std::lock_guard lock(m_shared->mx);
+    return m_shared->ready == m_shared->asked && !m_shared->failed
+               ? m_shared->baseMs + m_shared->heard * 1000 / kRate
+               : -1;
+}
+
+void SongPreview::setStartButton(bool shown) { m_here->setVisible(shown); }
 
 void SongPreview::play(qint64 fromMs)
 {
@@ -322,6 +340,7 @@ void SongPreview::play(qint64 fromMs)
     m_output->start();
     m_timer->start();
     refresh();
+    emit playingChanged();
 }
 
 void SongPreview::pause()
@@ -338,6 +357,7 @@ void SongPreview::pause()
     }
     m_output->stop();
     refresh();
+    emit playingChanged();
 }
 
 void SongPreview::refresh()

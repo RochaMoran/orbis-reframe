@@ -298,6 +298,7 @@ add_library(reframe_model STATIC
     src/core/ProjectLibrary.h
     src/core/OutputSettings.h
     src/core/PaneLayout.h
+    src/core/FramingTrack.h
     src/core/OffsetTrack.cpp
     src/core/OffsetTrack.h
     src/core/ReframeTrack.cpp
@@ -533,6 +534,8 @@ if(FFMPEG_FOUND)
         src/ui/MainWindowMontage.cpp
         src/ui/LightSpots.cpp
         src/ui/LightSpots.h
+        src/ui/BodyMotion.cpp
+        src/ui/BodyMotion.h
         src/ui/MontageProject.cpp
         src/ui/MontageProject.h
         src/ui/CreateVideoDialog.cpp
@@ -578,6 +581,8 @@ if(FFMPEG_FOUND)
         resources/fonts/fonts.qrc
         src/ui/Scenery.cpp
         src/ui/Scenery.h
+        src/ui/LyricsSyncDialog.cpp
+        src/ui/LyricsSyncDialog.h
         src/ui/SongPreview.cpp
         src/ui/SongPreview.h
         src/ui/DesignPreview.cpp

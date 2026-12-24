@@ -219,17 +219,19 @@ enum class Design {
     Marquee,
     Trails,
     Festive,
-    Candy
+    Candy,
+    Power,
+    Barbell
 };
-constexpr Design kLastDesign = Design::Candy;
+constexpr Design kLastDesign = Design::Barbell;
 // A design's name in project files; stays the same across versions.
 inline QString designId(Design d)
 {
-    constexpr const char *kIds[] = {"",      "poster",    "speed",    "bars",      "sticker",
-                                    "brush", "neon",      "comic",    "echo",      "glitch",
-                                    "badge", "editorial", "magazine", "signature", "cinema",
-                                    "swiss", "frame",     "fill",     "halves",    "stencil",
-                                    "retro", "marquee",   "trails",   "festive",   "candy"};
+    constexpr const char *kIds[] = {
+        "",        "poster", "speed",   "bars",  "sticker",   "brush",    "neon",
+        "comic",   "echo",   "glitch",  "badge", "editorial", "magazine", "signature",
+        "cinema",  "swiss",  "frame",   "fill",  "halves",    "stencil",  "retro",
+        "marquee", "trails", "festive", "candy", "power",     "barbell"};
     return QString::fromLatin1(kIds[int(d)]);
 }
 // None for a name that isn't one's.

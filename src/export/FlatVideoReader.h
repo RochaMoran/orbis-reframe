@@ -83,6 +83,10 @@ public:
     };
     void setOutputFormat(Format format);
 
+    // Decode only the frames that stand on their own (keyframes): a quick look
+    // through a file, about one a second in a phone's. From the next frame read.
+    void setKeyframesOnly(bool on);
+
     // Position so the next readNext() returns the frame showing at `ms` (the
     // last one at or before it; the first frame if `ms` precedes it). False
     // (lastError() says why) if the file can't seek there -- a file that

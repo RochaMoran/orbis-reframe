@@ -72,6 +72,7 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("lyric-ride");
+        s.wordsLead = true;
         s.design = id("signature");
         s.pulse = 0.03;
         s.pulseEvery = 4;
@@ -121,6 +122,88 @@ QList<Style> makeStyles()
         s.ending = {hit({4, View::Road, id("pull-back"), 1.0})};
         s.look = id(color::look::kTealOrange);
         s.titlePreset = id("heading-pop");
+        s.fadeToBlack = true;
+        list.push_back(s);
+    }
+    {
+        Style s;
+        s.id = id("gym-hype");
+        s.design = id("power");
+        s.name = tr("Gym Hype");
+        s.toolTip = tr("For training: races up to each strong rep, then slow motion, a shake and "
+                       "a flash as it hits. Finds who is moving, skips the rests, and stops in "
+                       "black and white under your text.");
+        s.beatMs = 430.0;
+        s.training = true;
+        const auto at = [](Step step, double from, double to) {
+            step.path = {pathKey(0.0, from), pathKey(1.0, to)};
+            return step;
+        };
+        const auto stop = [&](int beats) {
+            Step step{beats, View::Mover, {}, 1.0, Cut::Hard, false, false};
+            step.freeze = true;
+            return hit(step);
+        };
+        s.opening = {stop(6)};
+        s.pattern = {
+            hit({4, View::Mover, {}, 0.5, Cut::Hard, true}),
+            at({1, View::Mover, {}, 2.0}, 1.1, 1.05),
+            at({1, View::Mover, {}, 1.0}, 0.72, 0.68),
+            flash(at({2, View::Mover, {}, 0.5}, 0.9, 0.7)),
+            hit({4, View::Mover, {}, 0.5, Cut::Punch, true}),
+            at({1, View::Mover, {}, 1.0}, 1.1, 1.05),
+            at({1, View::Mover, {}, 1.0}, 0.85, 0.8),
+            at({1, View::Mover, {}, 1.0}, 0.66, 0.62),
+            at({1, View::Mover, {}, 2.0}, 1.0, 0.95),
+            stop(4),
+        };
+        s.ending = {hit(at({6, View::Mover, {}, 0.5}, 1.05, 0.72))};
+        s.look = id(color::look::kIron);
+        s.titlePreset = id("heading-pop");
+        s.words = Style::Words::Lines;
+        s.accent = 0xd4ff1f;
+        s.pulse = 0.05;
+        s.followsSong = true;
+        s.largeTitles = true;
+        s.fadeToBlack = true;
+        list.push_back(s);
+    }
+    {
+        Style s;
+        s.id = id("workout");
+        s.design = id("power");
+        s.name = tr("Workout");
+        s.toolTip = tr("Your routine, exercise by exercise: type a line for each clip, such as "
+                       "Squat 4x12. Each comes up over its clip in black and white, then the best "
+                       "reps, some of them in slow motion.");
+        s.beatMs = 460.0;
+        s.training = true;
+        s.order = Style::Order::Routine;
+        const auto at = [](Step step, double from, double to) {
+            step.path = {pathKey(0.0, from), pathKey(1.0, to)};
+            return step;
+        };
+        Step card = at({3, View::Mover, {}, 0.5}, 1.0, 0.9);
+        card.names = true;
+        card.look = id(color::look::kBlackWhite);
+        s.opening = {at({4, View::Mover, {}, 0.5}, 0.8, 1.05)};
+        s.pattern = {
+            hit(card),
+            hit({4, View::Mover, {}, 0.5, Cut::Hard, true}),
+            at({1, View::Mover, {}, 1.0}, 0.72, 0.68),
+            at({1, View::Mover, {}, 1.0}, 1.1, 1.05),
+            flash(at({2, View::Mover, {}, 0.5}, 0.9, 0.7)),
+            at({1, View::Mover, {}, 2.0}, 1.1, 1.0),
+            at({1, View::Mover, {}, 1.0}, 0.8, 0.76),
+        };
+        s.ending = {hit(at({6, View::Mover, {}, 0.5}, 0.75, 1.05))};
+        s.look = id(color::look::kIron);
+        s.titlePreset = id("heading-pop");
+        s.words = Style::Words::Lines;
+        s.accent = 0xd4ff1f;
+        s.pulse = 0.035;
+        s.pulseEvery = 2;
+        s.largeTitles = true;
         s.fadeToBlack = true;
         list.push_back(s);
     }
@@ -521,6 +604,7 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("kinetic-type");
+        s.wordsLead = true;
         s.design = id("poster");
         s.name = tr("Kinetic Type");
         s.toolTip = tr("The song's words build up line by line in white and yellow over fast "
@@ -549,6 +633,7 @@ QList<Style> makeStyles()
     {
         Style s;
         s.id = id("sing-along");
+        s.wordsLead = true;
         s.design = id("signature");
         s.name = tr("Sing Along");
         s.toolTip = tr("One clip without a cut and the song's words a few at a time, each lit up "
@@ -967,8 +1052,33 @@ int openingOf(const Style &style)
 struct Placed {
     Step step;
     int from = 0;
-    int to = 0; // beats
+    int to = 0;        // beats
+    int exercise = -1; // Order::Routine's
 };
+
+// Order::Routine: which clip each exercise is seen in, and its line of the
+// text (-1: none was typed for it).
+struct Exercise {
+    int source = 0;
+    int line = -1;
+};
+// An exercise gets no fewer beats than this.
+constexpr int kLeastExercise = 6;
+
+// The first clip goes with the first line and so on; with more lines than
+// clips, each clip holds several exercises, one after the other. As many as
+// `most`, the first of them.
+QList<Exercise> exercisesOf(const QList<int> &usable, int lines, int most)
+{
+    QList<Exercise> out;
+    const int clips = int(usable.size());
+    const int all = std::max(clips, lines);
+    for (int i = 0; i < all; ++i)
+        out.push_back(
+            {usable[lines > clips ? int(qint64(i) * clips / lines) : i], i < lines ? i : -1});
+    out.resize(std::min<qsizetype>(out.size(), std::max(1, most)));
+    return out;
+}
 
 // The mean of `v` over [from, to), as far as it goes; 1 where it doesn't.
 double meanOf(const QList<float> &v, int from, int to)
@@ -978,7 +1088,9 @@ double meanOf(const QList<float> &v, int from, int to)
     return to > from ? std::accumulate(v.begin() + from, v.begin() + to, 0.0) / (to - from) : 1.0;
 }
 
-QList<Placed> layOut(const Style &style, const Grid &grid, int sources, Dice &dice, bool best)
+// `exercises`: Order::Routine's, cut down to those there is time for.
+QList<Placed> layOut(const Style &style, const Grid &grid, int sources, Dice &dice, bool best,
+                     QList<Exercise> &exercises)
 {
     const int beats = int(grid.at.size()) - 1;
     QList<Placed> out;
@@ -1015,6 +1127,33 @@ QList<Placed> layOut(const Style &style, const Grid &grid, int sources, Dice &di
     for (const Step &s : style.ending)
         ending += squeezed(s.beats);
     const int body = beats - ending;
+    if (style.order == Style::Order::Routine) {
+        // Each its share, on whole bars' halves.
+        const int from = at;
+        const int n =
+            int(std::min<qsizetype>(exercises.size(), std::max(1, (body - from) / kLeastExercise)));
+        exercises.resize(n);
+        for (Placed &p : out)
+            p.exercise = 0;
+        for (int e = 0; e < n; ++e) {
+            const int end =
+                e + 1 == n ? body : from + 2 * int(std::lround((body - from) * (e + 1) / 2.0 / n));
+            // Without a line there is nothing to introduce.
+            for (qsizetype k = exercises[e].line < 0 ? 1 : 0; at < end; ++k) {
+                const Step &s = style.pattern[k % style.pattern.size()];
+                if (s.names && k > 0)
+                    continue;
+                const int left = end - at;
+                put(s, left - s.beats < 1 ? left : s.beats);
+                out.last().exercise = e;
+            }
+        }
+        for (const Step &s : style.ending) {
+            put(s, std::min(squeezed(s.beats), beats - at));
+            out.last().exercise = n - 1;
+        }
+        return out;
+    }
     int k = best ? 0 : dice.below(int(style.pattern.size()));
     while (at < body) {
         const Step &s = style.pattern[k++ % style.pattern.size()];
@@ -1069,6 +1208,8 @@ double faceYaw(const Source &s)
 // More than a clear bend counts no more: the wildest motion in a clip is
 // often the camera or the parked bike being handled, and would win every time.
 constexpr float kMostEnergy = 0.7f;
+// ... but in a style for training it is all that counts.
+constexpr double kRepsCount = 3.0;
 // Lights this good (Source::Light::strength) are worth turning to.
 constexpr double kLeastLit = 0.1;
 // This much later the vehicle has other lights around it.
@@ -1213,6 +1354,46 @@ private:
     QList<Point> m_points;
 };
 
+// Where whoever moves in [from, to] of `s` is: the middle of it, by how much
+// they do. None in it: at the nearest look.
+std::optional<Source::Move> moverIn(const Source &s, qint64 fromMs, qint64 toMs)
+{
+    if (s.moves.isEmpty())
+        return std::nullopt;
+    Source::Move sum;
+    double east = 0.0, north = 0.0, all = 0.0;
+    sum.x = sum.y = 0.0;
+    const auto add = [&](const Source::Move &m, double w) {
+        all += w;
+        sum.x += w * m.x;
+        sum.y += w * m.y;
+        sum.pitchDeg += w * m.pitchDeg;
+        east += w * std::sin(m.yawDeg * std::numbers::pi / 180.0);
+        north += w * std::cos(m.yawDeg * std::numbers::pi / 180.0);
+    };
+    const Source::Move *near = nullptr;
+    const qint64 middle = (fromMs + toMs) / 2;
+    for (const Source::Move &m : s.moves) {
+        if (m.strength <= 0.0)
+            continue;
+        if (m.atMs >= fromMs && m.atMs <= toMs)
+            add(m, m.strength);
+        if (!near || std::abs(m.atMs - middle) < std::abs(near->atMs - middle))
+            near = &m;
+    }
+    if (!near)
+        return std::nullopt;
+    if (all <= 0.0)
+        return *near;
+    sum.x /= all;
+    sum.y /= all;
+    sum.pitchDeg /= all;
+    sum.yawDeg = std::atan2(east, north) * 180.0 / std::numbers::pi;
+    sum.strength = 1.0;
+    sum.atMs = middle;
+    return sum;
+}
+
 // Getting going and pulling up: this much at either end of a long clip.
 constexpr qint64 kEndsMs = 25000;
 
@@ -1227,6 +1408,8 @@ struct Wanted {
         Any     // turned to them, wherever they are
     };
     Lights lights = Lights::No;
+    // Looks for somebody at an exercise (Style::training).
+    bool reps = false;
     // The part of it raced through first, as long on screen as the rest: 0
     // when it runs at one speed.
     qint64 fastMs = 0;
@@ -1251,9 +1434,13 @@ public:
                 return -100.0;
         double score = 0.0;
         if (const int n = int(m_source.energy.size()); n > 0) {
-            const int a = std::clamp(int(fromMs / kSliceMs), 0, n - 1);
+            // What is raced through to a rep doesn't matter as much as the rep.
+            const qint64 seenMs = shot.reps ? fromMs + shot.fastMs : fromMs;
+            const int a = std::clamp(int(seenMs / kSliceMs), 0, n - 1);
             const int b = std::clamp(int(toMs / kSliceMs), a, n - 1);
             score = (m_sum[b + 1] - m_sum[a]) / (b + 1 - a);
+            if (shot.reps)
+                score *= kRepsCount;
         }
         for (qint64 m : m_source.marks)
             if (m >= fromMs && m <= toMs) {
@@ -1279,6 +1466,10 @@ public:
                 const bool close = std::abs(f->atMs - fromMs - spanMs / 2) < kFaceNearMs;
                 score += f->seen ? (close ? 2.0 : 1.0) : (close ? -5.0 : -0.5);
             }
+        // Walking away from the camera and back to it.
+        if (shot.reps && m_source.durationMs > 12000 &&
+            (fromMs < 2500 || toMs > m_source.durationMs - 2500))
+            score -= 1.5;
         // Hands on the camera at either end of a clip.
         if (m_source.durationMs > 15000 && (fromMs < 3000 || toMs > m_source.durationMs - 3000))
             score -= 1.0;
@@ -1342,9 +1533,9 @@ QList<qint64> moments(const Source &s, const QList<Wanted> &shots, bool inOrder,
         }
         // Apart from the others by a share of the clip, by less if that
         // leaves nothing, at last not at all. Lights are seen for a short while,
-        // and look different a moment later.
+        // and look different a moment later; a set is short, too.
         double apart = inOrder ? 0.0
-                       : shots[k].lights == Wanted::Lights::Any
+                       : shots[k].lights == Wanted::Lights::Any || shots[k].reps
                            ? double(kSliceMs)
                            : double(s.durationMs) / (2.5 * count);
         int pick = -1;
@@ -1387,7 +1578,7 @@ QList<int> cast(const Style &style, const QList<Source> &sources, const QList<in
                 const qint64 span = take ? spanMs : 2000;
                 moments(sources[i],
                         {{std::min(span, sources[i].durationMs), sources[i].roadYawDeg,
-                          showsFaces(sources[i]), Wanted::Lights::No}},
+                          showsFaces(sources[i]), Wanted::Lights::No, style.training}},
                         false, dice, best, &top);
                 if (take && sources[i].durationMs < span)
                     top -= 5.0 * (1.0 - double(sources[i].durationMs) / double(span));
@@ -1726,6 +1917,35 @@ QList<float> energyOf(const MotionTelemetry &motion, qint64 durationMs)
     return out;
 }
 
+QList<float> energyOf(const QList<Source::Move> &moves, qint64 durationMs)
+{
+    // Between two reps somebody stands still for a moment: that is no rest.
+    constexpr qint64 kSetMs = 1000;
+    constexpr double kRest = 0.2;
+    QList<float> out;
+    if (moves.isEmpty())
+        return out;
+    qsizetype first = 0;
+    for (qint64 at = 0; at < durationMs; at += kSliceMs) {
+        const qint64 middle = at + kSliceMs / 2;
+        while (first < moves.size() && moves[first].atMs < middle - kSetMs)
+            ++first;
+        double sum = 0.0;
+        int n = 0;
+        for (qsizetype i = first; i < moves.size() && moves[i].atMs <= middle + kSetMs; ++i, ++n)
+            sum += moves[i].strength;
+        if (n == 0) // looked at less often: the nearer of the two about it
+            sum = (first >= moves.size() || (first > 0 && middle - moves[first - 1].atMs <
+                                                              moves[first].atMs - middle)
+                       ? moves[first - 1]
+                       : moves[first])
+                      .strength;
+        const double much = sum / std::max(1, n);
+        out.push_back(much < kRest ? -0.5f : float(much));
+    }
+    return out;
+}
+
 const QList<Cutout> &cutouts()
 {
     using Move = title::Cover::Move;
@@ -1831,8 +2051,14 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
     out.songInMs = grid.songInMs;
     out.lengthMs = std::llround(grid.at.last());
     const auto ms = [&](int beat) { return grid.at[std::clamp<int>(beat, 0, grid.at.size() - 1)]; };
-    const QList<Placed> placed = layOut(style, grid, int(usable.size()), dice, best);
+    const bool routine = style.order == Style::Order::Routine;
+    QList<Exercise> exercises =
+        routine ? exercisesOf(usable, int(options.words.lines.size()), 1000) : QList<Exercise>{};
+    const QList<Placed> placed = layOut(style, grid, int(usable.size()), dice, best, exercises);
     QList<int> casting;
+    if (routine)
+        for (const Placed &p : placed)
+            casting.push_back(exercises[p.exercise].source);
     if (style.lights && style.order == Style::Order::Mixed)
         casting = castByLights(sources, usable, int(placed.size()), dice, best);
     if (casting.isEmpty())
@@ -1922,7 +2148,14 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
         yaws.push_back(yaw);
     }
 
-    // Each source's moments for its shots.
+    // Each source's moments for its shots: a routine's best ones, but a clip
+    // with several exercises in it as they come.
+    const auto inOrder = [&](int source) {
+        if (!routine)
+            return style.order != Style::Order::Mixed;
+        return std::count_if(exercises.begin(), exercises.end(),
+                             [&](const Exercise &e) { return e.source == source; }) > 1;
+    };
     QList<qint64> starts(placed.size(), 0);
     for (int source : usable) {
         QList<int> shots;
@@ -1935,11 +2168,11 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
                      views[i] == View::Lights ? Wanted::Lights::Any
                      : style.lights           ? Wanted::Lights::InView
                                               : Wanted::Lights::No,
+                     style.training,
                      std::llround((ms(runs[i].middle) - ms(placed[i].from)) * runs[i].first *
                                   (runs[i].middle < placed[i].to ? 1.0 : 0.0))});
             }
-        const QList<qint64> at =
-            moments(sources[source], wanted, style.order != Style::Order::Mixed, dice, best);
+        const QList<qint64> at = moments(sources[source], wanted, inOrder(source), dice, best);
         for (int k = 0; k < shots.size(); ++k)
             starts[shots[k]] = at[k];
     }
@@ -1952,7 +2185,7 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
         const Cut c = placed[i].step.cut;
         if (c == Cut::Whip || c == Cut::Punch)
             for (int k : {i - 1, i})
-                if (sources[casting[k]].flat ||
+                if ((sources[casting[k]].flat && !(style.training && c == Cut::Punch)) ||
                     ms(placed[k].to) - ms(placed[k].from) < kMinSwungSec * 1000.0)
                     return Cut::Hard;
         return c;
@@ -1963,6 +2196,7 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
         const Placed &p = placed[i];
         const Run &r = runs[i];
         const Source &src = sources[casting[i]];
+        const bool moving = !src.flat || style.training; // the view, or a zoom
         Shot shot;
         shot.source = casting[i];
         shot.inMs = starts[i];
@@ -1993,6 +2227,16 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
             shot.yawDeg = std::remainder(middle.yawDeg, 360.0);
             shot.backYawDeg = shot.yawDeg + 180.0;
         }
+        // Turned to whoever moves.
+        const std::optional<Source::Move> mover =
+            views[i] == View::Mover ? moverIn(src, starts[i], starts[i] + r.spanMs) : std::nullopt;
+        if (mover && src.flat) {
+            shot.focusX = mover->x;
+            shot.focusY = mover->y;
+        } else if (mover) {
+            shot.yawDeg = mover->yawDeg;
+            shot.backYawDeg = shot.yawDeg + 180.0;
+        }
         // `fromMs`: where in the source the keys start, played `speed` times
         // as fast. The face near the middle and large enough to see, whatever
         // the move.
@@ -2012,6 +2256,10 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
                 });
                 return;
             }
+            if (mover && !src.flat)
+                for (MoveKey &k : keys)
+                    if (k.shape == MoveKey::Shape::View)
+                        k.pitchDeg += std::clamp(mover->pitchDeg, -40.0, 40.0);
             if (!shot.face)
                 return;
             for (MoveKey &k : keys)
@@ -2042,12 +2290,15 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
             second.transition.reset();
             if (p.step.freeze)
                 second.look = id(color::look::kBlackWhite);
-            if (p.step.freeze && !src.flat) {
+            if (p.step.freeze && moving) {
                 shot.keys = {viewKey(0.0, 1.1), viewKey((midMs - fromMs) / 1000.0, 1.0)};
-                second.keys = {viewKey(0.0, 0.8), viewKey((toMs - midMs) / 1000.0, 0.68)};
+                // (Someone training is near the camera as it is.)
+                const double close = style.training ? 0.2 : 0.0;
+                second.keys = {viewKey(0.0, 0.8 + close),
+                               viewKey((toMs - midMs) / 1000.0, 0.68 + close)};
                 swing(shot.keys, in, swingSide(i), true);
                 swing(second.keys, after, swingSide(i + 1), false);
-            } else if (!src.flat) {
+            } else if (moving) {
                 shot.keys = {viewKey(0.0, 0.95), viewKey((midMs - fromMs) / 1000.0, 1.2)};
                 second.keys = {viewKey(0.0, 1.2), viewKey((toMs - midMs) / 1000.0, 0.85)};
                 if (p.step.shake)
@@ -2061,7 +2312,7 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
             out.shots.push_back(second);
         } else {
             shot.endMs = std::llround(toMs);
-            if (!src.flat) {
+            if (moving) {
                 shot.keys = bodyKeys(p.step.move, (toMs - fromMs) / 1000.0, i % 2 == 0);
                 if (!p.step.path.isEmpty()) {
                     shot.keys = p.step.path;
@@ -2265,6 +2516,24 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
         for (int i = 0; i < placed.size(); ++i)
             if (placed[i].step.card || placed[i].step.freeze)
                 at.push_back(i);
+        // A routine's: each exercise's own over its first shot.
+        for (const Placed &p : placed) {
+            if (!p.step.names || exercises[p.exercise].line < 0)
+                continue;
+            const QString line = lines[exercises[p.exercise].line];
+            if (cutWords) {
+                letters(ms(p.from), ms(p.to), wrapped(line, lineLetters),
+                        exercises[p.exercise].line);
+                continue;
+            }
+            Title t;
+            t.startMs = std::llround(ms(p.from));
+            t.spanMs = std::llround(ms(p.to)) - t.startMs;
+            t.preset = titlePreset;
+            t.text = line;
+            dress(t, titleY);
+            out.titles.push_back(t);
+        }
         const bool cards = !at.isEmpty() && placed[at.first()].step.card;
         if (cards && !title.isEmpty())
             lines = lines.mid(0, at.size() - 1);
@@ -2284,6 +2553,13 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
                 continue;
             }
             const double fromMs = ms(runs[at[k]].middle);
+            if (cutWords) {
+                // The stopped picture inside the words. One too short for
+                // them to move is only cut out.
+                const double toMs = ms(p.to);
+                letters(fromMs, toMs, text, k, toMs - fromMs >= 450.0 ? cutout->move : Move::None);
+                continue;
+            }
             Title t;
             t.startMs = std::llround(fromMs);
             t.spanMs = std::llround(ms(p.to)) - t.startMs;
@@ -2364,8 +2640,9 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
     }();
 
     // The song's words, from where the opening gives way to the end title.
-    const bool onCards = style.words == Style::Words::Lines || style.words == Style::Words::Rush;
-    if (!onCards && !options.words.words.isEmpty()) {
+    const bool onCards =
+        (style.words == Style::Words::Lines && !routine) || style.words == Style::Words::Rush;
+    if (!onCards && !routine && !options.words.words.isEmpty()) {
         // After the opening, and its title where one is still up.
         const int begin = !style.cutout                  ? std::max(drop, titleEnd)
                           : style.openingWords.isEmpty() ? drop
@@ -2374,15 +2651,22 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
         struct Sung {
             double a, b;
             QString text;
+            int line;
         };
         QList<Sung> sung;
-        const auto word = [&](double a, double b, const QString &text) {
+        const bool small = options.wordsLook == Options::WordsLook::Small ||
+                           (options.wordsLook == Options::WordsLook::Auto && !style.wordsLead);
+        const auto word = [&](double a, double b, const QString &text, int line) {
+            if (small) {
+                sung.push_back({a, b, title::escapeBraces(text), line});
+                return;
+            }
             a = std::max(a, from);
             b = std::min(b, to);
             if (b - a < 100.0)
                 return;
             if (style.words != Style::Words::Single) {
-                sung.push_back({a, b, title::escapeBraces(text).toUpper()});
+                sung.push_back({a, b, title::escapeBraces(text).toUpper(), line});
                 return;
             }
             Title t;
@@ -2396,7 +2680,8 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
         const QList<lyrics::Word> &words = options.words.words;
         if (options.words.timed) {
             for (const lyrics::Word &w : words)
-                word(w.fromMs - double(grid.songInMs), w.toMs - double(grid.songInMs), w.text);
+                word(w.fromMs - double(grid.songInMs), w.toMs - double(grid.songInMs), w.text,
+                     w.line);
         } else {
             // One a beat; two when they wouldn't fit otherwise.
             const int beats = std::max(0, allBeats - 1 - begin);
@@ -2404,8 +2689,47 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
             for (int i = 0; i < words.size() && i < beats * (twice ? 2 : 1); ++i) {
                 const int b = begin + (twice ? i / 2 : i);
                 const double a = ms(b), e = ms(b + 1), half = (a + e) / 2.0;
-                word(twice && i % 2 ? half : a, twice && !(i % 2) ? half : e, words[i].text);
+                word(twice && i % 2 ? half : a, twice && !(i % 2) ? half : e, words[i].text,
+                     words[i].line);
             }
+        }
+        if (small) {
+            // Each line as it is written, up to two rows of it at a time.
+            const int letters = options.aspect < 1.0 ? 26 : 44;
+            for (qsizetype i = 0; i < sung.size();) {
+                // A line too long for that in even parts: no last word alone.
+                QString left;
+                for (qsizetype k = i; k < sung.size() && sung[k].line == sung[i].line; ++k)
+                    left += (k > i ? QStringLiteral(" ") : QString()) + sung[k].text;
+                const auto parts = (wrapped(left, letters).count(QLatin1Char('\n')) + 2) / 2;
+                const auto enough = parts > 1 ? left.size() / parts : left.size() + 1;
+                QString text = sung[i].text;
+                qsizetype n = 1;
+                for (; i + n < sung.size() && sung[i + n].line == sung[i].line &&
+                       text.size() < enough;
+                     ++n) {
+                    const QString more = text + QLatin1Char(' ') + sung[i + n].text;
+                    if (wrapped(more, letters).count(QLatin1Char('\n')) > 1)
+                        break;
+                    text = more;
+                }
+                const double a = std::max(sung[i].a, from), b = std::min(sung[i + n - 1].b, to);
+                i += n;
+                if (b - a < 300.0)
+                    continue;
+                Title t;
+                t.startMs = std::llround(a);
+                t.spanMs = std::llround(b) - t.startMs;
+                t.preset = style.titlePreset;
+                t.text = wrapped(text, letters);
+                t.sung = t.quiet = true;
+                // On an upright frame clear of what the apps lay over its foot.
+                t.y = options.aspect < 1.0 ? 0.77f : 0.88f;
+                t.size = options.aspect < 1.0 ? 0.033f : 0.045f;
+                t.fadeInMs = t.fadeOutMs = std::min<qint64>(120, t.spanMs / 4);
+                out.titles.push_back(t);
+            }
+            sung.clear();
         }
         // A few words at a time, one under the other: up to three, less where
         // the singer stops.
@@ -2549,7 +2873,7 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
         // Two copies in cyan and red, jumping out from under it as it comes.
         const QList<Title> plain = out.titles;
         for (const Title &t : plain) {
-            if (t.cover.on() || t.designed || t.text.isEmpty())
+            if (t.cover.on() || t.designed || t.quiet || t.text.isEmpty())
                 continue;
             constexpr float kJumps[] = {0.022f, -0.014f, 0.008f};
             for (int j = 0; j < 3 && (j + 1) * 100 <= t.spanMs; ++j)

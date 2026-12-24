@@ -3,6 +3,7 @@
 #include "DesignPreview.h"
 #include "DoubleClickToAddList.h"
 #include "InfoTip.h"
+#include "LyricsSyncDialog.h"
 #include "SongPreview.h"
 #include "Theme.h"
 #include "TitleDesign.h"
@@ -24,6 +25,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QScreen>
 #include <QStandardPaths>
 #include <QToolButton>
@@ -232,6 +234,27 @@ CreateVideoDialog::CreateVideoDialog(const QStringList &clips, const QString &so
     m_wordsLabel = new QLabel(tr("Lyri&cs"), this);
     m_wordsLabel->setBuddy(m_words);
 
+    m_syncRow = new QWidget(this);
+    auto *syncLayout = new QHBoxLayout(m_syncRow);
+    syncLayout->setContentsMargins(0, 0, 0, 0);
+    m_syncNote = new QLabel(this);
+    m_syncNote->setObjectName(QStringLiteral("dialogHint"));
+    m_syncNote->setWordWrap(true);
+    auto *sync = new QPushButton(tr("Match to the &song…"), this);
+    sync->setObjectName(QStringLiteral("montageSyncWords"));
+    sync->setAutoDefault(false);
+    sync->setToolTip(tr("Play the song and mark where each line starts"));
+    connect(sync, &QPushButton::clicked, this, &CreateVideoDialog::syncWords);
+    syncLayout->addWidget(m_syncNote, 1);
+    syncLayout->addWidget(sync, 0, Qt::AlignTop);
+    connect(m_words, &QPlainTextEdit::textChanged, this, &CreateVideoDialog::showWordsNote);
+    m_wordsLook = new QComboBox(this);
+    m_wordsLook->setObjectName(QStringLiteral("montageWordsLook"));
+    using Look = montage::Options::WordsLook;
+    m_wordsLook->addItem(tr("The style's"), int(Look::Auto));
+    m_wordsLook->addItem(tr("Small, a line near the foot"), int(Look::Small));
+    m_wordsLook->addItem(tr("Large words"), int(Look::Large));
+
     m_problem = new QLabel(this);
     m_problem->setObjectName(QStringLiteral("montageProblem"));
     m_problem->setWordWrap(true);
@@ -280,10 +303,12 @@ CreateVideoDialog::CreateVideoDialog(const QStringList &clips, const QString &so
     m_textForm = formOf(text);
     m_textForm->addRow(tr("&Title"), m_title);
     m_textForm->addRow(m_wordsLabel, m_wordsRow);
+    m_textForm->addRow(QString(), m_syncRow);
     m_moreText = moreButton(QStringLiteral("montageMoreText"));
     m_textForm->addRow(m_moreText);
     m_textForm->addRow(tr("&End title"), m_endTitle);
     m_textForm->addRow(tr("Text &design"), m_design);
+    m_textForm->addRow(tr("Lyrics loo&k"), m_wordsLook);
     style->addWidget(text);
 
     auto *music = column();
@@ -347,12 +372,17 @@ void CreateVideoDialog::styleChanged()
         m_styleHint->setText(s->toolTip);
         const bool lines = s->words == montage::Style::Words::Lines;
         const bool rush = s->words == montage::Style::Words::Rush;
-        m_wordsLabel->setText(lines ? tr("Te&xt") : tr("Lyri&cs"));
+        const bool routine = s->order == montage::Style::Order::Routine;
+        m_wordsLabel->setText(routine ? tr("Rou&tine") : lines ? tr("Te&xt") : tr("Lyri&cs"));
         m_words->setPlaceholderText(
-            lines  ? tr("One line for each place this style shows text.")
-            : rush ? tr("Words to show between the shots, one at a time, after the title's.")
-                   : tr("Paste the song's words, or open an .lrc or .srt file to have them come "
-                        "just as they are sung. Without times they come one a beat."));
+            routine ? tr("One line for each exercise, in the order of the clips above:\n"
+                         "Squat 4x12\nBench press 4x10\nDeadlift 3x8")
+            : lines ? tr("One line for each place this style shows text.")
+            : rush  ? tr("Words to show between the shots, one at a time, after the title's.")
+                    : tr("Paste the song's words, then match them to the song so that they come "
+                         "as they are sung. An .lrc or .srt file has the times already."));
+        m_wordsLook->setItemText(0, s->wordsLead ? tr("The style's: large words")
+                                                 : tr("The style's: small"));
         m_title->setPlaceholderText(s->yearTitle ? tr("The year, if left empty")
                                                  : tr("e.g. SUNDAY RIDE"));
         const titledesign::Info *d = titledesign::find(s->design);
@@ -408,6 +438,8 @@ void CreateVideoDialog::showMore()
     m_textForm->setRowVisible(m_wordsRow, text || (s && s->words != montage::Style::Words::Single));
     m_textForm->setRowVisible(m_endTitle, text);
     m_textForm->setRowVisible(m_design, text);
+    m_textForm->setRowVisible(m_wordsLook, text && sings());
+    showWordsNote();
     m_lengthForm->setRowVisible(m_songFrom, length);
     m_lengthForm->setRowVisible(m_facing, length);
 }
@@ -445,6 +477,48 @@ void CreateVideoDialog::findWords()
             m_words->setPlainText(text);
             return;
         }
+}
+
+bool CreateVideoDialog::sings() const
+{
+    using Words = montage::Style::Words;
+    const montage::Style *s = montage::findStyle(styleId());
+    return s && s->words != Words::Lines && s->words != Words::Rush;
+}
+
+void CreateVideoDialog::showWordsNote()
+{
+    const lyrics::Lyrics words = lyrics::parse(m_words->toPlainText());
+    m_syncNote->setText(words.timed ? tr("These lyrics have their times.")
+                                    : tr("These lyrics have no times yet, so they won't match "
+                                         "what is sung."));
+    m_textForm->setRowVisible(m_syncRow, sings() && !words.words.isEmpty() &&
+                                             !m_song->currentData().toString().isEmpty() &&
+                                             m_textForm->isRowVisible(m_wordsRow));
+}
+
+void CreateVideoDialog::syncWords()
+{
+    m_listen->stop();
+    const QString song = m_song->currentData().toString();
+    const QString before = m_words->toPlainText();
+    LyricsSyncDialog dlg(song, before, request().options, this);
+    if (dlg.exec() != QDialog::Accepted)
+        return;
+    const QString timed = dlg.words();
+    m_words->setPlainText(timed);
+    // For the next video to this song (findWords). A file that says something
+    // else is the user's own and stays.
+    const QFileInfo at(song);
+    const QString path =
+        at.absolutePath() + QLatin1Char('/') + at.completeBaseName() + QStringLiteral(".lrc");
+    if (QFileInfo::exists(path) && textOf(path).trimmed() != before.trimmed())
+        return;
+    QSaveFile file(path);
+    if (file.open(QIODevice::WriteOnly)) {
+        file.write(timed.toUtf8());
+        file.commit();
+    }
 }
 
 void CreateVideoDialog::pickWords()
@@ -545,6 +619,7 @@ void CreateVideoDialog::listSongs()
 void CreateVideoDialog::songChanged()
 {
     findWords();
+    showWordsNote();
     m_listen->setSong(m_song->currentData().toString());
     // A time in one song means nothing in another.
     m_songFrom->clear();
@@ -599,6 +674,7 @@ montageproject::Request CreateVideoDialog::request() const
     r.options.title = m_title->text();
     r.options.endTitle = m_endTitle->text();
     r.options.design = m_design->currentData().toString();
+    r.options.wordsLook = montage::Options::WordsLook(m_wordsLook->currentData().toInt());
     r.words = m_words->toPlainText();
     r.options.words = lyrics::parse(r.words);
     return r;
@@ -633,9 +709,11 @@ void CreateVideoDialog::setRequest(const montageproject::Request &r)
     m_title->setText(r.options.title);
     m_endTitle->setText(r.options.endTitle);
     pick(m_design, r.options.design);
+    pick(m_wordsLook, int(r.options.wordsLook));
     m_words->setPlainText(r.words);
     // Nothing that was set stays out of sight.
-    if (!r.options.endTitle.isEmpty() || !r.options.design.isEmpty() || !r.words.isEmpty())
+    if (!r.options.endTitle.isEmpty() || !r.options.design.isEmpty() || !r.words.isEmpty() ||
+        r.options.wordsLook != montage::Options::WordsLook::Auto)
         m_moreText->setProperty("open", true);
     if (r.options.songFromMs >= 0 || r.facing != montageproject::Facing::Auto)
         m_moreLength->setProperty("open", true);

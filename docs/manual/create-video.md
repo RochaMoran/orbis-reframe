@@ -31,7 +31,7 @@ clips and the project you had open stay as they are.
    the design it will have. **More options** has the **End title**, the
    [**Text design**](#text-designs) and the **Lyrics**, which show by
    themselves for a style made around words.
-5. Pick the **Music**, the **Length** and the **Shape** (vertical for Reels,
+5. Pick the **Music**, the **Length** (15 seconds to 3 minutes) and the **Shape** (vertical for Reels,
    TikTok and Shorts, horizontal for YouTube, or square). **More options**
    has **Song start**, [which part of the song](#music) plays, and
    **Camera**, which way is ahead.
@@ -249,6 +249,11 @@ a fair, a town in the distance, fireworks. Clips and moments with the most of
 them are used the most, and the view turns to them and follows as they go by.
 Many small lights count for more than one bright street lamp, coloured ones
 for more than white, and those behind the rider for less.
+
+The longer the video, the more of your clips it goes round, those with fewer
+lights too, and the further apart it takes the moments of each. A scene comes
+back only when the clips have no other: half an hour of clips is enough for
+a minute of video.
 
 It can't tell a Christmas tree from a shop's sign. By day, or in clips with no
 lights, these styles show the road. Looking through many clips takes a few

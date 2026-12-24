@@ -9,6 +9,7 @@
 #include "MotionTelemetry.h"
 #include "Templates.h"
 
+#include <QMap>
 #include <QSet>
 
 using namespace montage;
@@ -685,6 +686,38 @@ void testLights()
             CHECK(hi - lo < 200.0);
         }
         CHECK(lit * 5 > p.lengthMs * 2 && best * 2 > lit && faces * 4 < p.lengthMs);
+    }
+    // A long one goes round all the clips, dimmer ones too, and hardly shows
+    // the same scene of one twice.
+    QList<Source> many = clips(8);
+    for (int i = 0; i < many.size(); ++i) {
+        many[i].durationMs = 180000;
+        many[i].energy = many[i].energy + many[i].energy + many[i].energy;
+        look(many[i], [&](qint64) { return Seen{{100.0, 5.0, i == 0 ? 1.0 : 0.3, 10.0}}; });
+    }
+    for (const char *id : {"light-show", "christmas", "night-lights"}) {
+        Options o;
+        o.style = QString::fromLatin1(id);
+        o.lengthMs = 60000;
+        const Plan p = plan(many, song, o);
+        checkPlan(p, many, song, id);
+        QMap<int, QList<qint64>> from;
+        for (const Shot &s : p.shots)
+            if (!s.follows) // (braking and going on is one shot to the eye)
+                from[s.source].push_back(s.inMs);
+        int again = 0;
+        qsizetype most = 0;
+        for (QList<qint64> &in : from) {
+            std::sort(in.begin(), in.end());
+            most = std::max(most, in.size());
+            for (qsizetype i = 1; i < in.size(); ++i)
+                again += in[i] - in[i - 1] < 6000;
+        }
+        std::printf("      %s, a minute: %d shots, %d clips, %d from one, %d again\n", id,
+                    int(p.shots.size()), int(from.size()), int(most), again);
+        CHECK(from.size() == many.size());
+        CHECK(most * 10 <= p.shots.size() * 4);
+        CHECK(again * 10 <= p.shots.size());
     }
     // No lights seen, or not looked for: the road, and nothing breaks.
     Options o;

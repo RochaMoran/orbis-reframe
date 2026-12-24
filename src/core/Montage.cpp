@@ -1214,6 +1214,8 @@ constexpr double kRepsCount = 3.0;
 constexpr double kLeastLit = 0.1;
 // This much later the vehicle has other lights around it.
 constexpr double kSameSceneMs = 8000.0;
+// How much worse a shot is for being in a scene shown already.
+constexpr double kSceneAgain = 2.5;
 // How near a shot a look for lights still tells what is in it.
 constexpr qint64 kLitNearMs = 1500;
 // The same lights a moment later are at most this far from where they were.
@@ -1501,6 +1503,12 @@ QList<qint64> moments(const Source &s, const QList<Wanted> &shots, bool inOrder,
     const Scores scores(s);
     const int count = int(shots.size());
     QList<qint64> out(count, -1);
+    // How long a scene is: longer where a long clip has few shots to give.
+    qint64 used = 0;
+    for (const Wanted &w : shots)
+        used += w.spanMs;
+    const double scene =
+        std::clamp(0.7 * double(s.durationMs - used) / std::max(1, count), kSameSceneMs, 25000.0);
     // Those turned to lights choose first: there are only so many.
     QList<int> turns(count);
     std::iota(turns.begin(), turns.end(), 0);
@@ -1521,13 +1529,13 @@ QList<qint64> moments(const Source &s, const QList<Wanted> &shots, bool inOrder,
         QList<Candidate> all;
         for (qint64 at = from; at <= to; at += kSliceMs) {
             double score = scores.of(at, shots[k]) + taste[at / kTasteMs] + 0.05 * dice.unit();
-            // The same lights again, moments later, only for want of others.
-            if (shots[k].lights == Wanted::Lights::Any)
+            // The same scene again, moments later, only for want of others.
+            if (shots[k].lights != Wanted::Lights::No)
                 for (int o = 0; o < count; ++o)
-                    if (out[o] >= 0 && shots[o].lights == Wanted::Lights::Any) {
+                    if (out[o] >= 0) {
                         const qint64 gap =
                             std::max(out[o] - at - span, at - out[o] - shots[o].spanMs);
-                        score -= std::clamp(1.0 - double(gap) / kSameSceneMs, 0.0, 1.0);
+                        score -= kSceneAgain * std::clamp(1.0 - double(gap) / scene, 0.0, 1.0);
                     }
             all.push_back({at, score});
         }
@@ -1608,18 +1616,20 @@ QList<int> cast(const Style &style, const QList<Source> &sources, const QList<in
     return out;
 }
 
-// ... for a style made for lights: each clip as often as it has moments with
-// lights among the best of all, and no two of one clip in a row if there is
-// another. Empty when hardly any were seen.
+// ... for a style made for lights: the clips by the scenes with lights in
+// them, the best first, each scene of a clip worth less than the one before so
+// that a long video goes round all of them; and no two shots of one clip in a
+// row if there is another. Empty when hardly any lights were seen.
 QList<int> castByLights(const QList<Source> &sources, const QList<int> &usable, int shots,
                         Dice &dice, bool best)
 {
-    constexpr qint64 kApartMs = 6000;
-    struct Peak {
-        double worth;
+    struct Clip {
         int source;
+        QList<double> scenes; // what each is worth, the best first
+        int shots = 0;
     };
-    QList<Peak> peaks;
+    QList<Clip> lit;
+    double top = 0.0;
     for (int i : usable) {
         struct Moment {
             qint64 atMs;
@@ -1633,45 +1643,59 @@ QList<int> castByLights(const QList<Source> &sources, const QList<int> &usable, 
         std::stable_sort(all.begin(), all.end(),
                          [](const Moment &a, const Moment &b) { return a.worth > b.worth; });
         for (const Moment &m : all)
-            if (std::none_of(kept.begin(), kept.end(),
-                             [&](const Moment &k) { return std::abs(k.atMs - m.atMs) < kApartMs; }))
+            if (std::none_of(kept.begin(), kept.end(), [&](const Moment &k) {
+                    return double(std::abs(k.atMs - m.atMs)) < kSameSceneMs;
+                }))
                 kept.push_back(m);
+        Clip c{i, {}};
         for (const Moment &m : kept)
-            peaks.push_back({m.worth * (1.0 + (best ? 0.15 : 0.5) * dice.unit()), i});
-    }
-    if (peaks.isEmpty())
-        return {};
-    std::stable_sort(peaks.begin(), peaks.end(),
-                     [](const Peak &a, const Peak &b) { return a.worth > b.worth; });
-    // Next to a sky full of lights a street lamp is nothing: only what comes
-    // near the best, from two clips at least.
-    constexpr double kNearBest = 0.35;
-    QList<int> lit;
-    qsizetype kept = 0;
-    for (; kept < peaks.size(); ++kept) {
-        if (lit.size() >= 2 && peaks[kept].worth < kNearBest * peaks.first().worth)
-            break;
-        if (!lit.contains(peaks[kept].source))
-            lit.push_back(peaks[kept].source);
-    }
-    peaks.resize(kept);
-    const int most =
-        std::max(int(std::ceil(double(shots) / double(lit.size()))), int(std::ceil(0.4 * shots)));
-    QHash<int, int> left;
-    int given = 0;
-    for (const Peak &p : peaks)
-        if (given < shots && left.value(p.source) < most) {
-            ++left[p.source];
-            ++given;
+            c.scenes.push_back(m.worth * (1.0 + (best ? 0.15 : 0.5) * dice.unit()));
+        std::sort(c.scenes.begin(), c.scenes.end(), std::greater<>());
+        if (!c.scenes.isEmpty()) {
+            top = std::max(top, c.scenes.first());
+            lit.push_back(c);
         }
-    // Fewer moments than shots: again from the best clips.
-    for (int k = 0; given < shots; ++k, ++given)
-        ++left[lit[k % lit.size()]];
+    }
+    if (lit.isEmpty())
+        return {};
+    // Next to a sky full of lights a street lamp is nothing: the best clips
+    // only, two at least, and more of them the more shots there are to fill.
+    std::stable_sort(lit.begin(), lit.end(), [](const Clip &a, const Clip &b) {
+        return a.scenes.first() > b.scenes.first();
+    });
+    constexpr double kNearBest = 0.35;
+    constexpr int kShotsEach = 4;
+    const qsizetype enough = std::max<qsizetype>(2, (shots + kShotsEach - 1) / kShotsEach);
+    for (qsizetype i = lit.size() - 1; i >= enough; --i)
+        if (lit[i].scenes.first() < kNearBest * top)
+            lit.removeAt(i);
+    constexpr double kNextScene = 0.8; // what a clip's next is worth to its last
+    constexpr double kSeenScene = 0.2; // ... with all of its scenes shown
+    for (int given = 0; given < shots; ++given) {
+        Clip *pick = nullptr;
+        double most = 0.0;
+        for (Clip &c : lit) {
+            const bool fresh = c.shots < c.scenes.size();
+            const double worth = (fresh ? c.scenes[c.shots] : kSeenScene * c.scenes.last()) *
+                                 std::pow(kNextScene, c.shots);
+            if (!pick || worth > most) {
+                pick = &c;
+                most = worth;
+            }
+        }
+        ++pick->shots;
+    }
+    QHash<int, int> left;
+    QList<int> from;
+    for (const Clip &c : lit) {
+        left[c.source] = c.shots;
+        from.push_back(c.source);
+    }
     QList<int> out;
     while (out.size() < shots) {
         int pick = -1;
         double top = 0.0;
-        for (int i : lit) {
+        for (int i : from) {
             if (left[i] <= 0 || (!out.isEmpty() && out.last() == i))
                 continue;
             const double v = left[i] + 0.9 * dice.unit();

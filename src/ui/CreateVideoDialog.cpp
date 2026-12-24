@@ -181,9 +181,11 @@ CreateVideoDialog::CreateVideoDialog(const QStringList &clips, const QString &so
 
     m_length = new QComboBox(this);
     m_length->setObjectName(QStringLiteral("montageLength"));
-    for (int s : {15, 30, 60, 90})
+    for (int s : {15, 20, 30, 45, 60, 75, 90})
         m_length->addItem(tr("%1 seconds").arg(s), s * 1000);
-    m_length->setCurrentIndex(1);
+    for (int m : {2, 3})
+        m_length->addItem(tr("%1 minutes").arg(m), m * 60000);
+    m_length->setCurrentIndex(m_length->findData(30000));
     m_shape = new QComboBox(this);
     m_shape->setObjectName(QStringLiteral("montageShape"));
     m_shape->addItem(tr("Vertical 9:16 (Reels, TikTok, Shorts)"),

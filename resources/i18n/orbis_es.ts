@@ -706,6 +706,10 @@ Necesitan ONNX Runtime (en Debian: sudo apt install %2) y el modelo DeepFilterNe
         <translation>%1 segundos</translation>
     </message>
     <message>
+        <source>%1 minutes</source>
+        <translation>%1 minutos</translation>
+    </message>
+    <message>
         <source>Vertical 9:16 (Reels, TikTok, Shorts)</source>
         <translation>Vertical 9:16 (Reels, TikTok, Shorts)</translation>
     </message>

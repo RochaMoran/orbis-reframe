@@ -11,6 +11,7 @@ clips and the project you had open stay as they are.
 - [Text designs](#text-designs)
 - [How it picks the moments](#how-it-picks-the-moments)
 - [Faces](#faces)
+- [Lights](#lights)
 - [Music](#music)
 - [Good to know](#good-to-know)
 
@@ -60,7 +61,8 @@ text design in its list for the same.
 | **Colour Burst** | Fast shots in black and white that burst into full colour on the beat |
 | **Spin Out** | Planets, rolls and spins thrown in between racing shots |
 | **Night Lights** | For clips filmed in the dark: lamps, signs and headlights come out bright and race past in streaks, soft lights drift behind the title, *Night lights* |
-| **Christmas** | Snow falls over everything in a *Golden glow*, with a string of lights blinking on the beat and small planets like snow globes |
+| **Light Show** | *Velocity* for the lights: races along and brakes on the beat turned to strings of bulbs, lit trees, a fair or fireworks, and follows them; the rider only now and then, *Night lights* |
+| **Christmas** | Snow falls over everything in a *Golden glow*, with a string of lights blinking on the beat and small planets like snow globes. Turns to the decorations more than to the rider |
 | **Beat Drop** | Builds up behind the title's letters, cuts to black and bursts into fast cuts where the music gets going |
 | **Glitch Hype** | Huge words that jump apart in cyan and red, a shaking view, hard cuts, *Black & White*. Shows the song's words too |
 | **Year Recap** | Opens with your video inside the year (or your title), then goes through the clips in order, with the name of each new month |
@@ -121,9 +123,9 @@ The numbers and words cut out of the opening of *Countdown*, *Lyric Ride*,
 Short titles come out largest. Every one is an ordinary title: change its
 text, colours or design in the [Overlay tab](titles.md#designs).
 
-*Night Lights* and *Christmas* also take dark shots, as long as something
-shines in them or the sky still has some light; the other styles pass those over. Neither can tell a street of
-lamps from a lit room, so pick clips with lights in them.
+*Night Lights*, *Light Show* and *Christmas* look for [lights](#lights) and
+turn to them. They also take dark shots, as long as something shines in them
+or the sky still has some light; the other styles pass those over.
 
 The snow, the string of lights and the soft lights are clips of their own on
 the **Scenery** tracks: delete, move or shorten them there. A project with
@@ -167,8 +169,8 @@ version** gives another.
 It goes by the camera's motion sensor: corners, braking and accelerating count, and
 standing still doesn't. A [highlight mark](timeline.md) set on the camera
 while filming counts most. It then looks at each shot it chose, and takes
-another where the picture is dark or the lens was covered. It doesn't know what is in the picture -- a view
-worth showing or a face -- so look the result over and swap what doesn't
+another where the picture is dark or the lens was covered. Apart from [faces](#faces) and
+[lights](#lights) it doesn't know what is in the picture, so look the result over and swap what doesn't
 work: move the clip's trims to another moment, or delete it.
 
 The road and the rider are told apart by the way the vehicle travels, also
@@ -184,6 +186,19 @@ along the road instead. The search looks at a few moments of each clip, on
 your computer only, and doesn't know who anyone is. A closed dark visor, a face
 in deep shade or one far away isn't found: turn that shot yourself with its
 [keyframes](reframing.md).
+
+## Lights
+
+*Night Lights*, *Light Show* and *Christmas* look for the lights in every
+clip, all round it and every few seconds: strings of bulbs, lit trees, signs,
+a fair, a town in the distance, fireworks. Clips and moments with the most of
+them are used the most, and the view turns to them and follows as they go by.
+Many small lights count for more than one bright street lamp, coloured ones
+for more than white, and those behind the rider for less.
+
+It can't tell a Christmas tree from a shop's sign. By day, or in clips with no
+lights, these styles show the road. Looking through many clips takes a few
+minutes.
 
 ## Music
 

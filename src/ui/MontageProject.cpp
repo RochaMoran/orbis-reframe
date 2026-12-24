@@ -1,5 +1,6 @@
 #include "MontageProject.h"
 
+#include "LightSpots.h"
 #include "MediaProbe.h"
 #include "PrivacyBlur.h"
 #include "ReframeExportController.h"
@@ -12,12 +13,12 @@
 #include "../export/ReframeRenderer.h"
 #include "../track/FaceDetector.h"
 #include "../track/TrackGeometry.h"
-#include <NativeStitchSource.h>
-#include <VulkanHwDevice.h>
 #endif
 #include "../core/Project.h"
 #include "../core/Timeline.h"
 
+#include <NativeStitchSource.h>
+#include <VulkanHwDevice.h>
 #include <orbis-core/audio/Beats.h>
 
 #include <QCoreApplication>
@@ -279,57 +280,73 @@ Still stillRenderer(const renderjobs::Tracks &tracks)
     };
 }
 
-FindFace faceFinder(const renderjobs::Tracks &tracks)
+namespace {
+
+// A clip's whole sphere at a moment, and how to steady it: the last clip asked
+// for stays open.
+class Spheres {
+public:
+    explicit Spheres(const renderjobs::Tracks &tracks)
+        : m_tracks(tracks)
+    {
+    }
+    // An empty frame when it can't be read. `stab`: ReframeView::stab.
+    stitch::Frame at(const ClipItem &clip, qint64 sourceMs, float stab[9])
+    {
+        if (m_path != clip.sourcePath || m_mode != clip.stabilization.mode) {
+            m_source.reset();
+            m_path = clip.sourcePath;
+            m_mode = clip.stabilization.mode;
+            const Timeline none;
+            const PrivacyBlur privacy;
+            m_job = renderjobs::clipJob(clip, none, privacy, m_tracks);
+            m_job.buildStab();
+            stitch::PreviewStitchConfig config;
+            config.width = 1920;
+            config.height = 960;
+            config.lensGuard = m_job.lensGuard;
+            config.lensCalibration = m_job.lensCalibration;
+            auto source = std::make_unique<stitch::NativeStitchSource>();
+            if (source->Open(clip.sourcePath.toStdString(), config))
+                m_source = std::move(source);
+        }
+        if (!m_source)
+            return {};
+        stitch::Frame frame = m_source->GetFrame(sourceMs);
+        float m[3][3] = {{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}};
+        if (m_job.stab)
+            m_job.stab->correctionMatrix(double(frame.timestamp_us) * 1e-6, m);
+        std::copy(&m[0][0], &m[0][0] + 9, stab);
+        return frame;
+    }
+
+private:
+    renderjobs::Tracks m_tracks;
+    QString m_path; // the clip `m_source` has open, steadied by `m_mode`
+    orbiscore::StabMode m_mode = orbiscore::StabMode::Off;
+    std::unique_ptr<stitch::NativeStitchSource> m_source;
+    ReframeExportController::ClipJob m_job;
+};
+
+FindFace faceFinder([[maybe_unused]] const std::shared_ptr<Spheres> &spheres)
 {
 #ifdef ORBIS_REFRAME_HAVE_FACES
-    struct State {
-        track::FaceDetector detector;
-        QString path; // the clip `source` has open, steadied by `mode`
-        orbiscore::StabMode mode = orbiscore::StabMode::Off;
-        std::unique_ptr<stitch::NativeStitchSource> source;
-        ReframeExportController::ClipJob job;
-    };
-    const auto state = std::make_shared<State>();
-    if (!state->detector.ready())
+    const auto detector = std::make_shared<track::FaceDetector>();
+    if (!detector->ready())
         return {};
-    return [tracks, state](const ClipItem &clip,
-                           qint64 sourceMs) -> std::optional<montage::Source::Face> {
+    return [spheres, detector](const ClipItem &clip,
+                               qint64 sourceMs) -> std::optional<montage::Source::Face> {
         constexpr int kSide = track::FaceDetector::kSide;
         constexpr double kFov = std::numbers::pi / 2.0;
         // Smaller ones are people going by.
         constexpr double kLeastDeg = 8.0;
         const core::GpuJobScope gpuJob;
-        State &s = *state;
-        if (s.path != clip.sourcePath || s.mode != clip.stabilization.mode) {
-            s.source.reset();
-            s.path = clip.sourcePath;
-            s.mode = clip.stabilization.mode;
-            const Timeline none;
-            const PrivacyBlur privacy;
-            s.job = renderjobs::clipJob(clip, none, privacy, tracks);
-            s.job.buildStab();
-            stitch::PreviewStitchConfig config;
-            config.width = 1920;
-            config.height = 960;
-            config.lensGuard = s.job.lensGuard;
-            config.lensCalibration = s.job.lensCalibration;
-            auto source = std::make_unique<stitch::NativeStitchSource>();
-            if (source->Open(clip.sourcePath.toStdString(), config))
-                s.source = std::move(source);
-        }
-        if (!s.source)
-            return std::nullopt;
-        const stitch::Frame frame = s.source->GetFrame(sourceMs);
-        if (frame.rgba.empty())
-            return std::nullopt;
         exportpipe::ReframeView view;
         view.pose.fov = view::fovFor(kFov, 0.0, 1.0);
         view.pose.distortion = 0.0f;
-        if (s.job.stab) {
-            float m[3][3];
-            s.job.stab->correctionMatrix(double(frame.timestamp_us) * 1e-6, m);
-            std::copy(&m[0][0], &m[0][0] + 9, view.stab);
-        }
+        const stitch::Frame frame = spheres->at(clip, sourceMs, view.stab);
+        if (frame.rgba.empty())
+            return std::nullopt;
         montage::Source::Face out;
         out.atMs = sourceMs;
         std::vector<uint8_t> picture(size_t(kSide) * kSide * 4);
@@ -339,7 +356,7 @@ FindFace faceFinder(const renderjobs::Tracks &tracks)
             view.pose.yaw = float(i * std::numbers::pi / 3.0);
             exportpipe::RenderRectilinear(frame.rgba.data(), frame.width, frame.height,
                                           picture.data(), kSide, kSide, view);
-            for (const track::FaceBox &b : s.detector.find(picture.data())) {
+            for (const track::FaceBox &b : detector->find(picture.data())) {
                 const auto at = [&](double x, double y) {
                     return track::viewPointToStab(x / kSide, y / kSide, view.pose.yaw, 0.0, 0.0,
                                                   kFov, 0.0, 1.0);
@@ -360,14 +377,32 @@ FindFace faceFinder(const renderjobs::Tracks &tracks)
         return out;
     };
 #else
-    (void)tracks;
     return {};
 #endif
 }
 
-bool review(Media &media, const Request &request, const Still &still,
-            const std::function<bool(const QString &, double)> &progress, const FindFace &face)
+} // namespace
+
+Finders finders(const renderjobs::Tracks &tracks)
 {
+    const auto spheres = std::make_shared<Spheres>(tracks);
+    return {faceFinder(spheres),
+            [spheres](const ClipItem &clip,
+                      qint64 sourceMs) -> std::optional<montage::Source::LightLook> {
+                const core::GpuJobScope gpuJob;
+                float stab[9];
+                const stitch::Frame frame = spheres->at(clip, sourceMs, stab);
+                if (frame.rgba.empty())
+                    return std::nullopt;
+                return montage::Source::LightLook{
+                    sourceMs, lightspots::find(frame.rgba.data(), frame.width, frame.height, stab)};
+            }};
+}
+
+bool review(Media &media, const Request &request, const Still &still,
+            const std::function<bool(const QString &, double)> &progress, const Finders &find)
+{
+    const FindFace &face = find.face;
     // Moments of a clip looked at for faces, and how near one of them the
     // middle of a shot counts as looked at.
     constexpr int kFaceLooks = 6, kMostFaceLooks = 16;
@@ -418,10 +453,43 @@ bool review(Media &media, const Request &request, const Still &still,
         for (Media::File &f : media.files)
             if (!f.source.flat && f.source.durationMs >= montage::kMinSourceMs && !lookFor(f))
                 return false;
-    constexpr int kRounds = 12;
-    const bool upright = request.output.height > request.output.width;
     const montage::Style *style = montage::findStyle(request.options.style);
     const bool lights = style && style->lights;
+    // Lights go by in seconds, so they are looked for closely, once each clip
+    // is steadied as it will be; and again over each shot of some.
+    constexpr qint64 kLightsEveryMs = 4000;
+    constexpr int kMostLightLooks = 50;
+    constexpr qint64 kLitLookedMs = 400;
+    const auto lookAt = [&](Media::File &f, const ClipItem &clip, qint64 atMs) {
+        QList<montage::Source::LightLook> &have = f.source.lights;
+        const auto look = find.lights(clip, atMs);
+        have.insert(std::upper_bound(have.begin(), have.end(), atMs,
+                                     [](qint64 ms, const auto &l) { return ms < l.atMs; }),
+                    look ? *look : montage::Source::LightLook{atMs, {}});
+    };
+    if (lights && find.lights)
+        for (Media::File &f : media.files) {
+            if (f.source.flat || f.source.durationMs < montage::kMinSourceMs)
+                continue;
+            Media one;
+            one.files = {f};
+            Project trial;
+            if (!build(trial, one, request))
+                continue;
+            const ClipItem clip = trial.timeline()->clipAt(0);
+            f.source.lights.clear();
+            const int looks =
+                std::clamp(int(f.source.durationMs / kLightsEveryMs), 1, kMostLightLooks);
+            for (int k = 0; k < looks; ++k) {
+                if (!progress(
+                        tr("Looking for lights in %1…").arg(QFileInfo(f.item.path).fileName()),
+                        double(k) / looks))
+                    return false;
+                lookAt(f, clip, f.source.durationMs * (2 * k + 1) / (2 * looks));
+            }
+        }
+    constexpr int kRounds = 12;
+    const bool upright = request.output.height > request.output.width;
     const int width = upright ? 144 : 256, height = upright ? 256 : 144;
     QSet<QString> seen;
     QHash<QString, int> good;
@@ -446,6 +514,31 @@ bool review(Media &media, const Request &request, const Still &still,
         if (changed)
             continue; // other shots now
         const QList<montage::Shot> shots = planOf(media, request).shots;
+        // Where a shot's lights are at both ends of it and between, a clip at
+        // a time: opening one takes longer than looking.
+        if (lights && find.lights)
+            for (Media::File &f : media.files)
+                for (int i = 0; i < std::min(t.count(), int(shots.size())); ++i) {
+                    const ClipItem &c = t.clipAt(i);
+                    if (!shots[i].lit || c.sourcePath != f.item.path)
+                        continue;
+                    for (double part : {0.0, 0.5, 1.0}) {
+                        const qint64 atMs = std::min(
+                            c.trimInMs + std::llround(part * double(c.trimmedDurationMs())),
+                            f.source.durationMs - 100);
+                        if (std::any_of(f.source.lights.begin(), f.source.lights.end(),
+                                        [&](const montage::Source::LightLook &l) {
+                                            return std::abs(l.atMs - atMs) < kLitLookedMs;
+                                        }))
+                            continue;
+                        if (!progress(tr("Checking the shots…"), double(round) / kRounds))
+                            return false;
+                        lookAt(f, c, atMs);
+                        changed = true;
+                    }
+                }
+        if (changed)
+            continue;
         for (int i = 0; i < t.count(); ++i) {
             if (!progress(tr("Checking the shots…"), (round + double(i) / t.count()) / kRounds))
                 return false;

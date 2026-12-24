@@ -19,6 +19,7 @@
 #include "ClipMeasurements.h"
 #include "ClipMetadata.h"
 #include "GpuSetting.h"
+#include "LightSpots.h"
 #include "MainWindow.h"
 #include "MediaImporter.h"
 #include "MediaRemoval.h"
@@ -78,6 +79,7 @@
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QMessageBox>
+#include <QPainter>
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QProgressDialog>
@@ -5744,6 +5746,39 @@ void testCreateVideo(const Ctx &c)
         for (int x = 10; x < 18; ++x)
             view.setPixelColor(x, y, QColor(255, 220, 150));
     CHECK(montageproject::worthSeeing(view, true) && !montageproject::worthSeeing(view));
+    // Where the lights are: a net of bulbs, not a lit wall, a lamp, or what
+    // shines on the ground; steadied, where they then are.
+    {
+        QImage night(1440, 720, QImage::Format_RGBA8888);
+        night.fill(QColor(8, 8, 12));
+        const auto spot = [&](double yaw, double pitch, int px, QColor colour) {
+            QPainter p(&night);
+            p.fillRect(
+                QRect(int((0.5 - yaw / 360.0) * 1440), int((0.5 - pitch / 180.0) * 720), px, px),
+                colour);
+        };
+        const float level[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+        const auto found = [&](const float *stab) {
+            return lightspots::find(night.constBits(), night.width(), night.height(), stab);
+        };
+        CHECK(found(level).isEmpty());
+        spot(-90.0, 30.0, 120, QColor(200, 200, 190)); // a wall
+        spot(170.0, 20.0, 6, QColor(255, 255, 255));
+        for (int i = 0; i < 40; ++i)
+            spot(20.0 + 4.0 * (i % 8), -20.0 - 5.0 * (i / 8), 2, QColor(255, 200, 120));
+        CHECK(found(level).isEmpty());
+        for (int i = 0; i < 80; ++i)
+            spot(60.0 - 4.0 * (i % 10), 45.0 - 4.0 * (i / 10), 2, QColor(255, 200, 120));
+        const auto lights = found(level);
+        CHECK(lights.size() == 1 && lights[0].strength > 0.5 &&
+              std::abs(lights[0].yawDeg - 41.0) < 6.0 && std::abs(lights[0].pitchDeg - 31.0) < 6.0);
+        // The camera turned round by 90 degrees.
+        const float turned[9] = {0, 0, 1, 0, 1, 0, -1, 0, 0};
+        const auto after = found(turned);
+        CHECK(after.size() == 1 && !lights.isEmpty() &&
+              std::abs(std::abs(std::remainder(after[0].yawDeg - lights[0].yawDeg, 360.0)) - 90.0) <
+                  2.0);
+    }
 
     // A folder's videos: its own, or those below it when it has none.
     const QDir card(QDir(c.dir).filePath(QStringLiteral("card")));

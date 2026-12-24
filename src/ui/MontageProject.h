@@ -95,11 +95,20 @@ using Still = std::function<QImage(const ClipItem &clip, qint64 sourceMs, int wi
 // steadied as `still`; none when the frame can't be read.
 using FindFace =
     std::function<std::optional<montage::Source::Face>(const ClipItem &clip, qint64 sourceMs)>;
-// With `face`, also looks for faces through each clip used, and at the moment
-// of each shot of one.
+// The groups of lights all round it in the dark (montage::Source::lights),
+// steadied likewise; none when the frame can't be read.
+using FindLights =
+    std::function<std::optional<montage::Source::LightLook>(const ClipItem &clip, qint64 sourceMs)>;
+struct Finders {
+    FindFace face;
+    FindLights lights;
+};
+// With `find.face`, also looks for faces through each clip used, and at the
+// moment of each shot of one; with `find.lights`, for a style made for them,
+// for lights through every clip and over each shot of some.
 bool review(Media &media, const Request &request, const Still &still,
             const std::function<bool(const QString &label, double fraction)> &progress,
-            const FindFace &face = {});
+            const Finders &find = {});
 // Whether `picture` is worth showing: not nearly all dark, nor all one tone.
 // With `lights` (montage::Style::lights) a dark one is, if something shines
 // in it or there is at least a dusk's light.
@@ -107,9 +116,9 @@ bool worthSeeing(const QImage &picture, bool lights = false);
 // The app's `still`, on the graphics card: steadied as the video will be, from
 // the files' IMU tracks (`tracks`), each file's stabilizer built once.
 Still stillRenderer(const renderjobs::Tracks &tracks);
-// The app's `face`; empty when this build has no face detector or its model
-// is missing. One thread at a time.
-FindFace faceFinder(const renderjobs::Tracks &tracks);
+// The app's `find`; without `face` when this build has no face detector or its
+// model is missing. One thread at a time.
+Finders finders(const renderjobs::Tracks &tracks);
 
 // Puts a video made from `media` on `project`, which is new and empty. False
 // when no file is long enough to use. `stitch` gives a file's stitch

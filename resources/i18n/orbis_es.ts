@@ -6730,12 +6730,20 @@ Instala el controlador Vulkan de la tarjeta y reinicia el equipo. Con una tarjet
         <translation>Para la noche: farolas, letreros y faros salen brillantes y pasan en estelas, con el título escrito con luz.</translation>
     </message>
     <message>
+        <source>Light Show</source>
+        <translation>Light Show</translation>
+    </message>
+    <message>
+        <source>Velocity for the lights: races along and brakes on the beat turned to strings of bulbs, lit trees, a fair or fireworks, and follows them. The rider only now and then.</source>
+        <translation>Velocity para las luces: avanza a toda velocidad y frena al ritmo mirando guirnaldas, árboles iluminados, una feria o fuegos artificiales, y los sigue. El piloto sale solo de vez en cuando.</translation>
+    </message>
+    <message>
         <source>Christmas</source>
         <translation>Christmas</translation>
     </message>
     <message>
-        <source>Snow falls over everything in a golden glow, with a string of lights that blinks on the beat and small planets like snow globes.</source>
-        <translation>Cae nieve sobre todo con un brillo dorado, una guirnalda de luces que parpadea al ritmo y pequeños planetas como bolas de nieve.</translation>
+        <source>Snow falls over everything in a golden glow, with a string of lights that blinks on the beat and small planets like snow globes. Turns to the decorations more than to the rider.</source>
+        <translation>Cae nieve sobre todo con un brillo dorado, una guirnalda de luces que parpadea al ritmo y pequeños planetas como bolas de nieve. Mira más a los adornos que al piloto.</translation>
     </message>
     <message>
         <source>Beat Drop</source>
@@ -6935,6 +6943,10 @@ Instala el controlador Vulkan de la tarjeta y reinicia el equipo. Con una tarjet
     <message>
         <source>Looking for faces in %1…</source>
         <translation>Buscando caras en %1…</translation>
+    </message>
+    <message>
+        <source>Looking for lights in %1…</source>
+        <translation>Buscando luces en %1…</translation>
     </message>
     <message>
         <source>Checking the shots…</source>

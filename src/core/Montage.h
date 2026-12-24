@@ -63,6 +63,21 @@ struct Source {
         double sizeDeg = 0.0;
     };
     QList<Face> faces;
+    // Moments looked at for lights in the dark (lightspots::find), by time, and
+    // the groups of them seen, the best first: a view's yaw and pitch, how good
+    // a picture they make (0..1) and how far they spread from there, degrees.
+    // Empty: not looked at.
+    struct Light {
+        double yawDeg = 0.0;
+        double pitchDeg = 0.0;
+        double strength = 0.0;
+        double spreadDeg = 0.0;
+    };
+    struct LightLook {
+        qint64 atMs = 0;
+        QList<Light> seen;
+    };
+    QList<LightLook> lights;
     int year = 0;     // when it was filmed; 0: not known
     int month = 0;    // 1..12
     bool ride = true; // filmed on something moving, not by hand
@@ -100,9 +115,12 @@ const Cutout *findCutout(const QString &id); // null for another design
 
 // What a shot looks at.
 enum class View {
-    Road,  // the way ahead
-    Rider, // the face of whoever is there; none seen: the way back
-    Side,  // to one side, the other the next time; every so often the face too
+    Road,   // the way ahead
+    Rider,  // the face of whoever is there; none seen: the way back
+    Side,   // to one side, the other the next time; every so often the face too
+            // (not in a style made for lights)
+    Lights, // the best of the lights in the dark, followed as they go by; none
+            // seen: the way ahead
 };
 // How the picture goes over to a shot from the one before.
 enum class Cut {
@@ -183,7 +201,9 @@ struct Style {
     bool glitch = false;      // titles jump apart in cyan and red as they come
     bool largeTitles = false; // as large as fits, in a heavy font
     bool fadeToBlack = false; // over the last beats, under the end title
-    bool lights = false;      // made for the dark: shots with lamps or signs in it are fine
+    // Made for the dark: shots with lamps or signs in it are fine, and the
+    // clips and moments with the most lights to see (Source::lights) win.
+    bool lights = false;
     // What is in front of the picture (title::Cover::scenery).
     struct Scenery {
         title::Cover::Kind kind = title::Cover::Kind::Snow;
@@ -223,6 +243,7 @@ struct Shot {
     // How far through the shot, 0..1, a face should be there to see, in the
     // whole frame or a pane; below 0: none is meant to.
     double faceAt = -1.0;
+    bool lit = false; // turned to lights (Source::lights), and follows them
     // What the other pane of `inset` and `duo` looks at.
     double backYawDeg = 180.0;
     double backPitchDeg = 0.0;

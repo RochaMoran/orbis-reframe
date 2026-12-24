@@ -531,6 +531,8 @@ if(FFMPEG_FOUND)
         src/ui/MainWindowEffects.cpp
         src/ui/MainWindowTemplates.cpp
         src/ui/MainWindowMontage.cpp
+        src/ui/LightSpots.cpp
+        src/ui/LightSpots.h
         src/ui/MontageProject.cpp
         src/ui/MontageProject.h
         src/ui/CreateVideoDialog.cpp

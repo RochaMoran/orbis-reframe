@@ -104,7 +104,7 @@ void MainWindow::makeVideo(const montageproject::Request &request)
         // Tests' stand-in clips have no picture to look at.
         if (m_clipBackend.measure && !media.files.isEmpty())
             montageproject::review(media, request, montageproject::stillRenderer(tracks()),
-                                   progress, montageproject::faceFinder(tracks()));
+                                   progress, montageproject::finders(tracks()));
     });
     connect(worker, &QThread::finished, &loop, &QEventLoop::quit);
     worker->start();

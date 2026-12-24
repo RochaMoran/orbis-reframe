@@ -17,6 +17,7 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 
@@ -27,7 +28,7 @@ void usage()
     std::printf("make_montage --out F.orp [options] clip...\n"
                 "  --montage ID      lyric-ride, velocity, blast-off, full-throttle,\n"
                 "                    word-rush, rapid-fire, colour-burst, spin-out,\n"
-                "                    night-lights, christmas,\n"
+                "                    night-lights, light-show, christmas,\n"
                 "                    beat-drop, glitch-hype,\n"
                 "                    kinetic-type, sing-along, freeze-frame, countdown,\n"
                 "                    trailer, dual-cam,\n"
@@ -140,7 +141,7 @@ int main(int argc, char **argv)
         });
     montageproject::review(
         media, r, montageproject::stillRenderer({}), [](const QString &, double) { return true; },
-        montageproject::faceFinder({}));
+        montageproject::finders({}));
     for (const montageproject::Media::File &f : media.files) {
         std::printf("faces %s:", qPrintable(QFileInfo(f.item.path).fileName()));
         for (const montage::Source::Face &l : f.source.faces)
@@ -150,6 +151,16 @@ int main(int argc, char **argv)
             else
                 std::printf(" %.0fs(-)", l.atMs / 1000.0);
         std::printf("\n");
+    }
+    for (const montageproject::Media::File &f : media.files) {
+        double most = 0.0;
+        for (const montage::Source::LightLook &l : f.source.lights)
+            for (const montage::Source::Light &one : l.seen)
+                most = std::max(most, one.strength);
+        if (!f.source.lights.isEmpty())
+            std::printf("lights %s: %d looks, the best %.2f\n",
+                        qPrintable(QFileInfo(f.item.path).fileName()), int(f.source.lights.size()),
+                        most);
     }
     for (const QString &why : media.refused)
         std::printf("left out: %s\n", qPrintable(why));

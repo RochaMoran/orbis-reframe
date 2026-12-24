@@ -78,7 +78,7 @@ void checkPlan(const Plan &p, const QList<Source> &sources, const Song &song, co
 
 void testEveryStyle()
 {
-    CHECK(styles().size() == 24 && styles().first().id == QStringLiteral("lyric-ride"));
+    CHECK(styles().size() == 25 && styles().first().id == QStringLiteral("lyric-ride"));
     for (const Style &style : styles()) {
         CHECK(style.order != Style::Order::OneTake || style.pattern.size() == 1);
         for (const Step &s : style.opening + style.pattern + style.ending)
@@ -375,7 +375,7 @@ void testFaces()
                 CHECK(k.shape != templates::MoveKey::Shape::View || k.pitchDeg > 8.0);
         }
         if (style.order == Style::Order::Mixed)
-            CHECK(faces >= 3);
+            CHECK(style.lights || faces >= 3);
         for (const Shot &s : p.shots)
             if ((s.inset || s.duo) && s.source < 2)
                 CHECK(s.backYawDeg == some[s.source].faces[0].yawDeg && s.backPitchDeg > 10.0);
@@ -552,6 +552,72 @@ void testEnergy()
     CHECK(energyOf(MotionTelemetry(), 15000).isEmpty());
 }
 
+// A style made for lights: turned to them in the clips and at the moments with
+// the best, after them as they go by, and only now and then to the rider.
+void testLights()
+{
+    QList<Source> some = clips(6);
+    for (Source &s : some) // faces to turn to everywhere
+        for (int i = 0; i < 6; ++i)
+            s.faces.push_back({s.durationMs * (2 * i + 1) / 12, true, 180.0, 10.0, 16.0});
+    // Lamps all the time in the first; none in the fourth; in the
+    // others a string of lights for a while, going by from ahead to the left.
+    const auto look = [](Source &s, const auto &seen) {
+        for (qint64 at = 1000; at < s.durationMs; at += 1000)
+            s.lights.push_back({at, seen(at)});
+    };
+    using Seen = QList<Source::Light>;
+    look(some[0], [](qint64) { return Seen{{100.0, 5.0, 0.2, 10.0}}; });
+    for (int i : {1, 2, 4, 5})
+        look(some[i], [&](qint64 at) {
+            return at < 15000 || at > 45000
+                       ? Seen{}
+                       : Seen{{40.0 + double(at - 15000) / 1000.0 * 3.0, 30.0, 0.9, 15.0},
+                              {-150.0, 5.0, 1.0, 15.0}}; // behind the rider
+        });
+    look(some[3], [](qint64) { return Seen{}; });
+    const Song song = steadySong(468.75, 400);
+    for (const char *id : {"light-show", "christmas", "night-lights"}) {
+        Options o;
+        o.style = QString::fromLatin1(id);
+        const Plan p = plan(some, song, o);
+        checkPlan(p, some, song, id);
+        qint64 at = 0, lit = 0, best = 0, faces = 0;
+        for (const Shot &s : p.shots) {
+            const qint64 span = s.endMs - at;
+            at = s.endMs;
+            CHECK(s.source != 3);
+            faces += s.face ? span : 0;
+            if (!s.lit)
+                continue;
+            lit += span;
+            CHECK(!s.face);
+            if (s.source == 0) {
+                CHECK(std::abs(s.yawDeg - 100.0) < 0.01);
+                continue;
+            }
+            best += span;
+            const double from = double(s.inMs), to = from + double(span) * s.speed;
+            CHECK(from > 12000.0 && to < 48000.0);
+            // The end's view is where the lights are by then, or on its way.
+            double lo = 1e9, hi = -1e9;
+            for (const templates::MoveKey &k : s.keys)
+                if (k.shape == templates::MoveKey::Shape::View) {
+                    lo = std::min(lo, s.yawDeg + k.yawDeg);
+                    hi = std::max(hi, s.yawDeg + k.yawDeg);
+                    CHECK(k.pitchDeg > 15.0);
+                }
+            CHECK(hi - lo < 200.0);
+        }
+        CHECK(lit * 5 > p.lengthMs * 2 && best * 2 > lit && faces * 4 < p.lengthMs);
+    }
+    // No lights seen, or not looked for: the road, and nothing breaks.
+    Options o;
+    o.style = QStringLiteral("light-show");
+    for (const Shot &s : plan(clips(3), song, o).shots)
+        CHECK(!s.lit);
+}
+
 // The scenery in front of a style's video: the snow all through it, the lights
 // while the titles at both ends are up.
 void testScenery()
@@ -592,5 +658,6 @@ int main()
     testDesigns();
     testTaste();
     testScenery();
+    testLights();
     return modeltest::finish("montage_test");
 }

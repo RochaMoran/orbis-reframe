@@ -6,10 +6,12 @@
 #include "TitleClock.h"
 
 #include <QCoreApplication>
+#include <QHash>
 #include <QLocale>
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <iterator>
 #include <limits>
 #include <numbers>
@@ -330,16 +332,16 @@ QList<Style> makeStyles()
         s.toolTip = tr("For the dark: street lamps, signs and headlights come out bright and "
                        "race past in streaks, the title written with light.");
         s.beatMs = 460.0;
-        s.opening = {{4, View::Road, id("push-in"), 1.0}};
+        s.opening = {{4, View::Lights, id("push-in"), 1.0}};
         s.pattern = {
-            hit({4, View::Road, {}, 1.0, Cut::Hard, true}),
+            hit({4, View::Lights, {}, 1.0, Cut::Hard, true}),
             {1, View::Side, {}, 4.0},
             {1, View::Road, {}, 6.0},
-            {2, View::Rider, {}, 1.0},
+            {2, View::Lights, {}, 1.0},
             {4, View::Road, id("planet-spin"), 4.0, Cut::Punch},
-            {4, View::Side, {}, 1.0, Cut::Whip, true},
+            {4, View::Lights, {}, 1.0, Cut::Whip, true},
             {2, View::Road, {}, 6.0, Cut::Punch},
-            hit({2, View::Road, id("crash-zoom"), 1.0}),
+            hit({2, View::Lights, id("crash-zoom"), 1.0}),
             {1, View::Side, {}, 4.0},
             {1, View::Rider, {}, 1.0},
             {2, View::Road, {}, 4.0},
@@ -359,25 +361,62 @@ QList<Style> makeStyles()
     }
     {
         Style s;
+        s.id = id("light-show");
+        s.design = id("marquee");
+        s.name = tr("Light Show");
+        s.toolTip = tr("Velocity for the lights: races along and brakes on the beat turned to "
+                       "strings of bulbs, lit trees, a fair or fireworks, and follows them. "
+                       "The rider only now and then.");
+        s.beatMs = 480.0;
+        s.opening = {{4, View::Lights, id("push-in"), 1.0}};
+        s.pattern = {
+            hit({4, View::Lights, {}, 1.0, Cut::Hard, true}),
+            hit({4, View::Lights, {}, 1.0, Cut::Whip, true}),
+            {2, View::Road, {}, 4.0, Cut::Punch},
+            hit({2, View::Lights, {}, 1.0}),
+            hit({4, View::Lights, {}, 1.0, Cut::Whip, true}),
+            {1, View::Lights, {}, 2.0},
+            {1, View::Road, {}, 4.0},
+            flash({2, View::Rider, {}, 1.0}),
+            hit({4, View::Lights, {}, 1.0, Cut::Punch, true}),
+            {2, View::Lights, {}, 1.0},
+            {2, View::Road, {}, 4.0, Cut::Whip},
+        };
+        s.ending = {hit({6, View::Lights, id("planet-close"), 1.0})};
+        s.look = id(color::look::kNightLights);
+        s.titlePreset = id("heading-pop");
+        s.largeTitles = true;
+        s.words = Style::Words::Stacked;
+        s.accent = 0xffc83d;
+        s.pulse = 0.035;
+        s.followsSong = true;
+        s.lights = true;
+        s.fadeToBlack = true;
+        list.push_back(s);
+    }
+    {
+        Style s;
         s.id = id("christmas");
         s.design = id("festive");
         s.name = tr("Christmas");
         s.toolTip = tr("Snow falls over everything in a golden glow, with a string of lights that "
-                       "blinks on the beat and small planets like snow globes.");
+                       "blinks on the beat and small planets like snow globes. Turns to the "
+                       "decorations more than to the rider.");
         s.beatMs = 500.0;
-        s.opening = {{6, View::Road, id("planet-open"), 1.0}};
+        s.opening = {{6, View::Lights, id("planet-open"), 1.0}};
         s.pattern = {
-            {4, View::Rider, id("push-in"), 1.0, Cut::Fade},
-            {2, View::Side, {}, 1.0},
+            {4, View::Lights, id("push-in"), 1.0, Cut::Fade},
+            {2, View::Lights, {}, 1.0},
             {2, View::Road, {}, 2.0},
-            flash({4, View::Road, {}, 1.0, Cut::Hard, true}),
-            {4, View::Side, id("sweep"), 1.0, Cut::Fade},
+            flash({4, View::Lights, {}, 1.0, Cut::Hard, true}),
+            {4, View::Lights, {}, 1.0, Cut::Fade},
             {2, View::Rider, {}, 1.0},
             {4, View::Road, id("planet-spin"), 2.0, Cut::Punch},
+            {4, View::Lights, id("push-in"), 1.0, Cut::Fade},
             {2, View::Side, {}, 1.0},
-            {2, View::Road, {}, 1.0},
+            {2, View::Lights, {}, 1.0},
         };
-        s.ending = {{8, View::Road, id("planet-close"), 1.0, Cut::Punch}};
+        s.ending = {{8, View::Lights, id("planet-close"), 1.0, Cut::Punch}};
         s.look = id(color::look::kGoldenGlow);
         s.titlePreset = id("heading");
         s.largeTitles = true;
@@ -1030,8 +1069,168 @@ double faceYaw(const Source &s)
 // More than a clear bend counts no more: the wildest motion in a clip is
 // often the camera or the parked bike being handled, and would win every time.
 constexpr float kMostEnergy = 0.7f;
+// Lights this good (Source::Light::strength) are worth turning to.
+constexpr double kLeastLit = 0.1;
+// This much later the vehicle has other lights around it.
+constexpr double kSameSceneMs = 8000.0;
+// How near a shot a look for lights still tells what is in it.
+constexpr qint64 kLitNearMs = 1500;
+// The same lights a moment later are at most this far from where they were.
+constexpr double kSameLightsDeg = 45.0;
+// The view turns no faster than this after them, degrees a second.
+constexpr double kFollowDegPerSec = 40.0;
+
+double apartDeg(const Source::Light &a, const Source::Light &b)
+{
+    return std::hypot(std::remainder(a.yawDeg - b.yawDeg, 360.0) *
+                          std::cos(a.pitchDeg * std::numbers::pi / 180.0),
+                      a.pitchDeg - b.pitchDeg);
+}
+
+// How good a shot of `l` is: less with the rider in front of them.
+double worthOf(const Source &s, const Source::Light &l)
+{
+    const bool behindRider =
+        s.ride && l.pitchDeg < 35.0 &&
+        std::abs(std::remainder(l.yawDeg - s.roadYawDeg - 180.0, 360.0)) < 45.0;
+    return l.strength * (behindRider ? 0.35 : 1.0);
+}
+
+const Source::Light *bestOf(const Source &s, const Source::LightLook &look)
+{
+    const Source::Light *best = nullptr;
+    for (const Source::Light &l : look.seen)
+        if (!best || worthOf(s, l) > worthOf(s, *best))
+            best = &l;
+    return best;
+}
+
+// How good the lights to see all through [from, to] of `s` are, with `yawDeg`
+// only those a view there has in it: the looks in it taken together, as some
+// gone after a moment make a poor shot. None in it: the ones near it.
+double litIn(const Source &s, qint64 fromMs, qint64 toMs, std::optional<double> yawDeg)
+{
+    const auto over = [&](qint64 from, qint64 to) -> std::optional<double> {
+        double sum = 0.0;
+        int looks = 0;
+        const auto first =
+            std::lower_bound(s.lights.begin(), s.lights.end(), from,
+                             [](const Source::LightLook &l, qint64 ms) { return l.atMs < ms; });
+        for (auto look = first; look != s.lights.end() && look->atMs <= to; ++look) {
+            double best = 0.0;
+            for (const Source::Light &l : look->seen)
+                if (!yawDeg)
+                    best = std::max(best, worthOf(s, l));
+                else if (std::abs(std::remainder(l.yawDeg - *yawDeg, 360.0)) < 50.0)
+                    best = std::max(best, l.strength);
+            sum += best;
+            ++looks;
+        }
+        return looks ? std::optional(sum / looks) : std::nullopt;
+    };
+    if (const auto in = over(fromMs, toMs))
+        return *in;
+    return over(fromMs - kLitNearMs, toMs + kLitNearMs).value_or(0.0);
+}
+
+// Whether there are any worth turning to in `s`.
+bool showsLights(const Source &s)
+{
+    return !s.flat &&
+           std::any_of(s.lights.begin(), s.lights.end(), [&](const Source::LightLook &look) {
+               const Source::Light *l = bestOf(s, look);
+               return l && worthOf(s, *l) >= kLeastLit;
+           });
+}
+
+// Where the lights a shot of [from, to] of a source is turned to are, as it
+// goes by them.
+class LitPath {
+public:
+    LitPath(const Source &s, qint64 fromMs, qint64 toMs)
+    {
+        QList<const Source::LightLook *> looks;
+        qsizetype start = -1;
+        double most = 0.0;
+        for (const Source::LightLook &look : s.lights) {
+            if (look.atMs < fromMs - kLitNearMs || look.atMs > toMs + kLitNearMs)
+                continue;
+            const Source::Light *l = bestOf(s, look);
+            if (l && worthOf(s, *l) > most) {
+                most = worthOf(s, *l);
+                start = looks.size();
+            }
+            looks.push_back(&look);
+        }
+        if (most < kLeastLit)
+            return;
+        const Source::Light first = *bestOf(s, *looks[start]);
+        m_points.push_back({looks[start]->atMs, first});
+        for (int way : {1, -1}) {
+            Source::Light last = first;
+            for (qsizetype i = start + way; i >= 0 && i < looks.size(); i += way) {
+                const Source::Light *near = nullptr;
+                for (const Source::Light &l : looks[i]->seen)
+                    if (apartDeg(l, last) < kSameLightsDeg &&
+                        (!near || apartDeg(l, last) < apartDeg(*near, last)))
+                        near = &l;
+                if (!near)
+                    break; // gone by
+                Source::Light next = *near;
+                next.yawDeg = last.yawDeg + std::remainder(next.yawDeg - last.yawDeg, 360.0);
+                last = next;
+                if (way > 0)
+                    m_points.push_back({looks[i]->atMs, next});
+                else
+                    m_points.prepend({looks[i]->atMs, next});
+            }
+        }
+    }
+    bool seen() const { return !m_points.isEmpty(); }
+    Source::Light at(double ms) const
+    {
+        for (qsizetype i = 0; i < m_points.size(); ++i) {
+            const Point &b = m_points[i];
+            if (ms > double(b.atMs))
+                continue;
+            if (i == 0)
+                return b.light;
+            const Point &a = m_points[i - 1];
+            const double f = (ms - double(a.atMs)) / double(std::max<qint64>(1, b.atMs - a.atMs));
+            const auto mid = [f](double x, double y) { return x + (y - x) * f; };
+            return {mid(a.light.yawDeg, b.light.yawDeg), mid(a.light.pitchDeg, b.light.pitchDeg),
+                    mid(a.light.strength, b.light.strength),
+                    mid(a.light.spreadDeg, b.light.spreadDeg)};
+        }
+        return m_points.last().light;
+    }
+
+private:
+    struct Point {
+        qint64 atMs;
+        Source::Light light;
+    };
+    QList<Point> m_points;
+};
+
 // Getting going and pulling up: this much at either end of a long clip.
 constexpr qint64 kEndsMs = 25000;
+
+// What a shot needs of its source.
+struct Wanted {
+    qint64 spanMs = 0;
+    double yawDeg = 0.0;
+    bool face = false;
+    enum class Lights {
+        No,
+        InView, // the better for lights in it
+        Any     // turned to them, wherever they are
+    };
+    Lights lights = Lights::No;
+    // The part of it raced through first, as long on screen as the rest: 0
+    // when it runs at one speed.
+    qint64 fastMs = 0;
+};
 
 // How much is worth seeing in [from, from + span] of `s`.
 class Scores {
@@ -1043,8 +1242,9 @@ public:
         for (float e : s.energy)
             m_sum.push_back(m_sum.back() + std::min(e, kMostEnergy));
     }
-    double of(qint64 fromMs, qint64 spanMs, double yawDeg, bool face) const
+    double of(qint64 fromMs, const Wanted &shot) const
     {
+        const qint64 spanMs = shot.spanMs;
         const qint64 toMs = fromMs + spanMs;
         for (const Source::Gap &g : m_source.gaps)
             if (g.fromMs < toMs && g.toMs > fromMs)
@@ -1062,9 +1262,19 @@ public:
             }
         for (const Source::Dud &d : m_source.duds)
             if (d.atMs >= fromMs - kDudMs && d.atMs <= toMs + kDudMs &&
-                std::abs(std::remainder(d.yawDeg - yawDeg, 360.0)) < 60.0)
+                std::abs(std::remainder(d.yawDeg - shot.yawDeg, 360.0)) < 60.0)
                 score -= 4.0;
-        if (face)
+        if (shot.lights == Wanted::Lights::Any) {
+            const qint64 dropMs = fromMs + shot.fastMs;
+            const double rest = litIn(m_source, dropMs, toMs, std::nullopt);
+            const double lit = shot.fastMs > 0
+                                   ? (litIn(m_source, fromMs, dropMs, std::nullopt) + rest) / 2.0
+                                   : rest;
+            score += lit < kLeastLit ? -3.0 : 4.0 * lit;
+        } else if (shot.lights == Wanted::Lights::InView) {
+            score += 2.0 * litIn(m_source, fromMs, toMs, shot.yawDeg);
+        }
+        if (shot.face)
             if (const Source::Face *f = faceNear(m_source, fromMs + spanMs / 2, false)) {
                 const bool close = std::abs(f->atMs - fromMs - spanMs / 2) < kFaceNearMs;
                 score += f->seen ? (close ? 2.0 : 1.0) : (close ? -5.0 : -0.5);
@@ -1091,13 +1301,6 @@ constexpr double kStyleTaste = 0.7;
 constexpr double kSeedTaste = 0.9; // another version's
 constexpr qint64 kTasteMs = 10000;
 
-// What a shot needs of its source.
-struct Wanted {
-    qint64 spanMs = 0;
-    double yawDeg = 0.0;
-    bool face = false;
-};
-
 // Where in `s` each of `shots` starts: the best moment for it, clear of the
 // others' as long as there is room. `inOrder`: each from its own stretch of
 // the clip, so they play as filmed.
@@ -1106,8 +1309,13 @@ QList<qint64> moments(const Source &s, const QList<Wanted> &shots, bool inOrder,
 {
     const Scores scores(s);
     const int count = int(shots.size());
-    QList<qint64> out;
-    for (int k = 0; k < count; ++k) {
+    QList<qint64> out(count, -1);
+    // Those turned to lights choose first: there are only so many.
+    QList<int> turns(count);
+    std::iota(turns.begin(), turns.end(), 0);
+    std::stable_partition(turns.begin(), turns.end(),
+                          [&](int k) { return shots[k].lights == Wanted::Lights::Any; });
+    for (const int k : turns) {
         const qint64 span = shots[k].spanMs;
         const qint64 room = std::max<qint64>(0, s.durationMs - span);
         const qint64 from = inOrder ? room * k / count : 0;
@@ -1120,21 +1328,35 @@ QList<qint64> moments(const Source &s, const QList<Wanted> &shots, bool inOrder,
         for (qint64 at = 0; at <= to; at += kTasteMs)
             taste.push_back((best ? kStyleTaste : kSeedTaste) * dice.unit());
         QList<Candidate> all;
-        for (qint64 at = from; at <= to; at += kSliceMs)
-            all.push_back({at, scores.of(at, span, shots[k].yawDeg, shots[k].face) +
-                                   taste[at / kTasteMs] + 0.05 * dice.unit()});
+        for (qint64 at = from; at <= to; at += kSliceMs) {
+            double score = scores.of(at, shots[k]) + taste[at / kTasteMs] + 0.05 * dice.unit();
+            // The same lights again, moments later, only for want of others.
+            if (shots[k].lights == Wanted::Lights::Any)
+                for (int o = 0; o < count; ++o)
+                    if (out[o] >= 0 && shots[o].lights == Wanted::Lights::Any) {
+                        const qint64 gap =
+                            std::max(out[o] - at - span, at - out[o] - shots[o].spanMs);
+                        score -= std::clamp(1.0 - double(gap) / kSameSceneMs, 0.0, 1.0);
+                    }
+            all.push_back({at, score});
+        }
         // Apart from the others by a share of the clip, by less if that
-        // leaves nothing, at last not at all.
-        double apart = inOrder ? 0.0 : double(s.durationMs) / (2.5 * count);
+        // leaves nothing, at last not at all. Lights are seen for a short while,
+        // and look different a moment later.
+        double apart = inOrder ? 0.0
+                       : shots[k].lights == Wanted::Lights::Any
+                           ? double(kSliceMs)
+                           : double(s.durationMs) / (2.5 * count);
         int pick = -1;
         while (pick < 0) {
             for (int i = 0; i < all.size(); ++i) {
                 if (pick >= 0 && all[i].score <= all[pick].score)
                     continue;
                 bool clear = true;
-                for (int o = 0; clear && o < out.size(); ++o)
-                    clear = apart <= 0.0 || (all[i].at >= out[o] + shots[o].spanMs + apart ||
-                                             all[i].at + span + apart <= out[o]);
+                for (int o = 0; clear && o < count; ++o)
+                    clear = apart <= 0.0 || out[o] < 0 ||
+                            (all[i].at >= out[o] + shots[o].spanMs + apart ||
+                             all[i].at + span + apart <= out[o]);
                 if (clear)
                     pick = i;
             }
@@ -1142,7 +1364,7 @@ QList<qint64> moments(const Source &s, const QList<Wanted> &shots, bool inOrder,
         }
         if (top && k == 0)
             *top = all[pick].score;
-        out.push_back(all[pick].at);
+        out[k] = all[pick].at;
     }
     return out;
 }
@@ -1165,7 +1387,7 @@ QList<int> cast(const Style &style, const QList<Source> &sources, const QList<in
                 const qint64 span = take ? spanMs : 2000;
                 moments(sources[i],
                         {{std::min(span, sources[i].durationMs), sources[i].roadYawDeg,
-                          showsFaces(sources[i])}},
+                          showsFaces(sources[i]), Wanted::Lights::No}},
                         false, dice, best, &top);
                 if (take && sources[i].durationMs < span)
                     top -= 5.0 * (1.0 - double(sources[i].durationMs) / double(span));
@@ -1191,6 +1413,86 @@ QList<int> cast(const Style &style, const QList<Source> &sources, const QList<in
                 round.swapItemsAt(0, n - 1);
         }
         out.push_back(round.takeLast());
+    }
+    return out;
+}
+
+// ... for a style made for lights: each clip as often as it has moments with
+// lights among the best of all, and no two of one clip in a row if there is
+// another. Empty when hardly any were seen.
+QList<int> castByLights(const QList<Source> &sources, const QList<int> &usable, int shots,
+                        Dice &dice, bool best)
+{
+    constexpr qint64 kApartMs = 6000;
+    struct Peak {
+        double worth;
+        int source;
+    };
+    QList<Peak> peaks;
+    for (int i : usable) {
+        struct Moment {
+            qint64 atMs;
+            double worth;
+        };
+        QList<Moment> all, kept;
+        for (const Source::LightLook &look : sources[i].lights)
+            if (const Source::Light *l = bestOf(sources[i], look))
+                if (const double w = worthOf(sources[i], *l); w >= kLeastLit)
+                    all.push_back({look.atMs, w});
+        std::stable_sort(all.begin(), all.end(),
+                         [](const Moment &a, const Moment &b) { return a.worth > b.worth; });
+        for (const Moment &m : all)
+            if (std::none_of(kept.begin(), kept.end(),
+                             [&](const Moment &k) { return std::abs(k.atMs - m.atMs) < kApartMs; }))
+                kept.push_back(m);
+        for (const Moment &m : kept)
+            peaks.push_back({m.worth * (1.0 + (best ? 0.15 : 0.5) * dice.unit()), i});
+    }
+    if (peaks.isEmpty())
+        return {};
+    std::stable_sort(peaks.begin(), peaks.end(),
+                     [](const Peak &a, const Peak &b) { return a.worth > b.worth; });
+    // Next to a sky full of lights a street lamp is nothing: only what comes
+    // near the best, from two clips at least.
+    constexpr double kNearBest = 0.35;
+    QList<int> lit;
+    qsizetype kept = 0;
+    for (; kept < peaks.size(); ++kept) {
+        if (lit.size() >= 2 && peaks[kept].worth < kNearBest * peaks.first().worth)
+            break;
+        if (!lit.contains(peaks[kept].source))
+            lit.push_back(peaks[kept].source);
+    }
+    peaks.resize(kept);
+    const int most =
+        std::max(int(std::ceil(double(shots) / double(lit.size()))), int(std::ceil(0.4 * shots)));
+    QHash<int, int> left;
+    int given = 0;
+    for (const Peak &p : peaks)
+        if (given < shots && left.value(p.source) < most) {
+            ++left[p.source];
+            ++given;
+        }
+    // Fewer moments than shots: again from the best clips.
+    for (int k = 0; given < shots; ++k, ++given)
+        ++left[lit[k % lit.size()]];
+    QList<int> out;
+    while (out.size() < shots) {
+        int pick = -1;
+        double top = 0.0;
+        for (int i : lit) {
+            if (left[i] <= 0 || (!out.isEmpty() && out.last() == i))
+                continue;
+            const double v = left[i] + 0.9 * dice.unit();
+            if (pick < 0 || v > top) {
+                pick = i;
+                top = v;
+            }
+        }
+        if (pick < 0)
+            pick = out.last(); // only its own are left
+        --left[pick];
+        out.push_back(pick);
     }
     return out;
 }
@@ -1260,6 +1562,42 @@ void shake(QList<MoveKey> &keys, double side)
         out.push_back(k);
     }
     keys = out + keys.mid(1);
+}
+
+// `keys` turned after lights: `offset` tells how far from the shot's view
+// they are at a second of it.
+void follow(QList<MoveKey> &keys, const std::function<Source::Light(double)> &offset)
+{
+    constexpr double kEvery = 0.5;
+    QList<MoveKey> out;
+    for (qsizetype i = 0; i < keys.size(); ++i) {
+        out.push_back(keys[i]);
+        if (i + 1 == keys.size())
+            break;
+        const MoveKey &a = keys[i], &b = keys[i + 1];
+        if (a.ease != Ease::Linear || a.shape != MoveKey::Shape::View ||
+            b.shape != MoveKey::Shape::View)
+            continue;
+        const int parts = std::max(1, int(std::lround((b.sec - a.sec) / kEvery)));
+        for (int k = 1; k < parts; ++k) {
+            const double f = double(k) / parts;
+            const auto mid = [f](double x, double y) { return x + (y - x) * f; };
+            MoveKey m = a;
+            m.sec = mid(a.sec, b.sec);
+            m.yawDeg = mid(a.yawDeg, b.yawDeg);
+            m.pitchDeg = mid(a.pitchDeg, b.pitchDeg);
+            m.rollDeg = mid(a.rollDeg, b.rollDeg);
+            m.zoom = mid(a.zoom, b.zoom);
+            out.push_back(m);
+        }
+    }
+    for (MoveKey &k : out)
+        if (k.shape == MoveKey::Shape::View) {
+            const Source::Light o = offset(k.sec);
+            k.yawDeg += o.yawDeg;
+            k.pitchDeg += o.pitchDeg;
+        }
+    keys = out;
 }
 
 // The view jumping closer by `much` at each of `atSec` and easing back, on
@@ -1494,7 +1832,11 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
     out.lengthMs = std::llround(grid.at.last());
     const auto ms = [&](int beat) { return grid.at[std::clamp<int>(beat, 0, grid.at.size() - 1)]; };
     const QList<Placed> placed = layOut(style, grid, int(usable.size()), dice, best);
-    QList<int> casting = cast(style, sources, usable, int(placed.size()), out.lengthMs, dice, best);
+    QList<int> casting;
+    if (style.lights && style.order == Style::Order::Mixed)
+        casting = castByLights(sources, usable, int(placed.size()), dice, best);
+    if (casting.isEmpty())
+        casting = cast(style, sources, usable, int(placed.size()), out.lengthMs, dice, best);
 
     // Shots of a face go to the clips with one, and there take the place of
     // some looks to the side.
@@ -1506,7 +1848,7 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
     };
     const auto shows = [&](int i) { return showsFaces(sources[casting[i]]); };
     const int count = int(placed.size());
-    if (style.order == Style::Order::Mixed)
+    if (style.order == Style::Order::Mixed && !style.lights)
         for (int i = 0; i < count; ++i) {
             if (!wantsFace(i) || shows(i))
                 continue;
@@ -1526,10 +1868,13 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
                 std::swap(casting[i], casting[with]);
         }
     for (int i = 0; i < count; ++i)
-        if (views[i] == View::Side && shows(i) && placed[i].step.move.isEmpty() &&
+        if (!style.lights && views[i] == View::Side && shows(i) && placed[i].step.move.isEmpty() &&
             placed[i].step.speed <= 2.0 && (i == 0 || views[i - 1] != View::Rider) &&
             (i + 1 == count || views[i + 1] != View::Rider))
             views[i] = View::Rider;
+    for (int i = 0; i < count; ++i)
+        if (views[i] == View::Lights && !showsLights(sources[casting[i]]))
+            views[i] = View::Road;
 
     // The speed each runs at: slow motion only where the clip has the frames
     // for it, and nothing longer than the clip.
@@ -1585,7 +1930,13 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
         for (int i = 0; i < placed.size(); ++i)
             if (casting[i] == source) {
                 shots.push_back(i);
-                wanted.push_back({runs[i].spanMs, yaws[i], (oneTake || wantsFace(i)) && shows(i)});
+                wanted.push_back(
+                    {runs[i].spanMs, yaws[i], (oneTake || wantsFace(i)) && shows(i),
+                     views[i] == View::Lights ? Wanted::Lights::Any
+                     : style.lights           ? Wanted::Lights::InView
+                                              : Wanted::Lights::No,
+                     std::llround((ms(runs[i].middle) - ms(placed[i].from)) * runs[i].first *
+                                  (runs[i].middle < placed[i].to ? 1.0 : 0.0))});
             }
         const QList<qint64> at =
             moments(sources[source], wanted, style.order != Style::Order::Mixed, dice, best);
@@ -1631,8 +1982,36 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
             if (shot.face)
                 shot.yawDeg = face->yawDeg;
         }
-        // The face near the middle and large enough to see, whatever the move.
-        const auto aim = [&](QList<MoveKey> &keys) {
+        // Turned to the lights, and after them as they go by.
+        const LitPath lights = views[i] == View::Lights
+                                   ? LitPath(src, starts[i], starts[i] + r.spanMs)
+                                   : LitPath({}, 0, 0);
+        const double litMs = double(starts[i]) + double(r.spanMs) / 2.0;
+        const Source::Light middle = lights.seen() ? lights.at(litMs) : Source::Light{};
+        if (lights.seen()) {
+            shot.lit = true;
+            shot.yawDeg = std::remainder(middle.yawDeg, 360.0);
+            shot.backYawDeg = shot.yawDeg + 180.0;
+        }
+        // `fromMs`: where in the source the keys start, played `speed` times
+        // as fast. The face near the middle and large enough to see, whatever
+        // the move.
+        const auto aim = [&](QList<MoveKey> &keys, double fromMs, double speed) {
+            if (shot.lit) {
+                follow(keys, [&](double sec) {
+                    const double ms = fromMs + sec * 1000.0 * speed;
+                    const Source::Light l = lights.at(ms);
+                    const double most =
+                        kFollowDegPerSec * std::abs(ms - litMs) / 1000.0 / std::max(speed, 0.1);
+                    const auto pitch = [](double deg) { return std::clamp(0.9 * deg, 2.0, 48.0); };
+                    return Source::Light{
+                        std::clamp(l.yawDeg - middle.yawDeg, -most, most),
+                        pitch(middle.pitchDeg) +
+                            std::clamp(pitch(l.pitchDeg) - pitch(middle.pitchDeg), -most, most),
+                        0.0, 0.0};
+                });
+                return;
+            }
             if (!shot.face)
                 return;
             for (MoveKey &k : keys)
@@ -1676,8 +2055,8 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
                 swing(shot.keys, in, swingSide(i), true);
                 swing(second.keys, after, swingSide(i + 1), false);
             }
-            aim(shot.keys);
-            aim(second.keys);
+            aim(shot.keys, double(starts[i]), r.first);
+            aim(second.keys, double(starts[i]) + (midMs - fromMs) * r.first, r.second);
             out.shots.push_back(shot);
             out.shots.push_back(second);
         } else {
@@ -1702,7 +2081,7 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
                     shake(shot.keys, swingSide(i));
                 swing(shot.keys, in, swingSide(i), true);
                 swing(shot.keys, after, swingSide(i + 1), false);
-                aim(shot.keys);
+                aim(shot.keys, double(starts[i]), r.first);
             }
             out.shots.push_back(shot);
         }

@@ -23,6 +23,7 @@ still open; each camera's section below links to the list.
 | [Insta360 ONE R](#insta360-one-r) | Experimental | 5.7K |
 | [Antigravity A1](#antigravity-a1) (drone) | Supported | 8K, 5.2K, 4K 100 |
 | [DJI Avata 360](#dji-avata-360) (drone) | Experimental | 8K, 6K, 4K 100 |
+| [DJI Osmo 360 II](#dji-osmo-360-ii) | Experimental | 8K, 6K |
 | [GoPro MAX](#gopro-max) | Experimental | 5.6K |
 
 Other cameras, such as the Insta360 X3, the DJI Osmo 360 and the GoPro
@@ -146,7 +147,7 @@ lenses meet. The `.LRF` preview file and the `.SRT` file the drone writes
 beside each clip aren't needed: everything is read from the `.OSV` itself,
 and the Media tab shows the clip's cover picture. Titles and gauges show
 the drone's GPS. Its clips are
-[stabilized](stabilization.md#on-the-dji-avata-360) from the camera's own
+[stabilized](stabilization.md#on-dji-cameras) from the camera's own
 record of where it pointed. D-Log M needs DJI's LUT (see
 [Colour](colour.md#luts)). **Calibrate lenses…** doesn't work on its
 clips, and it has no lens guards. A clip you renamed keeps its recording
@@ -155,6 +156,28 @@ both files. Its photos (stitched `.JPG`, raw `.DNG` per lens) don't open
 yet.
 What's left before it's supported:
 [its format notes](../formats/dji-360.md#before-the-avata-360-is-supported).
+
+## DJI Osmo 360 II
+
+Experimental, from one contributor's camera (3840×3840 per lens at 24, 25,
+30, 48, 50 and 60 fps and 3000×3000 at 24 and 60 fps, in Normal colour):
+its clips (`CAM_….OSV`) open, play with their sound, stitch and export, the
+picture facing the way the lens on the far side from you looks. They are
+[stabilized](stabilization.md#on-dji-cameras) from the camera's own record
+of where it pointed. With its `.LRF` preview file beside it, a clip can play
+from that (**View ▸ Play from preview files**); everything else is read from
+the `.OSV`. The files are 10-bit whichever the camera was set to; its 8-bit
+setting only makes them smaller.
+
+Not tried yet, for want of clips: D-Log M (it should need DJI's LUT for this
+camera, see [Colour](colour.md#luts)), slow motion, SuperNight, lens guards
+and GPS from DJI's remote. The stitch has only been tried on things a few
+metres away or less. **Calibrate lenses…** doesn't work on its clips, and they are
+stitched with bare lenses. A clip you renamed keeps its recording time and
+finds its `.LRF`: the camera writes the clip's original name into both
+files. Its photos don't open yet.
+What's left before it's supported:
+[its format notes](../formats/dji-360.md#before-the-osmo-360-ii-is-supported).
 
 ## GoPro MAX
 
@@ -180,9 +203,9 @@ Other Insta360 models, such as the X3, aren't supported yet, and
 orbis-reframe hasn't been tested with them. Their clips may open, with
 general values for Insta360's cameras instead of ones measured on that
 model, so the stitch seam, the horizon and stabilization may not look
-right. Other DJI 360 cameras, such as the Osmo 360 family, are the same:
-their clips open on the Avata 360's values if orbis-reframe can read them,
-and untested. So is a supported camera filmed in a mode orbis-reframe
+right. Other DJI 360 cameras, the Osmo 360 and the Osmo 360 Air, are the
+same: their clips open on the Osmo 360 II's values if orbis-reframe can read
+them, and untested. So is a supported camera filmed in a mode orbis-reframe
 hasn't measured (a picture size it doesn't know): its clips open with the
 values of the camera's other modes. When you add a clip like that, a
 notice says so, once per camera or mode while orbis-reframe runs, with a

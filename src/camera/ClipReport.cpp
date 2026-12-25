@@ -399,6 +399,8 @@ json clipJson(const ClipMetadata &c)
             pj["still"] = true;
         if (!p.proxyLenses.empty())
             pj["proxy"] = FileName(p.proxyLenses.front().path);
+        if (p.proxyLeadUs != 0)
+            pj["proxy_lead_us"] = p.proxyLeadUs;
         parts.push_back(std::move(pj));
     }
     if (c.photoCount > 0)

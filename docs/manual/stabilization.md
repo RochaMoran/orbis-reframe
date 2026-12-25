@@ -7,8 +7,8 @@ its stabilization works, but its support is experimental: see
 also experimentally. So does the
 Antigravity A1, whose horizon comes from the drone's
 flight controller: see [On the Antigravity A1](#on-the-antigravity-a1).
-The DJI Avata 360 records which way its camera pointed instead,
-experimentally: see [On the DJI Avata 360](#on-the-dji-avata-360).)
+The DJI Avata 360 and Osmo 360 II record which way the camera pointed,
+experimentally: see [On DJI cameras](#on-dji-cameras).)
 orbis-reframe uses this
 to steady the picture: it turns the 360° view against the camera's shake,
 so the view holds still while the camera moves. It can also keep the
@@ -112,7 +112,8 @@ direction.
 
 The camera has no compass, so the held direction comes from its gyroscope
 alone, which drifts slowly (except on the Antigravity A1 and the DJI
-Avata 360, see [below](#on-the-antigravity-a1)). On an X5 the view turns by about 8 to 16° a
+Avata 360, see [below](#on-the-antigravity-a1); how the Osmo 360 II's
+direction holds over a long clip isn't known yet). On an X5 the view turns by about 8 to 16° a
 minute, so on a long clip it slowly wanders off the direction you locked.
 Lock to a point near the part that matters, or split a long clip and lock
 each part on its own.
@@ -153,15 +154,15 @@ The flight controller also knows which way the drone points, without the
 slow drift of a gyroscope, so on A1 clips **Direction lock** holds its
 direction by that and doesn't wander off it, however long the flight.
 
-### On the DJI Avata 360
+### On DJI cameras
 
-The Avata 360 doesn't store its gyroscope's readings. It stores which way
-its camera pointed, 4000 times a second, worked out by the drone itself
-from its sensors, and orbis-reframe stabilizes Avata clips from that.
-**Horizon lock** keeps the real horizon level through turns and banks, and
-**Direction lock** holds its direction without drifting off it. The
-**Vibration filter** works on the accelerometer, which the Avata's clips
-don't have, so it does nothing on them.
+The Avata 360 and the Osmo 360 II store which way the camera pointed, 4000
+and 1000 times a second, worked out by the camera itself from its sensors,
+and orbis-reframe stabilizes their clips from that. **Horizon lock** keeps
+the real horizon level through turns and banks. **Direction lock** holds its
+direction, on the Avata 360 without drifting off it. The **Vibration
+filter** works on accelerometer readings, which orbis-reframe doesn't have
+for these clips, so it does nothing on them.
 
 All of this is read from the `.OSV` itself: a clip copied without its
 `.LRF` and `.SRT` files stabilizes the same.

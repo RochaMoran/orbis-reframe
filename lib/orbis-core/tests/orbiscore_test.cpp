@@ -960,11 +960,11 @@ void testLensMask()
     CHECK(copied > 0 && own > grid.rows * grid.cols / 2);
 }
 
-// The DJI table: the Avata 360 is a row, by the product name its files
-// carry; another product isn't, and gets the general row -- the Eagle4
-// schema first (the reader tries each in turn), the master on the first
-// track, the Avata 360's mount, field of view and axes, no body masks and
-// no mode names.
+// The DJI table: the Avata 360 and the Osmo 360 II are rows, by the product
+// name their files carry; another product isn't, and gets the general row --
+// the Eagle4 schema first (the reader tries each in turn), the master on the
+// first track, the Osmo 360 II's mount and axes, no body masks and no mode
+// names.
 void testDjiModels()
 {
     bool known = false;
@@ -980,12 +980,24 @@ void testDjiModels()
           std::string(avata.captureMode(1920)) == "4K" && !*avata.captureMode(2880));
     CHECK(avata.scaledFromFrame(3000) && !avata.scaledFromFrame(3840));
 
-    const orbiscore::DjiModel &other = orbiscore::FindDjiModel("DJI Osmo 360", &known);
-    CHECK(!known && &other != &avata && !*other.name);
+    // Held upright, unlike the drone: no quarter turns in its mount.
+    const orbiscore::DjiModel &osmo = orbiscore::FindDjiModel("Osmo 360 II", &known);
+    CHECK(known && std::string(osmo.name) == "DJI Osmo 360 II");
+    CHECK(&osmo.schema() == &orbiscore::DjiSchemaEagle4() && osmo.masterTrack == 0);
+    CHECK(std::string(osmo.imuAxes) == "y,-z,-x" && osmo.fovDeg == 200.0);
+    CHECK(osmo.mountDeg[0] == 180.0 && osmo.mountDeg[1] == 0.0 && osmo.mountDeg[2] == 0.0);
+    CHECK(osmo.mask[0].empty() && osmo.mask[1].empty());
+    CHECK(std::string(osmo.captureMode(3840)) == "8K" &&
+          std::string(osmo.captureMode(3000)) == "6K" && !*osmo.captureMode(1920));
+    CHECK(osmo.scaledFromFrame(3000));
+
+    const orbiscore::DjiModel &other = orbiscore::FindDjiModel("Osmo 360", &known);
+    CHECK(!known && &other != &avata && &other != &osmo && !*other.name);
     for (const orbiscore::DjiModel &row : orbiscore::DjiModels())
         CHECK(&row != &other);
     CHECK(&other.schema() == &orbiscore::DjiSchemaEagle4() && other.masterTrack == 0);
-    CHECK(std::string(other.imuAxes) == avata.imuAxes && other.fovDeg == avata.fovDeg);
+    CHECK(std::string(other.imuAxes) == osmo.imuAxes && other.fovDeg == osmo.fovDeg &&
+          std::equal(other.mountDeg, other.mountDeg + 3, osmo.mountDeg));
     CHECK(other.mask[0].empty() && other.mask[1].empty() && !*other.captureMode(1920) &&
           !other.scaledFromFrame(3000));
     CHECK(orbiscore::DjiSchemas().size() == 2 &&
@@ -1008,11 +1020,12 @@ void testDjiAttitudeTrack()
         frames[k].timestampUs = 5000000 + 10000 * k;
         frames[k].attitudeUs = frames[k].timestampUs;
         frames[k].attitude.assign(40, {1.0f, 0.0f, 0.0f, 0.0f});
+        frames[k].videoSec = 0.01 * static_cast<double>(k);
     }
     const double readout = orbiscore::DjiReadoutSec(meta);
     CHECK(std::abs(readout - 2443e-9 * 3840) < 1e-15);
     const orbiscore::DjiModel &avata = orbiscore::FindDjiModel("DJI Avata360");
-    const auto track = orbiscore::MakeDjiAttitudeTrack(frames, meta, avata, 100.0);
+    const auto track = orbiscore::MakeDjiAttitudeTrack(frames, meta, avata);
     CHECK(track && track->samples.empty() && track->axisMap == "y,x,-z");
     if (!track)
         return;
@@ -1031,9 +1044,25 @@ void testDjiAttitudeTrack()
               track->readoutSec == readout);
     }
 
+    // Frames the camera dropped (the third and fourth): each of the rest
+    // keeps its own video time, on the attitude recorded with it.
+    std::vector<orbiscore::DjiFrameMeta> holed = {frames[0], frames[1], frames[4]};
+    const auto dropped = orbiscore::MakeDjiAttitudeTrack(holed, meta, avata);
+    CHECK(dropped && dropped->frameTimes.size() == 3);
+    if (dropped && dropped->frameTimes.size() == 3)
+        CHECK(dropped->frameTimes[2].videoSec == 0.04 &&
+              std::abs(dropped->frameTimes[2].trackSec - (0.04 + 0.5 * readout)) < 1e-9);
+    // The dropped frames' attitude is missing with them: what's there keeps
+    // its times, on both sides of the hole.
+    CHECK(dropped && dropped->orientation.size() == 120);
+    if (dropped && dropped->orientation.size() == 120)
+        CHECK(dropped->orientation[0].timestamp == 5000000 &&
+              dropped->orientation[79].timestamp == 5000000 + 79 * 250 &&
+              dropped->orientation[80].timestamp == 5040000);
+
     // One batch can't be timed.
     frames.resize(1);
-    CHECK(!orbiscore::MakeDjiAttitudeTrack(frames, meta, avata, 100.0));
+    CHECK(!orbiscore::MakeDjiAttitudeTrack(frames, meta, avata));
 }
 
 // A DJI lens in the stitch's terms: the calibration in lens `index`'s half

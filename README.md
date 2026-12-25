@@ -49,6 +49,7 @@ test clips, but some of the checks a supported camera passes are still open.
 | Insta360 ONE R (Dual-Lens 360 Mod) | Experimental | 5.7K | One file per lens, as the ONE X2. The stitch isn't checked against Insta360 Studio's yet. |
 | Antigravity A1 (drone) | **Supported** | 8K, 5.2K, 4K 100 | Leveled by the drone's own flight controller; GPS for titles and gauges. Photos don't open yet. |
 | DJI Avata 360 (drone) | Experimental | 8K, 6K, 4K 100 | `.OSV` clips, D-Log M through DJI's LUT, stabilized from the drone's own attitude record; GPS for titles and gauges. Chart lens calibration doesn't work on its clips. |
+| DJI Osmo 360 II | Experimental | 8K, 6K | `.OSV` clips in Normal colour, stabilized from the camera's own attitude record; plays from the camera's preview file. D-Log M, slow motion and lens guards not tried yet. Chart lens calibration doesn't work on its clips. |
 | GoPro MAX | Experimental | 5.6K | `.360` clips, stitched by the camera; chapters open as one clip. GPS and photos not read yet. |
 | Insta360 X3, DJI Osmo 360, GoPro MAX2 | Planned | | Needs sample clips to build on. |
 
@@ -197,8 +198,8 @@ no closed-source dependencies.
   level and the view pointing one way through bends.
 - Accelerometer-fused horizon reference, gyro↔video time sync and optional
   rolling-shutter correction. Antigravity A1 clips are leveled by the
-  drone's own flight controller; DJI Avata 360 clips are stabilized from
-  the drone's recorded attitude.
+  drone's own flight controller; DJI Avata 360 and Osmo 360 II clips are
+  stabilized from the attitude the camera recorded.
 
 **Stitching**
 - Stitch based on the MEI fisheye model, using the per-camera calibration

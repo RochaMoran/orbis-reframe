@@ -181,9 +181,11 @@ NativeStitchSource::NativeStitchSource() = default;
 // or two short. The clip keeps its own frames -- every frame time a full file
 // has, so steps, trims, seeks and the timeline work as ever -- each showing
 // the proxy frame on screen at that time: the last one at or before it
-// (`held`), found by reading on while the next one (`ahead`) is due. Both
-// files start at the same time (field 24 ties a proxy to its clip; every
-// sample's first frame is at 0). Past the proxy's last frame it holds that.
+// (`held`), found by reading on while the next one (`ahead`) is due. The
+// proxy's times are the clip's (ClipMetadata::proxySources): both files start
+// at the same frame on most cameras (field 24 ties a proxy to its clip), or
+// the proxy a few frames earlier, before 0, by camera::Part::proxyLeadUs (the
+// DJI Osmo 360 II's). Past the proxy's last frame it holds that.
 struct NativeStitchSource::ProxyGrid {
     struct Span {
         int64_t startUs = 0;
@@ -293,7 +295,8 @@ struct NativeStitchSource::ProxyGrid {
         drop();
         nextUs = frameAtOrAfter(fromUs);
         const int64_t at = nextUs < 0 ? fromUs : nextUs;
-        return std::max<int64_t>(0, at - std::llround(proxyFrameUs));
+        // Before 0 at the clip's start, for a proxy that starts ahead of it.
+        return at - std::llround(proxyFrameUs);
     }
 };
 

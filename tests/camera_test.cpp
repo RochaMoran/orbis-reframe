@@ -9,7 +9,8 @@
 // joined, its frames read on and seeked across the join. And a stitch source
 // whose graphics card is reset under it (the test links with -Wl,--wrap for
 // vkQueueSubmit). And, where the
-// sample footage is there (the first argument), the DJI Avata 360 clip.
+// sample footage is there (the first argument), the DJI Avata 360 and Osmo
+// 360 II clips.
 // Exit code is the failure count.
 
 #include "ClipMetadata.h"
@@ -1518,6 +1519,8 @@ void testDjiAvata360(const std::filesystem::path &osv, const std::filesystem::pa
         CHECK(l.path == clip->proxyPath && l.stream == 0 &&
               l.rect.x == (clip->lenses[i].source.stream == 0 ? 0.0 : 0.5) && l.rect.w == 0.5);
     }
+    // It starts with the clip.
+    CHECK(clip->parts[0].proxyLeadUs == 0);
     // Media information knows it for a camera clip, though it isn't an .insv.
     camera::MediaInfo info;
     CHECK(camera::ProbeMediaInfo(osv.string(), info, err) && info.cameraClip &&
@@ -1694,6 +1697,70 @@ void testDjiAvata360(const std::filesystem::path &osv, const std::filesystem::pa
     CHECK(!camera::ReadClipImu(osv.string()));
     ffmpegfaults::reset();
     CHECK(camera::ReadClipImu(osv.string()));
+}
+
+// The DJI reader on the Osmo 360 II sample clip whose recording drops four
+// frames in its first ten (docs/formats/dji-360.md, *Modes and sample
+// clips*), with its .LRF beside it. What the two products share is
+// testDjiAvata360's.
+void testDjiOsmo360II(const std::filesystem::path &osv, const std::filesystem::path &dir)
+{
+    std::string err;
+    const auto clip = camera::ReadClipMetadata(osv.string(), &err);
+    CHECK(clip);
+    if (!clip) {
+        std::printf("  %s\n", err.c_str());
+        return;
+    }
+    CHECK(clip->maker == "DJI" && clip->model == "DJI Osmo 360 II");
+    CHECK(clip->calibrated && clip->lenses.size() == 2 && clip->lensWidth == 3840);
+    CHECK(clip->captureMode == "8K" && !clip->untestedModel && clip->untestedMode.empty());
+    CHECK(clip->lenses[0].source.stream == 0 && clip->lenses[1].source.stream == 1);
+    CHECK(clip->lenses[0].pose.mount[8] > 0.999 && clip->lenses[1].pose.mount[8] < -0.999);
+    CHECK(clip->mountYawDeg == 180 && clip->mountPitchDeg == 0 && clip->mountRollDeg == 0);
+    CHECK(clip->colorProfile == "Normal" && clip->logProfile.empty() && clip->gpsFixes == 0);
+    CHECK(clip->recordedLocal == "2026-12-25T17:11:34");
+    // The rate of the frames that are there, not the average over the holes.
+    CHECK(std::abs(clip->fps - 60000.0 / 1001.0) < 1e-6);
+    // The proxy, and the clip found from it. It starts a frame before the
+    // clip, by both files' stamps.
+    std::filesystem::path lrf = osv;
+    lrf.replace_extension(".LRF");
+    CHECK(clip->proxyPath == lrf.string() && camera::ClipFileOf(lrf.string()) == osv.string());
+    CHECK(clip->parts.size() == 1 && std::abs(clip->parts[0].proxyLeadUs - 16683) < 200);
+    const auto proxies = clip->proxySources();
+    CHECK(proxies.size() == 1 && proxies[0].startUs == -clip->parts[0].proxyLeadUs);
+
+    // The motion: 1 kHz, each frame at its own video time (the third is at
+    // 50 ms, two frames on from the second), and in step with its attitude
+    // across the holes -- the camera upright.
+    CHECK(clip->hasMotion && std::abs(clip->imuRateHz - 1000) < 10);
+    CHECK(std::abs(clip->rollingShutterMs - 16.06) < 0.01);
+    const auto imu = camera::ReadClipImu(osv.string());
+    CHECK(imu && imu->axisMap == "y,-z,-x" && imu->frameTimes.size() == 621);
+    if (imu && imu->frameTimes.size() == 621 && !imu->orientation.empty()) {
+        CHECK(std::abs(imu->frameTimes[2].videoSec - 0.05005) < 1e-9);
+        double worst = 0;
+        for (const orbiscore::FrameTime &f : imu->frameTimes)
+            worst = std::max(worst, std::abs(f.trackSec - f.videoSec - imu->offsetSec));
+        CHECK(worst < 0.001 && imu->offsetSec > 0.0 && imu->offsetSec < 0.02);
+        const orbiscore::AxisMap am = orbiscore::ParseAxisMap(imu->axisMap);
+        double up[3];
+        am.apply(imu->orientation.front().up, up);
+        CHECK(up[1] > std::cos(15.0 * std::numbers::pi / 180.0));
+    }
+
+    // The cover: the sphere, stitched in the camera.
+    const auto thumb = camera::ReadClipThumbnail(osv.string());
+    CHECK(thumb && !thumb->flat && thumb->width == 2 * thumb->height);
+
+    // Renamed, it keeps its recording time by the name the file holds.
+    const std::filesystem::path renamedDir = dir / "osmo_renamed";
+    std::filesystem::create_directories(renamedDir);
+    if (linkSample(osv, renamedDir / "room.OSV")) {
+        const auto renamed = camera::ReadClipMetadata((renamedDir / "room.OSV").string(), &err);
+        CHECK(renamed && renamed->recordedLocal == clip->recordedLocal);
+    }
 }
 
 // A GoPro strip size no row of the table has names the untested mode
@@ -2209,6 +2276,19 @@ int main(int argc, char **argv)
             testDjiAvata360(dji, dir);
         else
             std::printf("  (DJI Avata 360 sample clip not here: skipped)\n");
+        std::filesystem::path osmo;
+        std::error_code ecOsmo;
+        const std::filesystem::path oroot = std::filesystem::path(argv[1]) / "dji-osmo-360-ii";
+        for (std::filesystem::recursive_directory_iterator it(oroot, ecOsmo), end;
+             !ecOsmo && it != end; it.increment(ecOsmo))
+            if (it->path().filename() == "CAM_20261225171134_0001_D.OSV") {
+                osmo = it->path();
+                break;
+            }
+        if (!osmo.empty())
+            testDjiOsmo360II(osmo, dir);
+        else
+            std::printf("  (DJI Osmo 360 II sample clip not here: skipped)\n");
         // The GoPro MAX clips (docs/formats/gopro-max.md): the clip
         // found by name wherever the folder keeps it.
         std::filesystem::path gopro;

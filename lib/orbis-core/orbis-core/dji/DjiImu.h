@@ -16,20 +16,21 @@ namespace orbiscore {
 double DjiReadoutSec(const DjiClipMeta &meta);
 
 // The camera's fused attitude as an orientation track: 4 kHz on the Avata
-// 360, the only motion its files record (no raw gyro, docs/formats/dji-360.md
-// §4). Each frame's batch is stamped with its first sample's time on a 32-bit
-// device clock, so it is put back on the frame's 64-bit one by their small
-// difference; the samples are timed by a straight line of stamp against
-// sample count over the neighbouring batches (a stamp alone sits on a 250 us
-// grid). Times stay on the frames' clock, device us. Each frame is taken at
-// the middle of its readout, half of it (DjiReadoutSec) after its own
-// stamp, which is where the picture's rotation lines up with the attitude's
-// (measured 4.4-5.8 ms on seven 100 fps clips, against 4.7; 7.4-9.7 ms on
-// five at 30 and 60 fps, against 8.1). `frames` are every sample's frame
-// metadata, the video at `fps`; the orientation is mapped to the sphere by
-// `model`'s IMU axes. nullopt with fewer than two batches.
+// 360, the only motion its files record; 1 kHz on the Osmo 360 II, whose raw
+// gyro beside it isn't read (docs/formats/dji-360.md §4, §7). Each frame's
+// batch is stamped with its first sample's time on a 32-bit device clock, so
+// it is put back on the frame's 64-bit one by their small difference; the
+// samples are timed by a straight line of stamp against sample count over
+// the neighbouring batches (a stamp alone sits on a 125 or 250 us grid), the
+// count allowing for the batches of dropped frames. Times stay on the
+// frames' clock, device us. Each frame is taken at the middle of its
+// readout, half of it (DjiReadoutSec) after its own stamp, which is where
+// the picture's rotation lines up with the attitude's (measured 4.4-5.8 ms
+// on seven 100 fps clips, against 4.7; 7.4-9.7 ms on five at 30 and 60 fps,
+// against 8.1). `frames` are every sample's frame metadata, each with its
+// video time; the orientation is mapped to the sphere by `model`'s IMU axes.
+// nullopt with fewer than two batches.
 std::optional<ImuTrack> MakeDjiAttitudeTrack(const std::vector<DjiFrameMeta> &frames,
-                                             const DjiClipMeta &meta, const DjiModel &model,
-                                             double fps);
+                                             const DjiClipMeta &meta, const DjiModel &model);
 
 } // namespace orbiscore

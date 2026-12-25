@@ -4,13 +4,12 @@
 #include "ReportUtil.h"
 
 // DJI's 360 cameras' .OSV files (docs/formats/dji-360.md): an MP4 with each
-// lens as a video stream of its own, the master lens's first on the Avata
-// 360, and the metadata -- the lens calibration, the colour mode, the
+// lens as a video stream of its own, the master lens's first on the
+// products measured, and the metadata -- the lens calibration, the colour mode, the
 // drone's GPS -- as protobuf samples in a `djmd` data track, one per frame.
 // Beside the clip the camera writes a .LRF proxy (both lenses side by side,
-// a quarter of the metadata) and a .SRT; the reader needs neither. What
-// differs per product is orbis-core's table (orbiscore::DjiModel); only the
-// Avata 360 is in it so far.
+// part of the metadata), the Avata 360 a .SRT too; the reader needs neither.
+// What differs per product is orbis-core's table (orbiscore::DjiModel).
 
 namespace camera {
 

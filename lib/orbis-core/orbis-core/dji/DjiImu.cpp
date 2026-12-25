@@ -15,33 +15,40 @@ double DjiReadoutSec(const DjiClipMeta &meta)
 }
 
 std::optional<ImuTrack> MakeDjiAttitudeTrack(const std::vector<DjiFrameMeta> &frames,
-                                             const DjiClipMeta &meta, const DjiModel &model,
-                                             double fps)
+                                             const DjiClipMeta &meta, const DjiModel &model)
 {
     const double readoutSec = DjiReadoutSec(meta);
     struct Batch {
         double stampUs; // first sample, on the frames' clock
-        double index;   // its count among all samples
+        double index;   // its count among all samples, the missing ones too
         const DjiFrameMeta *frame;
     };
+    const double statedUs = meta.imuRateHz > 0 ? 1e6 / meta.imuRateHz : 0.0;
     std::vector<Batch> batches;
-    size_t total = 0;
+    size_t total = 0, missing = 0;
     for (const DjiFrameMeta &m : frames) {
         if (m.attitude.empty())
             continue;
         const auto behind = static_cast<int32_t>(static_cast<uint32_t>(m.timestampUs) -
                                                  static_cast<uint32_t>(m.attitudeUs));
-        batches.push_back(
-            {static_cast<double>(m.timestampUs) - behind, static_cast<double>(total), &m});
+        const double stampUs = static_cast<double>(m.timestampUs) - behind;
+        // A frame the camera dropped takes its batch with it: the count goes
+        // on past the samples the stamps say are missing.
+        if (!batches.empty() && statedUs > 0.0) {
+            const double had = static_cast<double>(batches.back().frame->attitude.size());
+            const double hole = (stampUs - batches.back().stampUs) / statedUs - had;
+            if (hole > 0.5 * had)
+                missing += static_cast<size_t>(std::llround(hole));
+        }
+        batches.push_back({stampUs, static_cast<double>(total + missing), &m});
         total += m.attitude.size();
     }
-    if (batches.size() < 2 || total < 2 || !(fps > 0.0))
+    if (batches.size() < 2 || total < 2)
         return std::nullopt;
 
     // The line over +-kHalf batches, by running sums; a slope far from the
     // stated rate (a batch count out of step with its stamps) is replaced by it.
     constexpr size_t kHalf = 50;
-    const double statedUs = meta.imuRateHz > 0 ? 1e6 / meta.imuRateHz : 0.0;
     const size_t n = batches.size();
     std::vector<double> sx(n + 1, 0.0), sy(n + 1, 0.0), sxx(n + 1, 0.0), sxy(n + 1, 0.0);
     for (size_t k = 0; k < n; ++k) {
@@ -100,14 +107,13 @@ std::optional<ImuTrack> MakeDjiAttitudeTrack(const std::vector<DjiFrameMeta> &fr
     if (track.orientation.size() < 2)
         return std::nullopt;
 
-    // Video frame k is the djmd track's sample k, both at the stream's rate;
-    // track time counts from the earliest sample.
+    // Each frame at its own video time; track time counts from the earliest
+    // sample.
     const auto firstUs = static_cast<double>(track.orientation.front().timestamp);
     track.frameTimes.reserve(frames.size());
-    for (size_t k = 0; k < frames.size(); ++k)
+    for (const DjiFrameMeta &m : frames)
         track.frameTimes.push_back(
-            {static_cast<double>(k) / fps,
-             (static_cast<double>(frames[k].timestampUs) - firstUs) * 1e-6 + 0.5 * readoutSec});
+            {m.videoSec, (static_cast<double>(m.timestampUs) - firstUs) * 1e-6 + 0.5 * readoutSec});
     track.hasOffset = true;
     track.offsetSec = track.frameTimes.front().trackSec;
     track.readoutSec = readoutSec;

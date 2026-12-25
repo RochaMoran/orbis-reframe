@@ -67,8 +67,8 @@ std::span<const DjiModel> DjiModels();
 
 // The row for `productName` (the first sample's, DjiProductName). A product
 // without its own row gets a general one: the Eagle4 schema, the master on
-// the first track, the Avata 360's mount, field of view and attitude axes
-// (the only product measured), no masks or mode names. `*known` (if given)
+// the first track, the Osmo 360 II's mount and attitude axes (the products
+// not measured are its family), no masks or mode names. `*known` (if given)
 // is set false then, so the caller can say the product is untested and try
 // the other schemas (DjiSchemas).
 const DjiModel &FindDjiModel(std::string_view productName, bool *known = nullptr);

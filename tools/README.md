@@ -14,7 +14,7 @@ each tool is for and when you'd reach for it. The examples use clips from
 
 The tools that open a clip the way the app does -- `stitch_source_smoke`,
 `playback_bench`, `view_compare` and `reframe_export` among them -- take a
-DJI Avata 360 `.OSV` as well. `insv_trailer_dump` and `orbis_stitch` read
+DJI Avata 360 or Osmo 360 II `.OSV` as well. `insv_trailer_dump` and `orbis_stitch` read
 Insta360's trailer themselves, so they take `.insv` files only.
 
 | Tool | Use it to… | Needs |

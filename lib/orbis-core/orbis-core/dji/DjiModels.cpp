@@ -15,6 +15,12 @@ const int kAvata360ScaledSizes[] = {3000};
 // names no mode itself.
 const DjiModel::Mode kAvata360Modes[] = {{3840, "8K"}, {3000, "6K"}, {1920, "4K"}};
 
+// The Osmo 360 II's 360 video modes by their lens stream sizes on our clips.
+// 3000 px is the whole 3840 px frame, as on the Avata 360: its image circle
+// lies in the frame where the 3840 px one does.
+const DjiModel::Mode kOsmo360IIModes[] = {{3840, "8K"}, {3000, "6K"}};
+const int kOsmo360IIScaledSizes[] = {3000};
+
 // Where the Avata 360's body shows in each lens's picture (the rear duct and
 // its arms, up to ~91 deg off the axis -- inside the overlap behind the
 // drone), as LensMask::clearDeg every 2 degrees: measured from our six
@@ -78,18 +84,36 @@ const DjiModel kModels[] = {
         .scaledSizes = kAvata360ScaledSizes,
         .modes = kAvata360Modes,
     },
+    // Held upright, its lens axes level and both pictures the right way up:
+    // the sphere's forward is the master lens's, the one away from the
+    // operator, as on the Insta360 cameras. The attitude's axes measured
+    // against the picture on 16 clips (docs/formats/dji-360.md §4). No mask:
+    // our clips don't show whether the lenses see the body.
+    {
+        .productName = "Osmo 360 II",
+        .name = "DJI Osmo 360 II",
+        .schema = &DjiSchemaEagle4,
+        .masterTrack = 0,
+        .mountDeg = {180.0, 0.0, 0.0},
+        .fovDeg = 200.0,
+        .imuAxes = "y,-z,-x",
+        .scaledSizes = kOsmo360IIScaledSizes,
+        .modes = kOsmo360IIModes,
+    },
 };
 
 // For a product not in the table: the schema tried in turn, the master on
-// the first track, the lens axes as the Avata 360's.
+// the first track. The measured rows part on how the lenses are held and on
+// the attitude's axes; DJI's other 360 cameras are hand-held ones of the
+// Osmo 360 II's family, so theirs are its.
 const DjiModel kUnknown = {
     .productName = "",
     .name = "",
     .schema = &DjiSchemaEagle4,
     .masterTrack = 0,
-    .mountDeg = {90.0, -90.0, 90.0},
+    .mountDeg = {180.0, 0.0, 0.0},
     .fovDeg = 200.0,
-    .imuAxes = "y,x,-z",
+    .imuAxes = "y,-z,-x",
 };
 
 const DjiSchemaFn kSchemas[] = {&DjiSchemaEagle4, &DjiSchemaOq101};

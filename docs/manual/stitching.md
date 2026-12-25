@@ -68,8 +68,8 @@ with the standard ones, change this first; when the whole project was
 filmed the same way, **Apply to all clips** gives every 360° video in the
 project the settings shown, on the timeline or not.
 
-Some cameras, the ONE X2, the ONE R, the X6 and the DJI Avata 360 among
-them, record no lens-guard models. Their clips are always stitched with bare lenses: **Lens guards**
+Some cameras, the ONE X2, the ONE R, the X6, the DJI Avata 360 and the
+Osmo 360 II among them, record no lens-guard models. Their clips are always stitched with bare lenses: **Lens guards**
 shows **None**, greyed out, with a line saying why. A clip from such a
 camera always comes in with **None**, and **Apply
 to all clips** leaves its lens guards alone; applied from one of its clips,
@@ -85,7 +85,7 @@ don't quite line up, and the picture as a whole sits slightly differently
 from where Insta360 Studio puts it. **Calibrate lenses…** measures your own
 camera's lenses with a chart on your monitor, so the two pictures line up
 better than with the model in the file. It works on Insta360 cameras
-except the ONE R: the ONE R and the DJI Avata 360 describe their lenses
+except the ONE R: the ONE R and DJI's cameras describe their lenses
 another way, and their clips are always stitched with the model in their
 file.
 

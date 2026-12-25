@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // DJI's 360 metadata: the protobuf samples of a `.OSV`'s `djmd` track, one
@@ -88,6 +89,15 @@ std::optional<DjiClipMeta> ParseDjiClipMeta(const std::vector<uint8_t> &sample,
 // schema: the clip header is the same in every one. Empty when absent.
 std::string DjiProductName(const std::vector<uint8_t> &sample);
 
+// Whether a first sample is DJI's metadata: its clip header declares one of
+// DJI's proto files ("dvtm_OQ102.proto"). The MP4's own tags don't say it on
+// every product ("Osmo 360 II" names no maker).
+bool IsDjiMetadata(const std::vector<uint8_t> &sample);
+
+// Whether a file name is one DJI's cameras give their takes:
+// DJI_YYYYMMDDhhmmss_NNNN_... on the Avata 360, CAM_... on the Osmo 360 II.
+bool IsDjiTakeName(std::string_view name);
+
 // A ColorModeType's name ("D-Log M"), "" for one we don't name.
 std::string DjiColorModeName(uint32_t mode);
 // The log profile a ColorModeType is, by DJI's name ("D-Log M"); "" when it
@@ -96,6 +106,11 @@ std::string DjiLogProfile(uint32_t mode);
 
 // What one sample says about its frame (FrameMeta, field 3).
 struct DjiFrameMeta {
+    // The frame's video time, seconds: its sample's time in the track, the
+    // same as the video's. From the caller, not the sample -- and not to be
+    // counted from the frame rate: a camera drops frames
+    // (docs/formats/dji-360.md §1).
+    double videoSec = 0;
     uint64_t timestampUs = 0; // 3.1.2, device us
     // The drone's part (3.4), where the sample has it: it changes at 10 Hz
     // on the Avata 360.

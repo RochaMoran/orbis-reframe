@@ -81,6 +81,10 @@ struct Part {
     // comes from it -- calibration, motion and timing stay the part's own.
     // Empty when the part has no proxy beside it.
     std::vector<LensSource> proxyLenses;
+    // How long before the part's first frame the proxy's own first one was
+    // taken: the proxy's frames are placed in clip time by it. 0 where the
+    // camera starts both files at the same frame.
+    int64_t proxyLeadUs = 0;
     // A photo of a series: one frame, shown for durationUs (ClipPart::stillUs).
     bool still = false;
 };
@@ -152,7 +156,7 @@ struct ClipMetadata {
         for (const Part &p : parts) {
             if (p.proxyLenses.empty())
                 return {};
-            s.push_back({p.startUs, p.proxyLenses, p.still ? p.durationUs : 0});
+            s.push_back({p.startUs - p.proxyLeadUs, p.proxyLenses, p.still ? p.durationUs : 0});
         }
         return s;
     }

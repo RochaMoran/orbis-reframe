@@ -104,6 +104,20 @@ std::string DjiProductName(const std::vector<uint8_t> &sample)
     return header ? stringOr(*header, 10) : std::string();
 }
 
+bool IsDjiMetadata(const std::vector<uint8_t> &sample)
+{
+    const auto header = ProtobufMessage(sample, {1, 1});
+    return header && stringOr(*header, 1).rfind("dvtm_", 0) == 0;
+}
+
+bool IsDjiTakeName(std::string_view name)
+{
+    if (name.size() < 18 || (name.substr(0, 4) != "DJI_" && name.substr(0, 4) != "CAM_"))
+        return false;
+    const std::string_view time = name.substr(4, 14);
+    return std::all_of(time.begin(), time.end(), [](char c) { return c >= '0' && c <= '9'; });
+}
+
 std::optional<DjiClipMeta> ParseDjiClipMeta(const std::vector<uint8_t> &sample,
                                             const DjiSchema &schema)
 {

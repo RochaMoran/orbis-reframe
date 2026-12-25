@@ -124,7 +124,20 @@ each is in its document in [`formats/`](formats/README.md).
   timing measured against the picture's own rotation on six clips.
   Left: the stitch checked against DJI's own; whether the IMU sits turned
   1-2° about the forward axis (a second drone would settle it).
-  The Osmo 360, 360 II and Air follow when their clips can be measured.
+  The Osmo 360 and Air follow when their clips can be measured.
+- **DJI Osmo 360 II**: built, experimental, from a contributor's 16 clips
+  (8K at 24-60 fps, 6K at 24 and 60, Normal colour, one camera;
+  [`formats/dji-360.md`](formats/dji-360.md) §7): its own row beside the
+  Avata 360's (`orbiscore::DjiModel`: the upright mount, the attitude's
+  axes, measured against the picture on every clip), recognised by its
+  metadata, since its files don't name DJI as the maker; each frame at its
+  own time from the file, as the camera drops frames when a recording
+  starts; and the proxy placed by both files' stamps, as it starts up to
+  50 ms before the clip (`camera::Part::proxyLeadUs`). Left: the seam on far
+  detail, and with it which of the file's three calibration pairs stitches
+  best (everything in the clips is near); D-Log M, slow motion and
+  SuperNight; lens guards; GPS from DJI's remote; where the lenses see the
+  camera itself.
 - **GoPro MAX / MAX2**: stitched in the camera into an equi-angular cubemap
   over two streams, so no lens model: the cube is data in the stitch
   (`StitchGpuParams`' cube layout, the shared shader's `cubeSample`,

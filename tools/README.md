@@ -720,6 +720,9 @@ Also where it saw faces in each clip: time, yaw, pitch and size; and for a
 swimming style the moments found: kind, start, length, strength, yaw and pitch.
 `--song-start S` plays the song from there instead of where it picks up, and
 `--design ID` draws the titles in that design (`src/ui/TitleDesign.cpp`).
+`--part A-B` after a clip uses only those seconds of it, `A-B+` in one piece;
+once for each part; `--look X,Y` after one turns it to that point of the
+recorded sphere.
 
 **When:** changing a style, the planner (`src/core/Montage.cpp`) or the beat
 finder. Look at the video on real clips; the tests only check that the cuts

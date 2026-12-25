@@ -46,7 +46,10 @@ enum class Facing {
 
 struct Request {
     QStringList files; // 360 clips and flat videos
-    QString song;      // empty: none
+    // The parts to use of the files where they were picked by hand, by their
+    // absolute paths; a file not in here: whatever the style finds in it.
+    QHash<QString, QList<montage::Source::Part>> parts;
+    QString song; // empty: none
     Facing facing = Facing::Auto;
     OutputSettings output;
     montage::Options options;
@@ -105,10 +108,10 @@ using FindLights =
 // camera stands still) and `stab`, ReframeView::stab; empty when it can't be read.
 using ReadSphere =
     std::function<bodymotion::Grey(const ClipItem &clip, qint64 sourceMs, float stab[9])>;
-// The whole of a 360 clip in small pictures (swimspots::find), read from the
-// camera's preview file where there is one; empty when it can't be read or
-// `progress` (0..1) returned false.
-using ReadReel = std::function<swimspots::Reel(const ClipItem &clip, qint64 durationMs,
+// A 360 clip from one moment to another in small pictures (swimspots::find),
+// read from the camera's preview file where there is one; empty when it can't
+// be read or `progress` (0..1) returned false.
+using ReadReel = std::function<swimspots::Reel(const ClipItem &clip, qint64 fromMs, qint64 toMs,
                                                const std::function<bool(double)> &progress)>;
 struct Finders {
     FindFace face;
@@ -122,7 +125,8 @@ struct Finders {
 // training, looks for who moves (montage::Source::moves) in every clip: in a 360
 // one with `find.sphere`. For a style made for a swim, looks for its moments
 // (montage::Source::swims) in every clip, in a 360 one with `find.reel`; with
-// any found, faces aren't looked for.
+// any found, faces aren't looked for. Of a file with parts picked by hand only
+// those are looked into.
 bool review(Media &media, const Request &request, const Still &still,
             const std::function<bool(const QString &label, double fraction)> &progress,
             const Finders &find = {});

@@ -50,6 +50,9 @@ private:
     void songChanged();
     void pickClips();
     void pickFolder();
+    // Watching the video selected and marking the parts to use (ClipPartsDialog).
+    void pickParts();
+    void showPartsNote();
     QString clipsFolder() const;
     void pickSong();
     void pickWords();
@@ -74,6 +77,7 @@ private:
     void validate();
 
     ClipPickList *m_clips = nullptr;
+    QLabel *m_partsNote = nullptr;
     QComboBox *m_group = nullptr; // which of the styles the list shows
     QListWidget *m_style = nullptr;
     QLabel *m_styleHint = nullptr;

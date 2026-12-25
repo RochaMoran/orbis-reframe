@@ -88,6 +88,7 @@
 #include <QProgressDialog>
 #include <QProxyStyle>
 #include <QPushButton>
+#include <QRadioButton>
 #include <QScreen>
 #include <QScrollBar>
 #include <QSet>
@@ -5883,10 +5884,128 @@ void testCreateVideo(const Ctx &c)
             list.add(added);
             CHECK(waitFor([&] { return list.chosen() == QStringList{one}; }));
             CHECK((list.paths() == QStringList{one, bad}));
-            CHECK(all && all->text().contains(QStringLiteral("1:30")));
+            // (The later file may be read, and gone, before the first is.)
+            CHECK(all && waitFor([&] { return all->text().contains(QStringLiteral("1:30")); }));
             list.add({two});
             CHECK(list.paths().size() == 2);
         }
+    }
+
+    // Parts of a clip marked by hand: with the buttons as it is watched, or
+    // typed; kept, but not used, while the choice is the style's.
+    {
+        MediaItem clip;
+        clip.path = QStringLiteral("clip.mp4");
+        clip.kind = MediaItem::Kind::Video;
+        clip.durationMs = 1200000;
+        std::atomic<int> asked = 0;
+        const ClipPartsDialog::Open open = [&asked]() -> ClipPartsDialog::Frames {
+            return [&asked](qint64) {
+                ++asked;
+                QImage picture(64, 36, QImage::Format_RGBA8888);
+                picture.fill(Qt::red);
+                return picture;
+            };
+        };
+        ClipPartsDialog pick(clip, {}, open);
+        const auto button = [&](const char *name) {
+            return pick.findChild<QPushButton *>(QString::fromLatin1(name));
+        };
+        auto *play = button("clipPartsPlay"), *start = button("clipPartsStart"),
+             *end = button("clipPartsEnd"), *remove = button("clipPartsRemove");
+        auto *rows = pick.findChild<QTreeWidget *>(QStringLiteral("clipPartsList"));
+        auto *manual = pick.findChild<QRadioButton *>(QStringLiteral("clipPartsManual"));
+        auto *automatic = pick.findChild<QRadioButton *>(QStringLiteral("clipPartsAuto"));
+        auto *ok = pick.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok);
+        CHECK(play && start && end && remove && rows && manual && automatic);
+        pick.show();
+        CHECK(waitFor([&] { return asked > 0; }));
+        CHECK(!pick.parts().used() && ok->isEnabled() && !end->isEnabled());
+        manual->setChecked(true);
+        CHECK(!ok->isEnabled()); // nothing marked
+        pick.goTo(600000);
+        start->click();
+        pick.goTo(600500);
+        end->click(); // too short
+        CHECK(rows->topLevelItemCount() == 0 && end->isEnabled());
+        pick.goTo(645000);
+        end->click();
+        CHECK(pick.parts().used() && ok->isEnabled() && pick.parts().lengthMs() == 45000);
+        // An earlier one goes above it, whichever end was marked first.
+        pick.goTo(112500);
+        start->click();
+        pick.goTo(100000);
+        end->click();
+        const montage::Source::Part first{100000, 112500}, second{600000, 645000};
+        CHECK((pick.parts().parts == QList<montage::Source::Part>{first, second}));
+        rows->topLevelItem(0)->setText(1, QStringLiteral("2:05.5"));
+        rows->topLevelItem(1)->setText(0, QStringLiteral("nonsense"));
+        rows->topLevelItem(1)->setCheckState(3, Qt::Checked);
+        CHECK((pick.parts().parts ==
+               QList<montage::Source::Part>{{100000, 125500, false}, {600000, 645000, true}}));
+        CHECK(rows->topLevelItem(1)->text(0) == QStringLiteral("10:00"));
+        // It plays, faster if asked to, and stops at the end.
+        pick.goTo(1000);
+        play->click();
+        CHECK(waitFor([&] { return pick.positionMs() > 1300; }));
+        play->click();
+        const qint64 at = pick.positionMs();
+        QTest::qWait(100);
+        CHECK(pick.positionMs() == at && at < 6000);
+        pick.goTo(1199500);
+        const QString stopped = play->text();
+        play->click();
+        CHECK(waitFor([&] { return play->text() == stopped; }) && pick.positionMs() == 1200000);
+        automatic->setChecked(true);
+        CHECK(!pick.parts().used() && pick.parts().parts.size() == 2);
+        ClipPartsDialog again(clip, pick.parts(), {});
+        CHECK(again.parts().parts == pick.parts().parts && !again.parts().manual);
+        rows->setCurrentItem(rows->topLevelItem(1));
+        CHECK(pick.positionMs() == 600000);
+        rows->setCurrentItem(rows->topLevelItem(0));
+        CHECK(pick.positionMs() == 100000);
+        remove->click();
+        CHECK(pick.parts().parts.size() == 1);
+        // In a 360 clip a part looks where the picture was turned to, and the
+        // point kept for it is the one seen there.
+        clip.kind = MediaItem::Kind::Clip360;
+        ClipPartsDialog around(clip, {}, open);
+        around.show();
+        auto *view = around.findChild<QWidget *>(QStringLiteral("clipPartsView"));
+        auto *from = around.findChild<QPushButton *>(QStringLiteral("clipPartsStart"));
+        auto *to = around.findChild<QPushButton *>(QStringLiteral("clipPartsEnd"));
+        auto *list = around.findChild<QTreeWidget *>(QStringLiteral("clipPartsList"));
+        const auto mark = [&](qint64 a, qint64 b) {
+            around.goTo(a);
+            from->click();
+            around.goTo(b);
+            to->click();
+        };
+        mark(10000, 20000);
+        CHECK(around.parts().parts.value(0).looks.isEmpty());
+        const QPoint middle = view->rect().center();
+        QTest::mousePress(view, Qt::LeftButton, {}, middle);
+        QMouseEvent move(QEvent::MouseMove, QPointF(middle) - QPointF(view->height() / 2.0, 0.0),
+                         view->mapToGlobal(QPointF(middle)), Qt::NoButton, Qt::LeftButton,
+                         Qt::NoModifier);
+        QCoreApplication::sendEvent(view, &move);
+        QTest::mouseRelease(view, Qt::LeftButton, {}, middle);
+        mark(30000, 40000);
+        const auto looks = around.parts().parts.value(1).looks;
+        CHECK(looks.size() == 2 && looks[0].atMs == 30000 && looks[1].atMs == 40000);
+        if (looks.size() == 2) {
+            const float level[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+            const auto [yaw, pitch] = bodymotion::viewOf(looks[0].x, looks[0].y, level);
+            CHECK(std::abs(yaw + 45.0) < 1.0 && std::abs(pitch) < 1.0);
+        }
+        list->topLevelItem(1)->setCheckState(4, Qt::Unchecked);
+        list->topLevelItem(0)->setCheckState(4, Qt::Checked);
+        CHECK(around.parts().parts.value(1).looks.isEmpty() &&
+              around.parts().parts.value(0).looks.size() == 1);
+        CHECK(ClipPartsDialog::timeOf(QStringLiteral("1:02:03")) == 3723000 &&
+              ClipPartsDialog::timeOf(QStringLiteral("65,5")) == 65500 &&
+              ClipPartsDialog::timeOf(QStringLiteral("75:10")) == 4510000 &&
+              ClipPartsDialog::timeOf(QStringLiteral("1:75")) == -1);
     }
 
     const QString song = QDir(c.dir).filePath(QStringLiteral("song.wav"));
@@ -6012,6 +6131,19 @@ void testCreateVideo(const Ctx &c)
         const montageproject::Request got = dialog->request();
         CHECK(got.files.size() == 3 && got.song == song && got.options.lengthMs == 15000);
         CHECK(got.output.width == 1080 && got.output.height == 1920);
+        // The parts picked by hand come back with the request.
+        montageproject::Request picked = r;
+        picked.parts.insert(c.clipA, {{500, 2500, true}, {3000, 5000}});
+        dialog->setRequest(picked);
+        CHECK(dialog->request().parts == picked.parts);
+        auto *partsButton = dialog->findChild<QPushButton *>(QStringLiteral("montageParts"));
+        auto *clipList = dialog->findChild<ClipPickList *>();
+        CHECK(partsButton && clipList && !partsButton->isEnabled());
+        list->setCurrentRow(0);
+        CHECK(partsButton && partsButton->isEnabled());
+        if (clipList)
+            clipList->setParts(c.clipA, {});
+        CHECK(dialog->request().parts.isEmpty());
         // The text's design: the style's unless one is picked, which is shown.
         auto *design = dialog->findChild<QComboBox *>(QStringLiteral("montageDesign"));
         auto *preview = dialog->findChild<QWidget *>(QStringLiteral("montageDesignPreview"));

@@ -514,6 +514,149 @@ Necesitan ONNX Runtime (en Debian: sudo apt install %2) y el modelo DeepFilterNe
     </message>
 </context>
 <context>
+    <name>ClipPartsDialog</name>
+    <message>
+        <source>Choose parts of %1</source>
+        <translation>Elegir partes de %1</translation>
+    </message>
+    <message>
+        <source>&amp;Automatic: the style picks the best moments</source>
+        <translation>&amp;Automático: el estilo elige los mejores momentos</translation>
+    </message>
+    <message>
+        <source>&amp;Manual: only the parts I mark</source>
+        <translation>&amp;Manual: solo las partes que yo marque</translation>
+    </message>
+    <message>
+        <source>Reading…</source>
+        <translation>Leyendo…</translation>
+    </message>
+    <message>
+        <source>Play or stop (Space)</source>
+        <translation>Reproducir o detener (Espacio)</translation>
+    </message>
+    <message>
+        <source>−5 s</source>
+        <translation>−5 s</translation>
+    </message>
+    <message>
+        <source>Five seconds back (Left; Shift: one)</source>
+        <translation>Cinco segundos atrás (Izquierda; con Mayús, uno)</translation>
+    </message>
+    <message>
+        <source>+5 s</source>
+        <translation>+5 s</translation>
+    </message>
+    <message>
+        <source>Five seconds on (Right; Shift: one)</source>
+        <translation>Cinco segundos adelante (Derecha; con Mayús, uno)</translation>
+    </message>
+    <message>
+        <source>How fast it plays here; the video isn&apos;t changed</source>
+        <translation>Qué tan rápido se ve aquí; el video no cambia</translation>
+    </message>
+    <message>
+        <source>Start here (I)</source>
+        <translation>Empieza aquí (I)</translation>
+    </message>
+    <message>
+        <source>A part starts at this moment</source>
+        <translation>Una parte empieza en este momento</translation>
+    </message>
+    <message>
+        <source>End here (O)</source>
+        <translation>Termina aquí (O)</translation>
+    </message>
+    <message>
+        <source>... and ends at this one</source>
+        <translation>... y termina en este</translation>
+    </message>
+    <message>
+        <source>Remove part</source>
+        <translation>Quitar parte</translation>
+    </message>
+    <message>
+        <source>Takes the part selected away</source>
+        <translation>Quita la parte seleccionada</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>Inicio</translation>
+    </message>
+    <message>
+        <source>End</source>
+        <translation>Fin</translation>
+    </message>
+    <message>
+        <source>Length</source>
+        <translation>Duración</translation>
+    </message>
+    <message>
+        <source>Use whole</source>
+        <translation>Usar completa</translation>
+    </message>
+    <message>
+        <source>My view</source>
+        <translation>Mi vista</translation>
+    </message>
+    <message>
+        <source>Looks where you had turned the picture to as you marked its start and its end; otherwise where the style looks. Tick it to use the view above.</source>
+        <translation>Mira hacia donde tenías girada la imagen al marcar su inicio y su fin; si no, hacia donde mire el estilo. Márcala para usar la vista de arriba.</translation>
+    </message>
+    <message>
+        <source>In one piece from its start to its end; otherwise the style takes one or more shots from it</source>
+        <translation>De una sola pieza, del inicio al fin; si no, el estilo saca de ella una o varias tomas</translation>
+    </message>
+    <message>
+        <source>Double-click a start or an end to type it, like 2:05.5</source>
+        <translation>Haz doble clic en un inicio o un fin para escribirlo, como 2:05.5</translation>
+    </message>
+    <message>
+        <source>This video can&apos;t be shown</source>
+        <translation>Este video no se puede mostrar</translation>
+    </message>
+    <message>
+        <source>That is too short: a part lasts at least 1.5 seconds.</source>
+        <translation>Es muy corta: una parte dura al menos 1.5 segundos.</translation>
+    </message>
+    <message>
+        <source>%1 s</source>
+        <translation>%1 s</translation>
+    </message>
+    <message>
+        <source>Write a time as minutes and seconds, like 2:05.5.</source>
+        <translation>Escribe el tiempo en minutos y segundos, como 2:05.5.</translation>
+    </message>
+    <message>
+        <source>A part ends at least 1.5 seconds after it starts.</source>
+        <translation>Una parte termina al menos 1.5 segundos después de empezar.</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Detener</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>Reproducir</translation>
+    </message>
+    <message>
+        <source>The part starts at %1. Go to where it ends and press End here.</source>
+        <translation>La parte empieza en %1. Ve a donde termina y pulsa Termina aquí.</translation>
+    </message>
+    <message>
+        <source>Go to where a part starts and press Start here, then to its end and press End here. As many as you like, of any length.</source>
+        <translation>Ve a donde empieza una parte y pulsa Empieza aquí; luego ve a su final y pulsa Termina aquí. Las que quieras, de cualquier duración.</translation>
+    </message>
+    <message>
+        <source>Drag the picture to what you want to see: the part looks there.</source>
+        <translation>Arrastra la imagen hacia lo que quieres ver: la parte saldrá mirando ahí.</translation>
+    </message>
+    <message>
+        <source>Parts: %1 · %2 in all. Mark as many as you like.</source>
+        <translation>Partes: %1 · %2 en total. Marca las que quieras.</translation>
+    </message>
+</context>
+<context>
     <name>ClipPickList</name>
     <message>
         <source>Tick every video, or none</source>
@@ -538,6 +681,10 @@ Necesitan ONNX Runtime (en Debian: sudo apt install %2) y el modelo DeepFilterNe
     <message>
         <source>%1 files</source>
         <translation>%1 archivos</translation>
+    </message>
+    <message>
+        <source>Manual · parts: %1 · %2</source>
+        <translation>Manual · partes: %1 · %2</translation>
     </message>
     <message>
         <source>No videos yet</source>
@@ -672,6 +819,14 @@ Necesitan ONNX Runtime (en Debian: sudo apt install %2) y el modelo DeepFilterNe
     <message>
         <source>&amp;Remove</source>
         <translation>&amp;Quitar</translation>
+    </message>
+    <message>
+        <source>Choose &amp;parts…</source>
+        <translation>Elegir &amp;partes…</translation>
+    </message>
+    <message>
+        <source>Click a video first. Watch it and mark the parts to use, of any length, or leave it to the style (double-click a video does the same)</source>
+        <translation>Haz clic primero en un video. Míralo y marca las partes que quieres usar, de cualquier duración, o deja que elija el estilo (también con doble clic en el video)</translation>
     </message>
     <message>
         <source>Kind of style</source>
@@ -976,6 +1131,14 @@ Peso muerto 3x8</translation>
     <message>
         <source>%1 (copyright-free)</source>
         <translation>%1 (sin derechos de autor)</translation>
+    </message>
+    <message>
+        <source>The parts to use whole last %1, more than the video: choose a longer video, or some will be cut.</source>
+        <translation>Las partes para usar completas duran %1, más que el video: elige una duración mayor o algunas saldrán cortadas.</translation>
+    </message>
+    <message>
+        <source>The parts you marked last %1, less than the video: some will be seen twice.</source>
+        <translation>Las partes que marcaste duran %1, menos que el video: algunas saldrán repetidas.</translation>
     </message>
     <message>
         <source>Add the clips to make the video from.</source>

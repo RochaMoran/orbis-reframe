@@ -257,7 +257,8 @@ QSlider::sub-page:horizontal:disabled {
 QCheckBox, QRadioButton {
     spacing: 8px;
 }
-QCheckBox::indicator, QRadioButton::indicator, QListWidget#montageClips::indicator {
+QCheckBox::indicator, QRadioButton::indicator, QListWidget#montageClips::indicator,
+QTreeWidget#clipPartsList::indicator {
     width: 15px;
     height: 15px;
     border: 1px solid @borderHover;
@@ -265,7 +266,7 @@ QCheckBox::indicator, QRadioButton::indicator, QListWidget#montageClips::indicat
     background: transparent;
 }
 QCheckBox::indicator:checked, QRadioButton::indicator:checked,
-QListWidget#montageClips::indicator:checked {
+QListWidget#montageClips::indicator:checked, QTreeWidget#clipPartsList::indicator:checked {
     background: @accent;
     border-color: @accent;
     image: url(icon:check/@textOnAccent);
@@ -303,6 +304,16 @@ QListWidget::item:hover {
     background: @button;
 }
 QListWidget::item:selected {
+    background: @accentSoft;
+    color: @text;
+}
+QTreeWidget#clipPartsList {
+    outline: none;
+}
+QTreeWidget#clipPartsList::item {
+    padding: 5px 4px;
+}
+QTreeWidget#clipPartsList::item:selected {
     background: @accentSoft;
     color: @text;
 }

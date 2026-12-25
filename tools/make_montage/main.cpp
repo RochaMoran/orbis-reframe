@@ -18,6 +18,7 @@
 #include <QGuiApplication>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 
@@ -41,6 +42,10 @@ void usage()
                 "                    highlight-reel, cyber-run, party-time, postcards,\n"
                 "                    super-8, love-story, mini-vlog,\n"
                 "                    big-splash, pool-session, deep-blue, swim-diary\n"
+                "  --part A-B        only this of the clip before it, in seconds, once for\n"
+                "                    each part; A-B+ in one piece\n"
+                "  --look X,Y        ... the part before it looking at this point of the\n"
+                "                    recorded sphere, 0..1\n"
                 "  --lyrics F        an .lrc, .srt or text file\n"
                 "  --lyrics-look X   small, large; default: the style's\n"
                 "  --song F          an audio file\n"
@@ -88,7 +93,18 @@ int main(int argc, char **argv)
         const QString v = args[++i];
         if (k == QLatin1String("--out"))
             out = QFileInfo(v).absoluteFilePath();
-        else if (k == QLatin1String("--montage"))
+        else if (k == QLatin1String("--part") && !r.files.isEmpty()) {
+            const bool whole = v.endsWith(QLatin1Char('+'));
+            const QString span = whole ? v.chopped(1) : v;
+            r.parts[r.files.last()].push_back(
+                {std::llround(span.section(QLatin1Char('-'), 0, 0).toDouble() * 1000.0),
+                 std::llround(span.section(QLatin1Char('-'), 1, 1).toDouble() * 1000.0), whole});
+        } else if (k == QLatin1String("--look") && !r.files.isEmpty() &&
+                   !r.parts.value(r.files.last()).isEmpty()) {
+            montage::Source::Part &part = r.parts[r.files.last()].last();
+            part.looks = {{part.fromMs, v.section(QLatin1Char(','), 0, 0).toDouble(),
+                           v.section(QLatin1Char(','), 1, 1).toDouble()}};
+        } else if (k == QLatin1String("--montage"))
             r.options.style = v;
         else if (k == QLatin1String("--song"))
             r.song = QFileInfo(v).absoluteFilePath();

@@ -997,6 +997,138 @@ void testScenery()
     CHECK(snow == 1 && lights == 2 && lit < p.lengthMs * 3 / 4);
 }
 
+// Parts picked by hand: nothing else of their clip is shown, each is there, and
+// one to be left whole is one shot from its start to its end.
+void testParts()
+{
+    const Song song = steadySong(500.0, 400);
+    const auto within = [](const Plan &p, const QList<Source> &sources) {
+        qint64 at = 0;
+        for (const Shot &s : p.shots) {
+            const auto &parts = sources[s.source].parts;
+            const double end = double(s.inMs) + double(s.endMs - at) * s.speed;
+            if (!parts.isEmpty() &&
+                std::none_of(parts.begin(), parts.end(), [&](const Source::Part &part) {
+                    return s.inMs >= part.fromMs && end <= double(part.toMs) + 3.0;
+                }))
+                return false;
+            at = s.endMs;
+        }
+        return true;
+    };
+    const auto shows = [](const Plan &p, int source, const Source::Part &part) {
+        return std::any_of(p.shots.begin(), p.shots.end(), [&](const Shot &s) {
+            return s.source == source && s.inMs >= part.fromMs && s.inMs < part.toMs;
+        });
+    };
+    for (const Style &style : styles())
+        for (int seed = 0; seed < 3; ++seed)
+            for (bool others : {true, false}) {
+                QList<Source> some = clips(others ? 4 : 1, 1200000);
+                some[0].parts = {{100000, 108000}, {400000, 403000}, {900000, 912000}};
+                Options o;
+                o.style = style.id;
+                o.lengthMs = 30000;
+                o.seed = seed;
+                o.title = QStringLiteral("MINE");
+                o.endTitle = QStringLiteral("END");
+                Plan p = plan(some, song, o);
+                checkPlan(p, some, song, qPrintable(style.id));
+                const bool fine = within(p, some);
+                bool every = true;
+                if (style.order == Style::Order::Mixed || style.order == Style::Order::InOrder)
+                    for (const auto &part : some[0].parts)
+                        every = every && shows(p, 0, part);
+                // The same with one of them in one piece.
+                some[0].parts[2].whole = true;
+                p = plan(some, song, o);
+                checkPlan(p, some, song, qPrintable(style.id));
+                bool whole =
+                    style.order != Style::Order::Mixed && style.order != Style::Order::InOrder;
+                qint64 at = 0, before = -1;
+                bool inOrder = true;
+                for (const Shot &s : p.shots) {
+                    whole = whole || (s.source == 0 && s.inMs == 900000 &&
+                                      std::abs(double(s.endMs - at) * s.speed - 12000.0) < 3.0 &&
+                                      std::abs(s.speed - 1.0) < 0.05);
+                    // (An opening may show anything.)
+                    if (style.opening.isEmpty() && style.order == Style::Order::InOrder) {
+                        const qint64 now = s.source * qint64(10000000) + s.inMs;
+                        inOrder = inOrder && now >= before - 12000;
+                        before = now;
+                    }
+                    at = s.endMs;
+                }
+                if (!fine || !every || !whole || !inOrder || !within(p, some))
+                    std::fprintf(stderr, "%s seed %d others %d: within %d every %d whole %d %d\n",
+                                 qPrintable(style.id), seed, others, fine, every, whole, inOrder);
+                CHECK(fine && every && whole && inOrder && within(p, some));
+            }
+
+    Options o;
+    o.style = QStringLiteral("road-trip");
+    // One longer than the video is shown as far as there is time.
+    QList<Source> one = clips(1, 1200000);
+    one[0].parts = {{60000, 180000, true}};
+    o.lengthMs = 15000;
+    const Plan cut = plan(one, song, o);
+    checkPlan(cut, one, song, "a long part");
+    CHECK(within(cut, one));
+    // Too short to be anything.
+    one[0].parts = {{60000, 60900}};
+    CHECK(plan(one, song, o).shots.isEmpty());
+
+    // Turned to where whoever picked it looked, from one end to the other, in
+    // every style; and a clip filmed by hand is still there beside it.
+    for (const Style &style : styles()) {
+        QList<Source> two = clips(2, 200000);
+        two[0].ride = two[1].ride = false;
+        for (int k = 0; k < 6; ++k)
+            two[0].faces.push_back({k * 30000 + 15000, true, 0.0, 0.0, 20.0});
+        two[0].parts = {{50000, 60000, true}, {90000, 100000}, {150000, 158000}};
+        for (Source::Part &part : two[0].parts)
+            part.looks = {{part.fromMs, 0.0, 0.5, 170.0, 10.0},
+                          {part.toMs, 0.0, 0.5, -170.0, 20.0}};
+        Options a;
+        a.style = style.id;
+        const Plan p = plan(two, song, a);
+        checkPlan(p, two, song, qPrintable(style.id));
+        bool fine = true, other = style.order == Style::Order::OneTake;
+        for (const Shot &shot : p.shots) {
+            other = other || shot.source == 1;
+            if (shot.source == 0)
+                fine = fine && !shot.face && !shot.lit &&
+                       std::abs(std::remainder(shot.yawDeg - 180.0, 360.0)) <= 10.5;
+            // (A cut that swings ends elsewhere.)
+            if (shot.source == 0 && shot.inMs == 50000 && style.id == QLatin1String("cinematic"))
+                fine = fine && shot.keys.last().yawDeg > shot.keys.first().yawDeg + 5.0;
+        }
+        if (!fine || !other)
+            std::fprintf(stderr, "%s: turned %d, the other clip %d\n", qPrintable(style.id), fine,
+                         other);
+        CHECK(fine && other);
+    }
+
+    // What is known of a clip, by a part's own time.
+    Source s = clips(1)[0];
+    s.energy.fill(0.0f, 120);
+    s.energy[22] = 1.0f;
+    s.marks = {5000, 12000};
+    s.faces = {{9000, true, 5.0}, {11500, true, 6.0}};
+    Source::Swim under;
+    under.kind = Source::Swim::Kind::Under;
+    under.atMs = 8000;
+    under.spanMs = 6000;
+    under.spots = {{12000, 0.5, 0.5, 30.0}};
+    s.swims = {under};
+    const Source part = sliceOf(s, {10000, 13000, true});
+    CHECK(part.durationMs == 3000 && part.energy.size() == 6 && part.energy[2] == 1.0f);
+    CHECK((part.marks == QList<qint64>{2000}));
+    CHECK(part.faces.size() == 1 && part.faces[0].atMs == 1500);
+    CHECK(part.swims.size() == 1 && part.swims[0].atMs == 0 && part.swims[0].spanMs == 3000 &&
+          part.swims[0].spots[0].atMs == 2000);
+}
+
 } // namespace
 
 int main()
@@ -1016,5 +1148,6 @@ int main()
     testLights();
     testTraining();
     testSwim();
+    testParts();
     return modeltest::finish("montage_test");
 }

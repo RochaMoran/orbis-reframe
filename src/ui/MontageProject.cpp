@@ -141,6 +141,18 @@ montage::Plan planOf(const Media &media, const Request &request)
     return montage::plan(sources, media.song, options);
 }
 
+// Where the views picked for a clip's parts are, steadied: `stabAt` as
+// ReadSphere, false when it isn't known.
+void turnLooks(montage::Source &s, const std::function<bool(qint64 ms, float stab[9])> &stabAt)
+{
+    for (montage::Source::Part &p : s.parts)
+        for (montage::Source::Part::Look &l : p.looks) {
+            float stab[9];
+            if (stabAt(l.atMs, stab))
+                std::tie(l.yawDeg, l.pitchDeg) = bodymotion::viewOf(l.x, l.y, stab);
+        }
+}
+
 } // namespace
 
 QDateTime filmedAt(const QString &path)
@@ -207,6 +219,16 @@ Media read(const Request &request, const ClipBackend &backend, const ReadMotion 
         f.audioStreams = backend.audioStreamCount(item->path.toStdString());
         montage::Source &s = f.source;
         s.durationMs = item->durationMs;
+        for (const QString &named : {path, item->path})
+            if (const auto it = request.parts.constFind(QFileInfo(named).absoluteFilePath());
+                it != request.parts.constEnd())
+                s.parts = *it;
+        // Until review() knows how it is steadied.
+        turnLooks(s, [](qint64, float stab[9]) {
+            for (int i = 0; i < 9; ++i)
+                stab[i] = i % 4 == 0 ? 1.0f : 0.0f;
+            return true;
+        });
         s.fps = item->fps > 0.0 ? item->fps : 30.0;
         s.flat = item->kind == MediaItem::Kind::Video;
         if (const QDate day = filmedAt(item->path).date(); day.isValid()) {
@@ -447,9 +469,10 @@ FindFace faceFinder([[maybe_unused]] const std::shared_ptr<Spheres> &spheres)
 
 // The camera's own small preview of a clip reads several times as fast as the
 // clip; without it the looks are further apart.
-swimspots::Reel readReel(const renderjobs::Tracks &tracks, const ClipItem &clip, qint64 durationMs,
-                         const std::function<bool(double)> &progress)
+swimspots::Reel readReel(const renderjobs::Tracks &tracks, const ClipItem &clip, qint64 fromMs,
+                         qint64 toMs, const std::function<bool(double)> &progress)
 {
+    const qint64 durationMs = toMs - fromMs;
     constexpr int kMostLooks = 5400, kMostSlowLooks = 300;
     const Timeline none;
     const PrivacyBlur privacy;
@@ -473,7 +496,7 @@ swimspots::Reel readReel(const renderjobs::Tracks &tracks, const ClipItem &clip,
         if (!progress(double(ms) / double(durationMs)))
             return {};
         const core::GpuJobScope gpuJob;
-        const stitch::Frame frame = source.GetFrame(ms);
+        const stitch::Frame frame = source.GetFrame(fromMs + ms);
         if (frame.rgba.empty())
             break;
         out.frames.push_back(swimspots::shrunk(frame.rgba.data(), frame.width, frame.height));
@@ -508,11 +531,74 @@ Finders finders(const renderjobs::Tracks &tracks)
                            ? bodymotion::Grey{}
                            : bodymotion::shrunk(frame.rgba.data(), frame.width, frame.height, 192);
             },
-            [tracks](const ClipItem &clip, qint64 durationMs,
+            [tracks](const ClipItem &clip, qint64 fromMs, qint64 toMs,
                      const std::function<bool(double)> &progress) {
-                return readReel(tracks, clip, durationMs, progress);
+                return readReel(tracks, clip, fromMs, toMs, progress);
             }};
 }
+
+namespace {
+
+// When to look into a clip: `looks` of a length, evenly over what of it may be
+// used. Each part picked by hand gets two at least, and one shown in one piece
+// one every `wholeMs` (0: like the others).
+QList<qint64> looksInto(const montage::Source &s, const std::function<int(qint64)> &looks,
+                        qint64 wholeMs = 0)
+{
+    constexpr int kMostInWhole = 40;
+    QList<qint64> out;
+    const auto over = [&out](qint64 fromMs, qint64 lengthMs, int n) {
+        for (int k = 0; k < n; ++k)
+            out.push_back(fromMs + lengthMs * (2 * k + 1) / (2 * n));
+    };
+    if (s.parts.isEmpty()) {
+        over(0, s.durationMs, looks(s.durationMs));
+        return out;
+    }
+    qint64 all = 0;
+    for (const montage::Source::Part &p : s.parts)
+        all += p.toMs - p.fromMs;
+    const double each = double(looks(all)) / double(std::max<qint64>(1, all));
+    for (const montage::Source::Part &p : s.parts) {
+        const qint64 length = std::min(p.toMs, s.durationMs) - p.fromMs;
+        if (length < montage::kMinSourceMs)
+            continue;
+        int n = std::max(2, int(std::lround(each * double(length))));
+        if (p.whole && wholeMs > 0)
+            n = std::max(n, std::min(kMostInWhole, int(length / wholeMs)));
+        over(p.fromMs, length, n);
+    }
+    return out;
+}
+
+// What of a clip to look for a swim in: all of it, or the parts picked by hand
+// with a while on either side -- a camera at the edge is compared with how the
+// place looks with nobody there.
+QList<std::pair<qint64, qint64>> swimRanges(const montage::Source &s)
+{
+    constexpr qint64 kAroundMs = 20000;
+    QList<std::pair<qint64, qint64>> out;
+    for (const montage::Source::Part &p : s.parts)
+        out.push_back({std::max<qint64>(0, p.fromMs - kAroundMs),
+                       std::min(s.durationMs, p.toMs + kAroundMs)});
+    std::sort(out.begin(), out.end());
+    qint64 all = 0;
+    for (qsizetype i = 0; i < out.size();) {
+        if (i > 0 && out[i].first <= out[i - 1].second) {
+            all += std::max<qint64>(0, out[i].second - out[i - 1].second);
+            out[i - 1].second = std::max(out[i - 1].second, out[i].second);
+            out.removeAt(i);
+        } else {
+            all += out[i].second - out[i].first;
+            ++i;
+        }
+    }
+    if (out.isEmpty() || all > s.durationMs * 7 / 10)
+        out = {{0, s.durationMs}};
+    return out;
+}
+
+} // namespace
 
 bool review(Media &media, const Request &request, const Still &still,
             const std::function<bool(const QString &, double)> &progress, const Finders &find)
@@ -533,14 +619,24 @@ bool review(Media &media, const Request &request, const Still &still,
                 continue;
             const QFileInfo file(f.item.path);
             // (`handheld` says how it is steadied, which turns the views.)
-            const QString key = QStringLiteral("%1|%2|%3|%4")
+            const QString all = QStringLiteral("%1|%2|%3|%4")
                                     .arg(file.absoluteFilePath())
                                     .arg(file.size())
                                     .arg(file.lastModified().toMSecsSinceEpoch())
                                     .arg(f.handheld);
+            // (A flat video reads fast enough to look at it all.)
+            const QList<std::pair<qint64, qint64>> ranges =
+                s.flat ? QList<std::pair<qint64, qint64>>{{0, s.durationMs}} : swimRanges(s);
+            QString key = all;
+            if (ranges.first() != std::pair<qint64, qint64>(0, s.durationMs))
+                for (const auto &[from, to] : ranges)
+                    key += QStringLiteral("|%1-%2").arg(from).arg(to);
             {
                 const QMutexLocker lock(&mutex);
-                if (const auto it = known.constFind(key); it != known.constEnd()) {
+                auto it = known.constFind(all);
+                if (it == known.constEnd())
+                    it = known.constFind(key);
+                if (it != known.constEnd()) {
                     s.swims = *it;
                     swims = swims || !s.swims.isEmpty();
                     continue;
@@ -563,10 +659,19 @@ bool review(Media &media, const Request &request, const Still &still,
                 Project trial;
                 if (!build(trial, one, request))
                     continue;
-                const swimspots::Reel reel =
-                    find.reel(trial.timeline()->clipAt(0), s.durationMs, on);
-                read = !reel.frames.empty();
-                s.swims = swimspots::find(reel);
+                const ClipItem clip = trial.timeline()->clipAt(0);
+                for (const auto &[from, to] : ranges) {
+                    const swimspots::Reel reel = find.reel(clip, from, to, on);
+                    if (stopped)
+                        return false;
+                    read = read && !reel.frames.empty();
+                    for (montage::Source::Swim m : swimspots::find(reel)) {
+                        m.atMs += from;
+                        for (montage::Source::Swim::Spot &spot : m.spots)
+                            spot.atMs += from;
+                        s.swims.push_back(m);
+                    }
+                }
             }
             if (stopped)
                 return false;
@@ -581,6 +686,8 @@ bool review(Media &media, const Request &request, const Still &still,
     // middle of a shot counts as looked at.
     constexpr int kFaceLooks = 6, kMostFaceLooks = 16;
     constexpr qint64 kLookedMs = 1000;
+    // In a part shown in one piece the view follows them.
+    constexpr qint64 kWholeFaceMs = 1500;
     // With no more clips than this, the ones the video doesn't use are looked
     // at too: one may turn out to be a ride.
     constexpr int kLookAtAll = 12;
@@ -594,12 +701,14 @@ bool review(Media &media, const Request &request, const Still &still,
         const ClipItem clip = trial.timeline()->clipAt(0);
         montage::Source &s = f.source;
         s.faces.clear();
-        const int looks = std::clamp(int(s.durationMs / 60000), kFaceLooks, kMostFaceLooks);
-        for (int k = 0; k < looks; ++k) {
+        const QList<qint64> looks = looksInto(
+            s, [&](qint64 ms) { return std::clamp(int(ms / 60000), kFaceLooks, kMostFaceLooks); },
+            kWholeFaceMs);
+        for (int k = 0; k < looks.size(); ++k) {
             if (!progress(tr("Looking for faces in %1…").arg(QFileInfo(f.item.path).fileName()),
-                          double(k) / looks))
+                          double(k) / double(looks.size())))
                 return false;
-            if (const auto seen = face(clip, s.durationMs * (2 * k + 1) / (2 * looks)))
+            if (const auto seen = face(clip, looks[k]))
                 s.faces.push_back(*seen);
         }
         return true;
@@ -651,14 +760,15 @@ bool review(Media &media, const Request &request, const Still &still,
                 continue;
             const ClipItem clip = trial.timeline()->clipAt(0);
             f.source.lights.clear();
-            const int looks =
-                std::clamp(int(f.source.durationMs / kLightsEveryMs), 1, kMostLightLooks);
-            for (int k = 0; k < looks; ++k) {
+            const QList<qint64> looks = looksInto(f.source, [&](qint64 ms) {
+                return std::clamp(int(ms / kLightsEveryMs), 1, kMostLightLooks);
+            });
+            for (int k = 0; k < looks.size(); ++k) {
                 if (!progress(
                         tr("Looking for lights in %1…").arg(QFileInfo(f.item.path).fileName()),
-                        double(k) / looks))
+                        double(k) / double(looks.size())))
                     return false;
-                lookAt(f, clip, f.source.durationMs * (2 * k + 1) / (2 * looks));
+                lookAt(f, clip, looks[k]);
             }
         }
     // Who trains in front of a camera that stands still: in a flat video all
@@ -686,11 +796,13 @@ bool review(Media &media, const Request &request, const Still &still,
                 if (!build(trial, one, request))
                     continue;
                 const ClipItem clip = trial.timeline()->clipAt(0);
-                const int looks = std::clamp(int(s.durationMs / kMovesEveryMs), 1, kMostMoveLooks);
+                const QList<qint64> looks = looksInto(s, [&](qint64 ms) {
+                    return std::clamp(int(ms / kMovesEveryMs), 1, kMostMoveLooks);
+                });
                 bodymotion::Watcher watcher(true);
                 QHash<qint64, std::array<float, 9>> stabs;
-                for (int k = 0; k < looks && on(double(k) / looks); ++k) {
-                    const qint64 atMs = s.durationMs * (2 * k + 1) / (2 * looks);
+                for (int k = 0; k < looks.size() && on(double(k) / double(looks.size())); ++k) {
+                    const qint64 atMs = looks[k];
                     std::array<float, 9> stab{};
                     const bodymotion::Grey before = find.sphere(clip, atMs, stab.data());
                     const bodymotion::Grey after = find.sphere(clip, atMs + kMoveMs, stab.data());
@@ -708,6 +820,22 @@ bool review(Media &media, const Request &request, const Still &still,
                 return false;
             if (!s.moves.isEmpty())
                 s.energy = montage::energyOf(s.moves, s.durationMs);
+        }
+    if (find.sphere)
+        for (Media::File &f : media.files) {
+            if (f.source.flat ||
+                std::none_of(f.source.parts.begin(), f.source.parts.end(),
+                             [](const montage::Source::Part &p) { return !p.looks.isEmpty(); }))
+                continue;
+            Media one;
+            one.files = {f};
+            Project trial;
+            if (!build(trial, one, request))
+                continue;
+            const ClipItem clip = trial.timeline()->clipAt(0);
+            turnLooks(f.source, [&](qint64 ms, float stab[9]) {
+                return !find.sphere(clip, ms, stab).px.empty();
+            });
         }
     constexpr int kRounds = 12;
     const bool upright = request.output.height > request.output.width;
@@ -817,8 +945,9 @@ bool review(Media &media, const Request &request, const Still &still,
             return f.source.durationMs >= montage::kMinSourceMs;
         }));
         for (Media::File &f : media.files)
-            if (left > 1 && f.source.durationMs > 0 && dark.value(f.item.path) >= 4 &&
-                dark.value(f.item.path) > good.value(f.item.path)) {
+            // (Parts picked by hand stay: whoever picked them saw them.)
+            if (left > 1 && f.source.durationMs > 0 && f.source.parts.isEmpty() &&
+                dark.value(f.item.path) >= 4 && dark.value(f.item.path) > good.value(f.item.path)) {
                 f.source.durationMs = 0;
                 --left;
                 media.refused << tr("%1: too dark").arg(QFileInfo(f.item.path).fileName());

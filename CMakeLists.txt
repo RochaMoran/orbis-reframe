@@ -585,6 +585,8 @@ if(FFMPEG_FOUND)
         src/ui/Scenery.h
         src/ui/LyricsSyncDialog.cpp
         src/ui/LyricsSyncDialog.h
+        src/ui/ClipPartsDialog.cpp
+        src/ui/ClipPartsDialog.h
         src/ui/SongPreview.cpp
         src/ui/SongPreview.h
         src/ui/DesignPreview.cpp

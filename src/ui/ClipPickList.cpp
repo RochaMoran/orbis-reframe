@@ -35,6 +35,7 @@ enum Role {
     FileRole,    // "14 Mar 2026 07:25 · 4.2 GB"
     PartsRole,   // QStringList: the later parts' files
     ErrorRole,
+    ManualRole, // "Manual · 3 parts · 0:34"; empty: automatic
 };
 
 // The tick and the picture as any list draws them, then three lines: the
@@ -78,7 +79,10 @@ public:
             draw(index.data(DetailsRole).toString(), tc.textDim, Qt::ElideRight);
         else
             draw(error, tc.error, Qt::ElideRight);
-        draw(index.data(FileRole).toString(), tc.textDim, Qt::ElideRight);
+        if (const QString manual = index.data(ManualRole).toString(); !manual.isEmpty())
+            draw(manual, tc.accent, Qt::ElideRight);
+        else
+            draw(index.data(FileRole).toString(), tc.textDim, Qt::ElideRight);
         p->restore();
     }
 };
@@ -173,6 +177,7 @@ ClipPickList::ClipPickList(ClipProbeFn probe, ThumbnailFn thumbnail, QWidget *pa
     });
     connect(m_list, &QListWidget::itemChanged, this, &ClipPickList::updateSummary);
     connect(m_list, &QListWidget::itemSelectionChanged, this, &ClipPickList::selectionChanged);
+    connect(m_list, &QListWidget::itemDoubleClicked, this, &ClipPickList::opened);
     updateSummary();
 }
 
@@ -321,6 +326,7 @@ void ClipPickList::showRead(const QString &path, const Row &row)
             item->setFlags(item->flags() & ~Qt::ItemIsUserCheckable);
         } else {
             const MediaItem &m = row.item;
+            m_items.insert(whole, m);
             QStringList parts;
             for (const QString &file : m.partFiles()) {
                 const QFileInfo part(file);
@@ -348,6 +354,52 @@ void ClipPickList::showRead(const QString &path, const Row &row)
     }
     m_list->viewport()->update();
     updateSummary();
+    emit selectionChanged(); // the one selected may be known only now
+}
+
+std::optional<MediaItem> ClipPickList::current() const
+{
+    const QList<QListWidgetItem *> selected = m_list->selectedItems();
+    if (selected.size() != 1)
+        return std::nullopt;
+    const auto it = m_items.constFind(selected.first()->data(PathRole).toString());
+    return it == m_items.constEnd() ? std::nullopt : std::optional(*it);
+}
+
+ClipParts ClipPickList::partsOf(const QString &path) const
+{
+    return m_parts.value(QFileInfo(path).absoluteFilePath());
+}
+
+void ClipPickList::setParts(const QString &path, const ClipParts &parts)
+{
+    const QString file = QFileInfo(path).absoluteFilePath();
+    m_parts.insert(file, parts);
+    if (const int at = rowOf(file); at >= 0) {
+        const QSignalBlocker quiet(m_list);
+        m_list->item(at)->setData(ManualRole, parts.used()
+                                                  ? tr("Manual · parts: %1 · %2")
+                                                        .arg(parts.parts.size())
+                                                        .arg(durationText(parts.lengthMs()))
+                                                  : QString());
+    }
+    m_list->viewport()->update();
+    updateSummary();
+}
+
+ClipPickList::Usable ClipPickList::usable() const
+{
+    Usable out;
+    out.manual = true;
+    for (int i = 0; i < m_list->count(); ++i) {
+        const QListWidgetItem *item = m_list->item(i);
+        if (item->checkState() != Qt::Checked)
+            continue;
+        const ClipParts parts = partsOf(item->data(PathRole).toString());
+        out.lengthMs += parts.used() ? parts.lengthMs() : item->data(LengthRole).toLongLong();
+        out.manual = out.manual && parts.used();
+    }
+    return out;
 }
 
 void ClipPickList::showPicture(const QString &path, const QImage &picture)
@@ -409,7 +461,7 @@ bool ClipPickList::hasSelection() const { return !m_list->selectedItems().isEmpt
 void ClipPickList::updateSummary()
 {
     int taken = 0;
-    qint64 length = 0;
+    const qint64 length = usable().lengthMs;
     bool reading = false;
     for (int i = 0; i < m_list->count(); ++i) {
         const QListWidgetItem *item = m_list->item(i);
@@ -417,7 +469,6 @@ void ClipPickList::updateSummary()
             continue;
         ++taken;
         reading = reading || !item->data(LengthRole).isValid();
-        length += item->data(LengthRole).toLongLong();
     }
     const int all = m_list->count();
     m_all->setEnabled(all > 0);

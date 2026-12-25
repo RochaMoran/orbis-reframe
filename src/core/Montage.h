@@ -121,7 +121,33 @@ struct Source {
     int year = 0;     // when it was filmed; 0: not known
     int month = 0;    // 1..12
     bool ride = true; // filmed on something moving, not by hand
+    // The parts of it to use, picked by hand: nothing else of it is shown, and
+    // each of them is as long as there is room. Empty: any of it.
+    struct Part {
+        qint64 fromMs = 0;
+        qint64 toMs = 0;
+        // In one piece from start to end, at its own speed; one longer than the
+        // video has room for is cut into shots like the others.
+        bool whole = false;
+        // Where to look in a 360 clip, by time: the point of the recorded
+        // sphere (equirectangular, 0..1), and that as a view's yaw and pitch,
+        // degrees, once it is known how the clip is steadied. Empty: wherever
+        // the style looks.
+        struct Look {
+            qint64 atMs = 0;
+            double x = 0.5;
+            double y = 0.5;
+            double yawDeg = 0.0;
+            double pitchDeg = 0.0;
+            bool operator==(const Look &) const = default;
+        };
+        QList<Look> looks;
+        bool operator==(const Part &) const = default;
+    };
+    QList<Part> parts;
 };
+// `source` between two moments of it, as a clip of its own.
+Source sliceOf(const Source &source, const Source::Part &part);
 // The way the rider faces the camera, as a view's yaw: when nearly
 // all the faces seen are in one and the same direction, as with a camera
 // fixed in front of them. The road is then the other way.

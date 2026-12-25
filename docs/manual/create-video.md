@@ -7,6 +7,7 @@ keyframes, transitions and titles, so you can change every part of it. Your
 clips and the project you had open stay as they are.
 
 - [Making one](#making-one)
+- [Choosing the parts yourself](#choosing-the-parts-yourself)
 - [The styles](#the-styles)
 - [Text designs](#text-designs)
 - [How it picks the moments](#how-it-picks-the-moments)
@@ -27,7 +28,8 @@ clips and the project you had open stay as they are.
 3. Each video shows its picture, length, format, date and size. **Tick** the
    ones to use; the box above the list ticks all or none, and shows how much
    you have chosen. The more clips, the more varied the video. A recording the
-   camera split over several files is one row.
+   camera split over several files is one row. **Choose parts…** says which
+   parts of a video to use, [if you want to pick them](#choosing-the-parts-yourself).
 4. Pick the **Style**: each picture has the style's name in its own text
    design and colours. Write a **Title** if you want one; it plays above in
    the design it will have. **More options** has the **End title**, the
@@ -46,6 +48,43 @@ date. Press `Space` to watch it, then [export](export.md) it as usual.
 **Another version** (File menu, or the Templates tab) makes the video again
 from the same choices with other moments, as another project. It's there
 until you close orbis-reframe.
+
+## Choosing the parts yourself
+
+By default a style looks through each video and takes the moments it likes.
+To have only the stretches you want, from a 20-minute recording for example:
+
+1. Click the video in the list and press **Choose parts…**, or double-click it.
+2. Watch it: `Space` plays and stops, the arrow keys go five seconds back and
+   on (with `Shift` one), the bar goes where you click, and it can play up to
+   eight times as fast. It plays without sound. In a 360° clip **drag the
+   picture** to what you want to see.
+3. Where a part starts press **Start here** (`I`), where it ends **End here**
+   (`O`). Mark as many parts as you like, each of any length from 1.5 seconds.
+   To correct one, double-click its start or end in the list and type the time.
+   In a 360° clip the part looks where you had turned the picture to: from
+   where you looked at its start to where you looked at its end. **My view** in
+   the list says so; untick it to let the style choose the view, tick it to
+   take the one above. If you never turn the picture, the style chooses.
+4. Press **OK**. The video's row says *Manual* and how much you marked.
+
+**Automatic** and **Manual** at the top choose between the style and your
+parts, for each video on its own: you can mark parts in one and leave the rest
+to the style. The parts you marked stay in the window's list if you switch
+back.
+
+What the styles do with your parts:
+
+- Nothing else of that video is shown, and each part is seen at least once,
+  as long as the video has shots enough. A style takes one or more shots from
+  a part, at its own pace: slow motion, turns and cuts to the beat as usual.
+- **Use whole** shows a part in one piece from its start to its end, at normal
+  speed (up to a few hundredths faster or slower, to end on the beat). In a
+  360° clip without a view of your own it follows the largest face seen. Parts that don't fit
+  in the video's length are cut like the others; a line under the list tells you.
+- **Lyric Ride**, which is one take, uses one of your parts and is no longer
+  than that. **Before & After** and the training styles take the parts by
+  turns, as if each were a video of its own, and don't keep one whole.
 
 ## The styles
 

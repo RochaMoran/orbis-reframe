@@ -2,6 +2,7 @@
 
 #include "DesignPreview.h"
 #include "DoubleClickToAddList.h"
+#include "DurationText.h"
 #include "InfoTip.h"
 #include "LyricsSyncDialog.h"
 #include "SongPreview.h"
@@ -105,13 +106,28 @@ CreateVideoDialog::CreateVideoDialog(const QStringList &clips, const QString &so
     connect(add, &QPushButton::clicked, this, &CreateVideoDialog::pickClips);
     connect(addFolder, &QPushButton::clicked, this, &CreateVideoDialog::pickFolder);
     connect(remove, &QPushButton::clicked, m_clips, &ClipPickList::removeSelected);
-    connect(m_clips, &ClipPickList::selectionChanged, this,
-            [this, remove] { remove->setEnabled(m_clips->hasSelection()); });
+    auto *pick = new QPushButton(tr("Choose &parts…"), this);
+    pick->setObjectName(QStringLiteral("montageParts"));
+    pick->setAutoDefault(false);
+    pick->setEnabled(false);
+    pick->setToolTip(tr("Click a video first. Watch it and mark the parts to use, of any length, "
+                        "or leave it to the style (double-click a video does the same)"));
+    connect(pick, &QPushButton::clicked, this, &CreateVideoDialog::pickParts);
+    connect(m_clips, &ClipPickList::opened, this, &CreateVideoDialog::pickParts);
+    connect(m_clips, &ClipPickList::selectionChanged, this, [this, remove, pick] {
+        remove->setEnabled(m_clips->hasSelection());
+        pick->setEnabled(m_clips->current().has_value());
+    });
+    m_partsNote = new QLabel(this);
+    m_partsNote->setObjectName(QStringLiteral("dialogHint"));
+    m_partsNote->setWordWrap(true);
+    connect(m_clips, &ClipPickList::chosenChanged, this, &CreateVideoDialog::showPartsNote);
     auto *clipButtons = new QHBoxLayout;
     clipButtons->addWidget(add);
     clipButtons->addWidget(addFolder);
     clipButtons->addWidget(remove);
     clipButtons->addStretch(1);
+    clipButtons->addWidget(pick);
 
     m_group = new QComboBox(this);
     m_group->setObjectName(QStringLiteral("montageGroup"));
@@ -200,6 +216,7 @@ CreateVideoDialog::CreateVideoDialog(const QStringList &clips, const QString &so
     for (int m : {2, 3})
         m_length->addItem(tr("%1 minutes").arg(m), m * 60000);
     m_length->setCurrentIndex(m_length->findData(30000));
+    connect(m_length, &QComboBox::currentIndexChanged, this, &CreateVideoDialog::showPartsNote);
     m_shape = new QComboBox(this);
     m_shape->setObjectName(QStringLiteral("montageShape"));
     m_shape->addItem(tr("Vertical 9:16 (Reels, TikTok, Shorts)"),
@@ -308,6 +325,7 @@ CreateVideoDialog::CreateVideoDialog(const QStringList &clips, const QString &so
     videosHeading->addStretch(1);
     videos->addLayout(videosHeading);
     videos->addWidget(m_clips, 1);
+    videos->addWidget(m_partsNote);
     videos->addLayout(clipButtons);
 
     auto *style = column();
@@ -681,6 +699,43 @@ std::optional<qint64> CreateVideoDialog::songFromMs() const
     return std::llround((m.captured(1).toInt() * 60 + seconds) * 1000.0);
 }
 
+void CreateVideoDialog::pickParts()
+{
+    const std::optional<MediaItem> clip = m_clips->current();
+    if (!clip)
+        return;
+    m_listen->stop();
+    ClipPartsDialog dialog(*clip, m_clips->partsOf(clip->path), ClipPartsDialog::reader(*clip),
+                           this);
+    if (dialog.exec() == QDialog::Accepted)
+        m_clips->setParts(clip->path, dialog.parts());
+}
+
+// What becomes of the parts picked by hand, where the length chosen doesn't
+// suit them.
+void CreateVideoDialog::showPartsNote()
+{
+    if (!m_length)
+        return; // still being made
+    qint64 whole = 0;
+    for (const QString &file : m_clips->chosen())
+        if (const ClipParts parts = m_clips->partsOf(file); parts.used())
+            for (const montage::Source::Part &p : parts.parts)
+                whole += p.whole ? p.toMs - p.fromMs : 0;
+    const qint64 length = m_length->currentData().toLongLong();
+    const ClipPickList::Usable usable = m_clips->usable();
+    QString note;
+    if (whole > length)
+        note = tr("The parts to use whole last %1, more than the video: choose a longer video, or "
+                  "some will be cut.")
+                   .arg(durationText(whole));
+    else if (usable.manual && usable.lengthMs > 0 && usable.lengthMs < length)
+        note = tr("The parts you marked last %1, less than the video: some will be seen twice.")
+                   .arg(durationText(usable.lengthMs));
+    m_partsNote->setText(note);
+    m_partsNote->setVisible(!note.isEmpty());
+}
+
 void CreateVideoDialog::validate()
 {
     const QString problem =
@@ -702,6 +757,9 @@ montageproject::Request CreateVideoDialog::request() const
 {
     montageproject::Request r;
     r.files = m_clips->chosen();
+    for (const QString &file : r.files)
+        if (const ClipParts parts = m_clips->partsOf(file); parts.used())
+            r.parts.insert(file, parts.parts);
     r.song = m_song->currentData().toString();
     r.facing = montageproject::Facing(m_facing->currentData().toInt());
     r.output.aspect = OutputSettings::Aspect(m_shape->currentData().toInt());
@@ -728,6 +786,8 @@ void CreateVideoDialog::setRequest(const montageproject::Request &r)
             box->setCurrentIndex(i);
     };
     m_clips->setChosen(r.files);
+    for (auto it = r.parts.begin(); it != r.parts.end(); ++it)
+        m_clips->setParts(it.key(), {true, it.value()});
     if (r.song.isEmpty())
         m_song->setCurrentIndex(0);
     else if (QFileInfo::exists(r.song))

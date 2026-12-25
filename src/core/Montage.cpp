@@ -2127,6 +2127,12 @@ const Source::Face *faceNear(const Source &s, qint64 atMs, bool seen)
     return best;
 }
 
+// A part picked by hand (sliceOf), and one to show in one piece.
+bool isPicked(const Source &s) { return !s.parts.isEmpty(); }
+bool isWhole(const Source &s) { return isPicked(s) && s.parts.first().whole; }
+// ... and one whose view was picked, too.
+bool isAimed(const Source &s) { return isPicked(s) && !s.flat && !s.parts.first().looks.isEmpty(); }
+
 // Whether there is a face to turn to in much of `s`.
 bool showsFaces(const Source &s)
 {
@@ -2415,6 +2421,9 @@ public:
                 const bool close = std::abs(f->atMs - fromMs - spanMs / 2) < kFaceNearMs;
                 score += f->seen ? (close ? 2.0 : 1.0) : (close ? -5.0 : -0.5);
             }
+        // Picked by hand, both its ends are as good as the rest.
+        if (isPicked(m_source))
+            return score;
         // Walking away from the camera and back to it.
         if (shot.reps && m_source.durationMs > 12000 &&
             (fromMs < 2500 || toMs > m_source.durationMs - 2500))
@@ -2542,6 +2551,8 @@ QList<int> cast(const Style &style, const QList<Source> &sources, const QList<in
                         false, dice, best, &top);
                 if (take && sources[i].durationMs < span)
                     top -= 5.0 * (1.0 - double(sources[i].durationMs) / double(span));
+                if (isPicked(sources[i]))
+                    top += 100.0;
                 rank.push_back({top, i});
             }
             std::stable_sort(rank.begin(), rank.end(),
@@ -2559,13 +2570,133 @@ QList<int> cast(const Style &style, const QList<Source> &sources, const QList<in
     while (out.size() < shots) {
         if (round.isEmpty()) {
             round = usable;
+            // A part all of which has been shown by now has nothing more to give.
+            const double each = double(spanMs) / shots;
+            round.removeIf([&](int i) {
+                return isPicked(sources[i]) && out.contains(i) &&
+                       double(out.count(i) + 1) * each > 1.1 * double(sources[i].durationMs);
+            });
+            if (round.isEmpty())
+                round = usable;
             dice.shuffle(round);
-            if (n > 1 && !out.isEmpty() && round.last() == out.last())
-                round.swapItemsAt(0, n - 1);
+            // Too few shots for all of them: the parts picked by hand first.
+            if (out.isEmpty() && n > shots)
+                std::stable_partition(round.begin(), round.end(),
+                                      [&](int i) { return !isPicked(sources[i]); });
+            if (round.size() > 1 && !out.isEmpty() && round.last() == out.last())
+                round.swapItemsAt(0, round.size() - 1);
         }
         out.push_back(round.takeLast());
     }
     return out;
+}
+
+// Makes room among `placed` for the sources to be shown in one piece
+// (isWhole), each on the beats nearest its length: a shot of its own in place
+// of those there. Which source each shot then shows; -1: any. One there is no
+// room for is left out. `from`: how many shots the opening has, that stay.
+QList<int> placeWholes(QList<Placed> &placed, const QList<double> &grid,
+                       const QList<Source> &sources, const QList<int> &usable, const Style &style,
+                       int from)
+{
+    const bool inOrder = style.order == Style::Order::InOrder;
+    // Shorter than this what is left of a shot goes to the next.
+    constexpr double kLeastMs = 700.0;
+    QList<int> pinned(placed.size(), -1);
+    if (placed.isEmpty())
+        return pinned;
+    const auto ms = [&](int beat) { return grid[beat]; };
+    // The last one stays as well, for the end title.
+    const int last = int(placed.size()) - 1;
+    from = std::clamp(from, inOrder ? 0 : 1, std::max(1, last));
+    const double startMs = from <= last ? ms(placed[from].from) : ms(placed.last().to);
+    double roomMs = (inOrder ? ms(placed.last().to) : ms(placed.last().from)) - startMs;
+    struct Whole {
+        int source;
+        double lengthMs;
+        double before; // its share of the time that is left, up to it
+    };
+    QList<Whole> wholes;
+    double others = 0.0;
+    for (int i : usable) {
+        const double length = double(sources[i].durationMs);
+        if (isWhole(sources[i]) && length <= roomMs + ms(1) - ms(0)) {
+            wholes.push_back({i, length, others});
+            roomMs = std::max(0.0, roomMs - length);
+            if (!inOrder)
+                others += 1.0;
+        } else if (inOrder) {
+            others += 1.0;
+        }
+    }
+    if (!inOrder)
+        others += 1.0;
+    double doneMs = 0.0, toCome = 0.0;
+    for (const Whole &w : wholes)
+        toCome += w.lengthMs;
+    for (const Whole &w : wholes) {
+        const double at =
+            startMs + doneMs +
+            (others > 0.0 ? roomMs * (w.before + (inOrder ? 0.0 : 1.0)) / others : 0.0);
+        doneMs += w.lengthMs;
+        toCome -= w.lengthMs;
+        // The shot it takes the place of, after the one before it and with
+        // time for it and those to come.
+        const double latest = ms(placed.last().to) - (ms(1) - ms(0)) / 2.0 - w.lengthMs - toCome;
+        int first = -1;
+        for (int i = 0; i < placed.size(); ++i)
+            if (pinned[i] < 0 && i >= from &&
+                std::none_of(
+                    pinned.begin() + i, pinned.end(), [](int p) { return p >= 0; }) &&
+                (first < 0 ||
+                 (ms(placed[i].from) <= latest + 1.0 &&
+                  std::abs(ms(placed[i].from) - at) < std::abs(ms(placed[first].from) - at))))
+                first = i;
+        if (first < 0)
+            break;
+        const int fromBeat = placed[first].from;
+        int to = fromBeat + 1;
+        const double endMs = ms(fromBeat) + w.lengthMs;
+        while (to < placed.last().to && std::abs(ms(to + 1) - endMs) <= std::abs(ms(to) - endMs))
+            ++to;
+        if (std::abs(ms(to) - endMs) > 0.2 * w.lengthMs && ms(to) < endMs)
+            continue; // the end of the video is too near
+        const Placed was = placed[first];
+        Placed own;
+        own.from = fromBeat;
+        own.to = to;
+        own.step.cut = was.step.cut;
+        own.step.flash = was.step.flash;
+        own.step.view = style.lights                    ? View::Lights
+                        : style.training                ? View::Mover
+                        : showsFaces(sources[w.source]) ? View::Rider
+                                                        : View::Road;
+        int next = first;
+        for (; next < placed.size() && placed[next].from < to; ++next) {
+            own.step.caption = own.step.caption || placed[next].step.caption;
+            if (own.step.label.isEmpty())
+                own.step.label = placed[next].step.label;
+        }
+        // What is left of the one it ends in.
+        const bool rest = placed[next - 1].to > to;
+        Placed left = placed[next - 1];
+        left.from = to;
+        placed.remove(first, next - first);
+        pinned.remove(first, next - first);
+        placed.insert(first, own);
+        pinned.insert(first, w.source);
+        if (rest) {
+            if (ms(left.to) - ms(to) < kLeastMs && first + 1 < placed.size()) {
+                placed[first + 1].from = to;
+            } else if (ms(left.to) - ms(to) < kLeastMs) {
+                placed[first].to = left.to;
+            } else {
+                placed.insert(first + 1, left);
+                pinned.insert(first + 1, -1);
+            }
+        }
+    }
+    return pinned;
 }
 
 // The moment of a swim a shot shows, and where in its source it starts.
@@ -3135,7 +3266,8 @@ qint64 songStart(const Song &song, const Options &options)
         .songInMs;
 }
 
-Plan plan(const QList<Source> &sources, const Song &song, const Options &options)
+// plan(), each source one clip: a part picked by hand has become one (sliceOf).
+static Plan planOver(const QList<Source> &sources, const Song &song, const Options &options)
 {
     Plan out;
     const Style *found = findStyle(options.style);
@@ -3150,9 +3282,9 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
         // Two rides are enough to do without what was filmed by hand.
         QList<int> rides;
         std::copy_if(usable.begin(), usable.end(), std::back_inserter(rides),
-                     [&](int i) { return sources[i].ride; });
+                     [&](int i) { return sources[i].ride && !isPicked(sources[i]); });
         if (rides.size() >= (style.order == Style::Order::OneTake ? 1 : 2))
-            usable = rides;
+            usable.removeIf([&](int i) { return !sources[i].ride && !isPicked(sources[i]); });
     }
     Dice dice(options.seed, style.id);
     const bool best = options.seed == 0;
@@ -3166,7 +3298,48 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
     const bool routine = style.order == Style::Order::Routine;
     QList<Exercise> exercises =
         routine ? exercisesOf(usable, int(options.words.lines.size()), 1000) : QList<Exercise>{};
-    const QList<Placed> placed = layOut(style, grid, int(usable.size()), dice, best, exercises);
+    QList<Placed> placed = layOut(style, grid, int(usable.size()), dice, best, exercises);
+    const bool byShot = style.order == Style::Order::Mixed || style.order == Style::Order::InOrder;
+    const QList<int> pinned =
+        byShot ? placeWholes(placed, grid.at, sources, usable, style, int(style.opening.size()))
+               : QList<int>(placed.size(), -1);
+    // The shots left to fill, and what with: in the order they were filmed,
+    // between two in one piece what was filmed between those.
+    struct Fill {
+        QList<int> shots;
+        QList<int> from;
+    };
+    QList<Fill> fills;
+    {
+        QList<int> rest;
+        std::copy_if(usable.begin(), usable.end(), std::back_inserter(rest),
+                     [&](int i) { return !pinned.contains(i); });
+        if (rest.isEmpty())
+            rest = usable;
+        int after = -1;
+        Fill now;
+        const auto close = [&](int before) {
+            if (style.order == Style::Order::InOrder) {
+                std::copy_if(rest.begin(), rest.end(), std::back_inserter(now.from),
+                             [&](int i) { return i > after && i < before; });
+                if (now.from.isEmpty())
+                    now.from = {after >= 0 ? after : before};
+            }
+            if (!now.shots.isEmpty())
+                fills.push_back(now);
+            now = {};
+            after = before;
+        };
+        for (int i = 0; i < placed.size(); ++i) {
+            if (pinned[i] < 0)
+                now.shots.push_back(i);
+            else if (style.order == Style::Order::InOrder)
+                close(pinned[i]);
+        }
+        if (style.order != Style::Order::InOrder)
+            now.from = rest;
+        close(int(sources.size()));
+    }
     QList<int> casting;
     if (routine)
         for (const Placed &p : placed)
@@ -3185,16 +3358,77 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
                                               2 * pair + (placed[i].step.after ? 1 : 0))]);
         }
     }
-    if (style.lights && style.order == Style::Order::Mixed)
-        casting = castByLights(sources, usable, int(placed.size()), dice, best);
-    if (casting.isEmpty())
-        casting = cast(style, sources, usable, int(placed.size()), out.lengthMs, dice, best);
+    if (casting.isEmpty()) {
+        casting = pinned;
+        for (const Fill &f : fills) {
+            const int shots = int(f.shots.size());
+            QList<int> got;
+            if (style.lights && style.order == Style::Order::Mixed)
+                got = castByLights(sources, f.from, shots, dice, best);
+            if (got.isEmpty()) {
+                qint64 spanMs = 0;
+                for (int i : f.shots)
+                    spanMs += std::llround(ms(placed[i].to) - ms(placed[i].from));
+                got = cast(style, sources, f.from, shots, spanMs, dice, best);
+            }
+            for (int k = 0; k < shots; ++k)
+                casting[f.shots[k]] = got[k];
+        }
+    }
+    // Whether source `s` is long enough for shot `i`.
+    const auto lasts = [&](int s, int i) {
+        const double needMs = (ms(placed[i].to) - ms(placed[i].from)) * placed[i].step.speed;
+        return double(sources[s].durationMs) >= 0.95 * needMs;
+    };
+    // The parts picked by hand are all there: one still missing takes the shot
+    // that is missed least. The shots it took.
+    const auto seeAll = [&] {
+        QList<int> took;
+        for (const Fill &f : fills)
+            for (int s : f.from) {
+                if (!isPicked(sources[s]) || casting.contains(s))
+                    continue;
+                int at = -1;
+                double least = 0.0;
+                for (int i : f.shots) {
+                    const int now = casting[i];
+                    const auto shown = casting.count(now);
+                    if (isPicked(sources[now]) && shown < 2)
+                        continue;
+                    const bool beside = (i > 0 && casting[i - 1] == s) ||
+                                        (i + 1 < casting.size() && casting[i + 1] == s);
+                    const double cost = (isPicked(sources[now]) ? 2.0 : 0.0) +
+                                        (lasts(s, i) ? 0.0 : 3.0) + (beside ? 1.0 : 0.0) -
+                                        0.1 * double(shown);
+                    if (at < 0 || cost < least) {
+                        at = i;
+                        least = cost;
+                    }
+                }
+                if (at >= 0) {
+                    casting[at] = s;
+                    took.push_back(at);
+                }
+            }
+        return took;
+    };
+    if (style.order == Style::Order::Mixed) {
+        seeAll();
+        // A short part goes where a short shot is.
+        for (int i = 0; i < placed.size(); ++i)
+            if (pinned[i] < 0 && isPicked(sources[casting[i]]) && !lasts(casting[i], i))
+                for (int j = 0; j < placed.size(); ++j)
+                    if (j != i && pinned[j] < 0 && lasts(casting[j], i) && lasts(casting[i], j)) {
+                        std::swap(casting[i], casting[j]);
+                        break;
+                    }
+    }
 
     // Shots of a face go to the clips with one, and there take the place of
     // some looks to the side.
     QList<View> views;
     for (const Placed &p : placed)
-        views.push_back(p.step.view);
+        views.push_back(isAimed(sources[casting[views.size()]]) ? View::Road : p.step.view);
     const auto wantsFace = [&](int i) {
         return views[i] == View::Rider || placed[i].step.inset || placed[i].step.duo;
     };
@@ -3202,7 +3436,7 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
     const int count = int(placed.size());
     if (style.order == Style::Order::Mixed && !style.lights && !style.swim)
         for (int i = 0; i < count; ++i) {
-            if (!wantsFace(i) || shows(i))
+            if (!wantsFace(i) || shows(i) || pinned[i] >= 0)
                 continue;
             // Neither ends up beside another shot of its clip.
             const auto alone = [&](int at, int source, int other) {
@@ -3213,7 +3447,7 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
             };
             int with = -1;
             for (int j = 0; j < count; ++j)
-                if (!wantsFace(j) && shows(j) && alone(i, casting[j], j) &&
+                if (!wantsFace(j) && shows(j) && pinned[j] < 0 && alone(i, casting[j], j) &&
                     alone(j, casting[i], i) && (with < 0 || std::abs(j - i) < std::abs(with - i)))
                     with = j;
             if (with >= 0)
@@ -3242,6 +3476,12 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
         r.first = r.second =
             p.step.speed < 1.0 && src.fps * p.step.speed < kMinSlowFps ? 1.0 : p.step.speed;
         r.middle = p.to;
+        if (pinned[i] >= 0) {
+            // All of it, to the beat: a touch faster or slower than it was.
+            r.first = r.second = double(src.durationMs) / (ms(p.to) - ms(p.from));
+            r.spanMs = src.durationMs;
+            return r;
+        }
         if (p.step.ramp && p.to - p.from >= 2) {
             r.middle = (p.from + p.to) / 2;
             r.first = 4.0;
@@ -3267,17 +3507,60 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
         return std::llround((ms(r.middle) - ms(placed[i].from)) * r.first *
                             (r.middle < placed[i].to ? 1.0 : 0.0));
     };
-    QList<Swum> swum;
-    if (style.swim)
-        swum = castSwim(
-            sources, usable, placed, style.order == Style::Order::InOrder,
-            [&](int i, int source) {
-                const Run r = runOf(i, source);
-                return std::pair<qint64, qint64>(r.spanMs, fastOf(i, r));
-            },
-            dice, best);
-    for (int i = 0; i < swum.size(); ++i)
-        casting[i] = swum[i].source;
+    QList<Swum> swum(placed.size()); // without a source: not by a swim's moment
+    if (style.swim) {
+        const bool inOrder = style.order == Style::Order::InOrder;
+        for (const Fill &f : fills) {
+            QList<Placed> own;
+            for (int i : f.shots)
+                own.push_back(placed[i]);
+            const QList<Swum> got = castSwim(
+                sources, f.from, own, inOrder,
+                [&](int k, int source) {
+                    const Run r = runOf(f.shots[k], source);
+                    return std::pair<qint64, qint64>(r.spanMs, fastOf(f.shots[k], r));
+                },
+                dice, best);
+            for (int k = 0; k < got.size(); ++k) {
+                swum[f.shots[k]] = got[k];
+                casting[f.shots[k]] = got[k].source;
+            }
+        }
+        // The best moment of a part picked by hand, if it has any.
+        const auto bestIn = [&](int i) {
+            const Source &s = sources[casting[i]];
+            swum[i] = {};
+            const auto top =
+                std::max_element(s.swims.begin(), s.swims.end(), [](const auto &a, const auto &b) {
+                    return a.strength < b.strength;
+                });
+            if (top == s.swims.end())
+                return;
+            const bool splash =
+                top->kind == Source::Swim::Kind::Jump || top->kind == Source::Swim::Kind::Plunge;
+            const qint64 span = runOf(i, casting[i]).spanMs;
+            swum[i] = {casting[i], int(top - s.swims.begin()),
+                       std::clamp<qint64>(top->atMs - (splash ? span * 9 / 20 : 0), 0,
+                                          std::max<qint64>(0, s.durationMs - span))};
+        };
+        for (int i : seeAll())
+            bestIn(i);
+        for (int i = 0; i < pinned.size(); ++i)
+            if (pinned[i] >= 0)
+                bestIn(i);
+        if (inOrder)
+            for (const Fill &f : fills) {
+                QList<std::pair<int, Swum>> all;
+                for (int i : f.shots)
+                    all.push_back({casting[i], swum[i]});
+                std::stable_sort(all.begin(), all.end(), [](const auto &a, const auto &b) {
+                    return std::pair(a.first, a.second.startMs) <
+                           std::pair(b.first, b.second.startMs);
+                });
+                for (int k = 0; k < all.size(); ++k)
+                    std::tie(casting[f.shots[k]], swum[f.shots[k]]) = all[k];
+            }
+    }
     QList<Run> runs;
     for (int i = 0; i < placed.size(); ++i)
         runs.push_back(runOf(i, casting[i]));
@@ -3322,8 +3605,10 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
             starts[shots[k]] = at[k];
     }
     for (int i = 0; i < swum.size(); ++i)
-        starts[i] = std::min(swum[i].startMs,
-                             std::max<qint64>(0, sources[casting[i]].durationMs - runs[i].spanMs));
+        if (swum[i].source >= 0)
+            starts[i] =
+                std::min(swum[i].startMs,
+                         std::max<qint64>(0, sources[casting[i]].durationMs - runs[i].spanMs));
 
     const bool zoomsFlat = style.training || style.zoomsFlat;
     // How each cut is made: a swing needs a 360 clip on both sides of it with
@@ -3354,7 +3639,7 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
         shot.backYawDeg = yaws[i] + 180.0;
         const double faceAt = oneTake ? kTakeFaceAt : 0.5;
         const Source::Face *face =
-            shows(i) && swum.isEmpty()
+            shows(i) && swum[i].source < 0
                 ? faceNear(src, starts[i] + std::llround(faceAt * double(r.spanMs)), true)
                 : nullptr;
         if (face) {
@@ -3388,7 +3673,7 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
             shot.backYawDeg = shot.yawDeg + 180.0;
         }
         // ... or to who swims, and after them.
-        const Source::Swim *swim = swum.isEmpty() ? nullptr : &src.swims[swum[i].swim];
+        const Source::Swim *swim = swum[i].source < 0 ? nullptr : &src.swims[swum[i].swim];
         const bool dives = swim && (swim->kind == Source::Swim::Kind::Jump ||
                                     swim->kind == Source::Swim::Kind::Plunge);
         const double swimMs = dives ? double(swim->atMs) : litMs;
@@ -3403,10 +3688,28 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
                 shot.focusY = spot.y;
             }
         }
+        // ... or to where whoever picked the part looked.
+        Source::Swim picked;
+        if (isAimed(src))
+            for (const Source::Part::Look &l : src.parts.first().looks)
+                picked.spots.push_back({l.atMs, l.x, l.y, l.yawDeg, l.pitchDeg});
+        const bool aimed = !picked.spots.isEmpty();
+        const Source::Light there = swimmerAt(picked, litMs);
+        if (aimed) {
+            shot.yawDeg = std::remainder(there.yawDeg, 360.0);
+            shot.backYawDeg = shot.yawDeg + 180.0;
+        }
         // `fromMs`: where in the source the keys start, played `speed` times
         // as fast. The face near the middle and large enough to see, whatever
         // the move.
         const auto aim = [&](QList<MoveKey> &keys, double fromMs, double speed) {
+            if (aimed) {
+                follow(keys, [&](double sec) {
+                    const Source::Light l = swimmerAt(picked, fromMs + sec * 1000.0 * speed);
+                    return Source::Light{l.yawDeg - there.yawDeg, l.pitchDeg, 0.0, 0.0};
+                });
+                return;
+            }
             if (shot.lit) {
                 follow(keys, [&](double sec) {
                     const double ms = fromMs + sec * 1000.0 * speed;
@@ -3452,6 +3755,25 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
                         k.pitchDeg += std::clamp(mover->pitchDeg, -40.0, 40.0);
             if (!shot.face)
                 return;
+            // Long enough for them to move about: after them.
+            if (pinned[i] >= 0) {
+                Source::Swim seen;
+                for (const Source::Face &f : src.faces)
+                    if (f.seen)
+                        seen.spots.push_back({f.atMs, 0.5, 0.5, f.yawDeg, f.pitchDeg});
+                std::sort(seen.spots.begin(), seen.spots.end(),
+                          [](const auto &a, const auto &b) { return a.atMs < b.atMs; });
+                const Source::Light there = swimmerAt(seen, double(face->atMs));
+                follow(keys, [&](double sec) {
+                    const double ms = fromMs + sec * 1000.0 * speed;
+                    const Source::Light l = swimmerAt(seen, ms);
+                    const double most = kSwimDegPerSec * std::abs(ms - double(face->atMs)) /
+                                        1000.0 / std::max(speed, 0.1);
+                    return Source::Light{std::clamp(l.yawDeg - there.yawDeg, -most, most),
+                                         std::clamp(l.pitchDeg - there.pitchDeg, -most, most), 0.0,
+                                         0.0};
+                });
+            }
             for (MoveKey &k : keys)
                 if (k.shape == MoveKey::Shape::View) {
                     k.pitchDeg += face->pitchDeg - kFaceAboveDeg;
@@ -3780,16 +4102,16 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
                 continue;
             }
             const double fromMs = ms(p.step.freeze ? runs[at[k]].middle : p.from);
+            const double toMs = pinned[at[k]] >= 0 ? ms(std::min(p.to, p.from + 6)) : ms(p.to);
             if (cutWords) {
                 // The stopped picture inside the words. One too short for
                 // them to move is only cut out.
-                const double toMs = ms(p.to);
                 letters(fromMs, toMs, text, k, toMs - fromMs >= 450.0 ? cutout->move : Move::None);
                 continue;
             }
             Title t;
             t.startMs = std::llround(fromMs);
-            t.spanMs = std::llround(ms(p.to)) - t.startMs;
+            t.spanMs = std::llround(toMs) - t.startMs;
             if (designed) {
                 t.preset = titlePreset;
                 t.text = line;
@@ -3875,6 +4197,9 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
         int to = 0;
         while (to + 1 < placed.size() && placed[to].to < std::max(4, openingBeats))
             ++to;
+        // Nor is it up all through a part in one piece.
+        if (pinned[to] >= 0)
+            return std::min(placed[to].to, std::max(placed[to].from + 4, openingBeats));
         // The song's words don't wait for a long first shot.
         const int most = options.words.words.isEmpty() ? allBeats : std::max(4, openingBeats);
         return std::min(placed[to].to, most);
@@ -4163,6 +4488,105 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
             show(0.0, firstEnd);
             show(lastFrom, ms(allBeats));
         }
+    }
+    return out;
+}
+
+Source sliceOf(const Source &source, const Source::Part &part)
+{
+    const qint64 from = std::clamp<qint64>(part.fromMs, 0, source.durationMs);
+    const qint64 to = std::clamp<qint64>(part.toMs, from, source.durationMs);
+    Source out = source;
+    out.durationMs = to - from;
+    out.parts = {{0, to - from, part.whole, part.looks}};
+    for (Source::Part::Look &l : out.parts.first().looks)
+        l.atMs -= from;
+    out.energy = source.energy.mid((from + kSliceMs / 2) / kSliceMs,
+                                   std::max<qint64>(1, (to - from) / kSliceMs));
+    out.marks.clear();
+    for (qint64 m : source.marks)
+        if (m >= from && m <= to)
+            out.marks.push_back(m - from);
+    for (Source::Gap &g : out.gaps) {
+        g.fromMs -= from;
+        g.toMs -= from;
+    }
+    // What was seen in it, by its own time.
+    const auto cut = [&](auto &all) {
+        all.removeIf([&](const auto &one) { return one.atMs < from || one.atMs > to; });
+        for (auto &one : all)
+            one.atMs -= from;
+    };
+    cut(out.duds);
+    cut(out.faces);
+    cut(out.lights);
+    cut(out.moves);
+    out.swims.clear();
+    for (Source::Swim s : source.swims) {
+        // One that lasts is as good for the part of it in here.
+        constexpr qint64 kLeastMs = 800;
+        const bool lasts =
+            s.kind == Source::Swim::Kind::Under || s.kind == Source::Swim::Kind::Stroke;
+        const qint64 a = std::max(s.atMs, from), b = std::min(s.atMs + s.spanMs, to);
+        if (lasts ? b - a < kLeastMs : s.atMs < from || s.atMs > to)
+            continue;
+        s.atMs = a - from;
+        s.spanMs = std::max<qint64>(0, b - a);
+        for (Source::Swim::Spot &spot : s.spots)
+            spot.atMs -= from;
+        out.swims.push_back(s);
+    }
+    if (isAimed(out)) {
+        // There is nothing else to turn to.
+        out.roadYawDeg = out.parts.first().looks[out.parts.first().looks.size() / 2].yawDeg;
+        out.faces.clear();
+        out.lights.clear();
+        out.moves.clear();
+    }
+    return out;
+}
+
+Plan plan(const QList<Source> &sources, const Song &song, const Options &options)
+{
+    if (std::none_of(sources.begin(), sources.end(), isPicked))
+        return planOver(sources, song, options);
+    struct Origin {
+        int source;
+        qint64 fromMs;
+    };
+    QList<Source> cut;
+    QList<Origin> origins;
+    Options o = options;
+    const Style *style = findStyle(options.style);
+    const bool oneTake = (style ? *style : styles().first()).order == Style::Order::OneTake;
+    qint64 longest = 0;
+    for (int i = 0; i < sources.size(); ++i) {
+        const Source &s = sources[i];
+        if (!isPicked(s)) {
+            // One take is of a part picked by hand, if there is one.
+            if (!oneTake) {
+                cut.push_back(s);
+                origins.push_back({i, 0});
+            }
+            continue;
+        }
+        for (const Source::Part &p : s.parts) {
+            const Source part = sliceOf(s, p);
+            if (part.durationMs < kMinSourceMs)
+                continue;
+            longest = std::max(longest, part.durationMs);
+            cut.push_back(part);
+            origins.push_back({i, std::clamp<qint64>(p.fromMs, 0, s.durationMs)});
+        }
+    }
+    // ... and no longer than that.
+    if (oneTake && longest > 0)
+        o.lengthMs = std::min(o.lengthMs, longest);
+    Plan out = planOver(cut, song, o);
+    for (Shot &s : out.shots) {
+        const Origin &from = origins[s.source];
+        s.source = from.source;
+        s.inMs += from.fromMs;
     }
     return out;
 }

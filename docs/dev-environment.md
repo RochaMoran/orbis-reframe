@@ -175,17 +175,19 @@ The GPU workflow (`.github/workflows/gpu.yml`) and the release test's GUI
 test run a smoke test of the whole app: `tests/release/gpu_smoke.sh build
 OUT_DIR` starts the dev build on a private headless Sway (needs `sway` and
 `ffmpeg`), drives it through `tests/release/gpu_smoke.steps` -- play, Track
-subject, Scan clip, export -- and checks the viewport's picture, the frames,
-the tracked path, the scan and the exported file; about a minute, also
-locally. `--sound` adds PipeWire with a null sink and checks the sound
-and the voice model (the release test uses it). The GPU runner's jobs can't
-open the GPU's render node, so there the viewport doesn't draw and its
-checks are left out. A step that fails fails the run, even one that measures
-nothing of its own. `tests/release/gpu_smoke_judge_test.sh OUT_DIR` then
+subject, Scan clip, export, to the project library and back, to another
+workspace and back -- and checks the viewport's picture, the frames, the
+tracked path, the scan, the exported file and that the viewport draws again
+after it was hidden; about a minute and a half, also locally. `--sound` adds
+PipeWire with a null sink and checks the sound and the voice model (the
+release test uses it). The GPU runner's jobs can't open the GPU's render
+node, so there the viewport doesn't draw and its checks and steps, the
+library and the workspace included, are left out. A step that fails fails
+the run, even one that measures nothing of its own. `tests/release/gpu_smoke_judge_test.sh OUT_DIR` then
 tests the judge on that run's output (the GPU workflow runs it): changed
-copies of its results and export -- a failed step, no sound, a stream cut
-short, a value written to run as a command -- must fail, and no value may
-run.
+copies of its results and export -- a failed step, a viewport that stays
+black, no sound, a stream cut short, a value written to run as a command --
+must fail, and no value may run.
 
 For a release, the release workflow (`.github/workflows/release.yml`) runs
 `package.sh` per target on GitHub's runners when the tag is pushed and makes

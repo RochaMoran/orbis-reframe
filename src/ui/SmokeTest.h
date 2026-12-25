@@ -31,6 +31,13 @@ class QWidget;
 //                               frame; NAME=ms since start
 //   wait-drawn NAME SECONDS     until the viewport has drawn one; NAME=ms
 //                               since start
+//   wait-hidden NAME SECONDS    until the viewport is hidden (the project
+//                               library is up); NAME=ms since start. Not for
+//                               another workspace: some Qt versions only stop
+//                               drawing there
+//   wait-shown NAME SECONDS     until it is shown again; NAME=ms since start
+//   wait-file NAME SECONDS FILE until FILE exists: the shell script has done
+//                               its part; NAME=ms since start
 //   key SEQUENCE                the window's shortcut for e.g. Space, T, Home
 //   trigger ACTION              the QAction with that objectName
 //   click BUTTON                the button with that objectName
@@ -56,7 +63,8 @@ class QWidget;
 //                               regular expression TITLE is up; NAME=its
 //                               title; accepts it (a message box: its first
 //                               accepting button)
-//   save-as NAME SECONDS PATH   until a file dialog is up; types PATH, accepts
+//   save-as NAME SECONDS PATH   until a file dialog is up (to save or to
+//                               open); types PATH, accepts
 //   timeline NAME               NAME_ms = the timeline's length
 //   mapped NAME TEXT            NAME = how many of the process's memory
 //                               mappings have TEXT in their path (a library

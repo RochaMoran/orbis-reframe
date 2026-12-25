@@ -244,8 +244,10 @@ development image's repository is gone). Results then go to
   (frames arrive and are drawn, the viewport shows a picture, ONNX Runtime
   loads, sound reaches the output), Track subject, Scan clip, File ▸ Export
   flat video (HEVC, 1920x1080, with audio, both streams as long as the
-  timeline, a picture in its middle frame), saves, quits. The app is driven
-  by `tests/release/gpu_smoke.steps`, by key, action and button names -- no
+  timeline, a picture in its middle frame), saves, goes to the project
+  library and back and to another workspace and back (the viewport must draw
+  again after each), quits. The app is driven by
+  `tests/release/gpu_smoke.steps`, by key, action and button names -- no
   screen positions -- and every step has to work, also one that measures
   nothing of its own (a key, a click).
 - **Dev test**: the source archive builds with Debian's `-dev` packages,

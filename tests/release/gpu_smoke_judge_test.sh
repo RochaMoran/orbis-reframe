@@ -89,6 +89,23 @@ expect "a failed step fails the run" "$dir" 1 quit=FAIL
 dir=$(new_case no-step-count steps_failed)
 expect "a run that didn't count its steps fails" "$dir" 1 quit=FAIL
 
+# The viewport after it was hidden: one that stays black, or a switch of
+# workspaces that never came, fails. (The run itself may have had no
+# viewport.)
+hidden_keys=(viewport library_{hidden,shown,play_drawn} workspace_{back,play_drawn})
+hidden_case() { # NAME LIBRARY_DRAWN WORKSPACE_BACK
+    dir=$(new_case "$1" "${hidden_keys[@]}")
+    set_value "$dir" library_hidden 60000
+    set_value "$dir" library_shown 61000
+    set_value "$dir" library_play_drawn "$2"
+    set_value "$dir" workspace_back "$3"
+    set_value "$dir" workspace_play_drawn 88
+}
+hidden_case viewport-black 0 69000
+expect "no frames drawn after the library fails" "$dir" 1 library=FAIL workspace=ok
+hidden_case no-switch 88 timeout
+expect "no switch to another workspace fails" "$dir" 1 library=ok workspace=FAIL
+
 # Sound: checked whenever the run recorded it, whatever the peak says.
 for peak in "" none 0 unreadable; do
     dir=$(new_case "sound-${peak:-empty}" sound sound_peak)

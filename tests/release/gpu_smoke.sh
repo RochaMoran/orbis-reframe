@@ -4,12 +4,13 @@
 # gpu_smoke.steps through the app's ORBIS_SMOKE_TEST hook (src/ui/
 # SmokeTest.h) -- by shortcut, action and button names, not by screen
 # position. Then checks the results: a picture in the viewport, frames while
-# playing, the tracked path, the scan, and the exported file's streams,
-# length and picture. Used by the GPU workflow (.github/workflows/gpu.yml)
-# on the dev build and by the release test (scripts/release_test.sh, through
-# run_gui_test.sh) on the installed packages. Needs the NVIDIA GPU, sway and
+# playing, the tracked path, the scan, the exported file's streams, length
+# and picture, and the viewport drawing again after it was hidden. Used by
+# the GPU workflow (.github/workflows/gpu.yml) on the dev build and by the
+# release test (scripts/release_test.sh, through run_gui_test.sh) on the
+# installed packages. Needs the NVIDIA GPU, sway and
 # the clip under /footage/ (or in sample_footage/); the checks need ffmpeg.
-# Takes about a minute.
+# Takes about a minute and a half.
 #
 #   gpu_smoke.sh [--sound] [--no-check] APP OUT_DIR [SMOKE_ORP]
 #   gpu_smoke.sh --check OUT_DIR
@@ -66,7 +67,8 @@ run_app() {
     # A run before this one's output would change this one: its caches
     # (a scan served from the cache), its export (the save dialog would ask
     # to replace it).
-    rm -rf "$out/home" "$out/smoke.mp4" "$out"/fail-*.png "$out/paused.png" "$out/played.png"
+    rm -rf "$out/home" "$out/app.log" "$out/workspace.done" "$out/smoke.mp4" \
+        "$out"/fail-*.png "$out/paused.png" "$out/played.png"
     [[ $orp -ef $out/smoke.orp ]] || cp "$orp" "$out/smoke.orp"
     local clip local_footage
     clip=$(sed -nE 's/.*"source": "([^"]+)".*/\1/p' "$orp" | head -1)
@@ -166,6 +168,18 @@ EOF
         pids+=($!)
     fi
 
+    # The steps' switch to another workspace and back: the app can't ask Sway
+    # for it, so it's done here once the step before it has been measured.
+    if ((viewport)); then
+        (
+            until grep -qs '^\[smoke\] library_play_advance_ms=' "$out/app.log"; do sleep 0.2; done
+            SWAYSOCK=$(find "$XDG_RUNTIME_DIR" -maxdepth 1 -name 'sway-ipc.*.sock' | head -1)
+            export SWAYSOCK
+            swaymsg workspace 2 && sleep 2 && swaymsg workspace 1 && touch "$out/workspace.done"
+        ) > "$out/workspace.log" 2>&1 &
+        pids+=($!)
+    fi
+
     env ORBIS_SMOKE_TEST="$out/steps.txt" ORBIS_VERBOSE=1 "${pulse[@]}" \
         timeout 1800 "$app" "$out/smoke.orp" > "$out/app.log" 2>&1
     local status=$?
@@ -239,6 +253,16 @@ check_run() {
             [[ $sd -ge 20 && $mean -ge 20 && $mean -le 235 ]]
             verdict "${g}_picture" $? "luma stddev $sd, at least 20; mean $mean, 20 to 235"
         done
+        # Hidden (the project library, another workspace) and shown again, it
+        # draws on: over half the frames of 3 s of playback.
+        local hidden shown back drawn
+        hidden=$(int "$(get library_hidden)") shown=$(int "$(get library_shown)")
+        drawn=$(int "$(get library_play_drawn)")
+        [[ $hidden -ge 0 && $shown -ge $hidden && $drawn -ge 45 ]]
+        verdict library $? "hidden=$hidden, shown=$shown; library_play_drawn=$drawn, at least 45"
+        back=$(int "$(get workspace_back)") drawn=$(int "$(get workspace_play_drawn)")
+        [[ $back -ge 0 && $drawn -ge 45 ]]
+        verdict workspace $? "back=$back; workspace_play_drawn=$drawn, at least 45"
     fi
     if [[ $(get sound) == "1" ]]; then
         # "Voice only": ONNX Runtime runs the voice model while playing.

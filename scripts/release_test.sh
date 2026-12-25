@@ -13,8 +13,9 @@
 #      --sound) on the installed app -- headless Sway + PipeWire, open
 #      tests/release/smoke.orp (10 s of a clip from sample_footage/, mounted
 #      read-only), play with "Voice only", Track subject, Scan clip, export,
-#      save, quit, driven by gpu_smoke.steps. Judged here (gpu_smoke.sh
-#      --check: what the app measured, ffprobe on the export).
+#      save, the project library and another workspace and back, quit, driven
+#      by gpu_smoke.steps. Judged here (gpu_smoke.sh --check: what the app
+#      measured, ffprobe on the export).
 #   4. The dev test (tests/release/dev_test.sh, bare image of the target): build
 #      the source archive with docs/dev-environment.md's packages, ctest, and
 #      the headless GPU tools (stitch_source_smoke, playback_bench,

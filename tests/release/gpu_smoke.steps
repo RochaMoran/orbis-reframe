@@ -35,4 +35,22 @@ dialog export Export (complete|failed) 900
 
 trigger saveProjectAction
 sleep 1500
+
+# The viewport hidden and shown again, which stops its drawing and starts it
+# anew: to the project library and back into the project, then to another
+# workspace and back (gpu_smoke.sh switches once library_play is measured).
+trigger projectLibraryAction                 # viewport
+wait-hidden library_hidden 10                # viewport
+sleep 1000                                   # viewport
+trigger openProjectAction                    # viewport
+save-as library_reopen 20 @OUT@/smoke.orp    # viewport
+wait-shown library_shown 20                  # viewport
+sleep 2000                                   # viewport
+play library_play 3000                       # viewport
+wait-file workspace_back 20 @OUT@/workspace.done    # viewport
+sleep 500                                    # viewport
+play workspace_play 3000                     # viewport
+trigger saveProjectAction                    # viewport
+sleep 1500                                   # viewport
+
 quit

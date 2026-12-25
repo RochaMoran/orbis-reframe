@@ -164,6 +164,21 @@ void SmokeTest::tick()
         } else if (timedOut(2)) {
             fail(QStringLiteral("timeout"));
         }
+    } else if (cmd == QLatin1String("wait-hidden") || cmd == QLatin1String("wait-shown")) {
+        const bool shown = cmd == QLatin1String("wait-shown");
+        if (viewport && (viewport->isVisible() && viewport->isExposed()) == shown) {
+            result(arg(1), QString::number(m_sinceStart.elapsed()));
+            next();
+        } else if (timedOut(2)) {
+            fail(QStringLiteral("timeout"));
+        }
+    } else if (cmd == QLatin1String("wait-file")) {
+        if (QFile::exists(arg(3))) {
+            result(arg(1), QString::number(m_sinceStart.elapsed()));
+            next();
+        } else if (timedOut(2)) {
+            fail(QStringLiteral("timeout"));
+        }
     } else if (cmd == QLatin1String("key")) {
         const QKeySequence seq = QKeySequence::fromString(arg(1), QKeySequence::PortableText);
         for (QShortcut *sc : m_window->findChildren<QShortcut *>())

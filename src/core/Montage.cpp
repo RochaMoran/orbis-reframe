@@ -17,6 +17,7 @@
 #include <numbers>
 #include <numeric>
 #include <random>
+#include <utility>
 
 namespace montage {
 namespace {
@@ -1699,6 +1700,160 @@ QList<Style> makeStyles()
                          "road\nBest lunch ever");
         list.push_back(s);
     }
+    // Swims: which moment a shot shows, and long enough to see all of it.
+    const auto swum = [](Moment m, Step s) {
+        s.moment = m;
+        return s;
+    };
+    constexpr double kPoolDb = -9.0; // the water is heard under the song
+    {
+        Style s;
+        s.id = id("big-splash");
+        s.group = Group::Water;
+        s.design = id("water");
+        s.name = tr("Big Splash");
+        s.toolTip = tr("For jumping in: it races to the edge, slows down as you hit the water, "
+                       "shows the splash again from another view, and follows you under.");
+        s.beatMs = 470.0;
+        s.opening = {
+            swum(Moment::Splash, hit({8, View::Rider, {}, 0.8, Cut::Hard, true})),
+        };
+        s.pattern = {
+            swum(Moment::Again, flash(zoomed({4, View::Rider, {}, 0.8, Cut::Punch}, 0.75, 0.62))),
+            swum(Moment::Under, zoomed({6, View::Rider, {}, 0.8, Cut::Fade}, 1.0, 0.85)),
+            swum(Moment::Stroke, zoomed({6, View::Rider, {}, 1.0, Cut::Whip}, 0.95, 0.8)),
+            swum(Moment::Splash, hit({8, View::Rider, {}, 0.8, Cut::Hard, true})),
+            swum(Moment::Again, flash({4, View::Rider, id("planet-spin"), 1.0, Cut::Punch})),
+            swum(Moment::Stroke, zoomed({6, View::Rider, {}, 1.0, Cut::Whip}, 0.8, 0.95)),
+            swum(Moment::Under, zoomed({6, View::Rider, {}, 0.8, Cut::Fade}, 0.85, 1.0)),
+        };
+        s.ending = {
+            swum(Moment::Splash, hit(zoomed({8, View::Rider, {}, 0.8}, 0.75, 1.2))),
+        };
+        s.titlePreset = id("heading-pop");
+        s.largeTitles = true;
+        s.look = id(color::look::kPool);
+        s.words = Style::Words::Stacked;
+        s.accent = 0x18b4ff;
+        s.swim = true;
+        s.zoomsFlat = true;
+        s.pulse = 0.025;
+        s.pulseEvery = 2;
+        s.cameraDb = kPoolDb;
+        s.scenery = {{title::Cover::Kind::Bubbles, false}};
+        s.fadeToBlack = true;
+        s.titleHint = tr("e.g. INTO THE WATER");
+        list.push_back(s);
+    }
+    {
+        Style s;
+        s.id = id("pool-session");
+        s.group = Group::Water;
+        s.design = id("speed");
+        s.name = tr("Pool Session");
+        s.toolTip = tr("A whole training in the pool: long looks at your strokes, now closer, now "
+                       "wider, with a jump and a breath under water between them. Lively, but "
+                       "never too quick to see.");
+        s.beatMs = 480.0;
+        s.opening = {
+            swum(Moment::Stroke, hit(zoomed({6, View::Rider, {}, 1.0}, 1.0, 0.85))),
+        };
+        s.pattern = {
+            swum(Moment::Splash, hit({6, View::Rider, {}, 0.8, Cut::Whip, true})),
+            swum(Moment::Stroke, zoomed({8, View::Rider, {}, 1.0, Cut::Punch}, 0.95, 0.75)),
+            swum(Moment::Under, zoomed({6, View::Rider, {}, 1.0, Cut::Fade}, 1.0, 0.9)),
+            swum(Moment::Stroke, flash(zoomed({4, View::Rider, {}, 1.0, Cut::Hard}, 0.7, 0.66))),
+            swum(Moment::Stroke, zoomed({8, View::Rider, {}, 1.0, Cut::Whip}, 0.85, 1.05)),
+            swum(Moment::Stroke, {4, View::Rider, id("planet-spin"), 1.5, Cut::Punch}),
+        };
+        s.ending = {
+            swum(Moment::Stroke, hit(zoomed({8, View::Rider, {}, 1.0}, 0.75, 1.2))),
+        };
+        s.titlePreset = id("heading-pop");
+        s.largeTitles = true;
+        s.look = id(color::look::kPool);
+        s.words = Style::Words::Stacked;
+        s.accent = 0x3be0ff;
+        s.swim = true;
+        s.zoomsFlat = true;
+        s.pulse = 0.03;
+        s.pulseEvery = 2;
+        s.cameraDb = kPoolDb;
+        s.fadeToBlack = true;
+        s.titleHint = tr("e.g. SWIM DAY");
+        list.push_back(s);
+    }
+    {
+        Style s;
+        s.id = id("deep-blue");
+        s.group = Group::Water;
+        s.design = id("water");
+        s.name = tr("Deep Blue");
+        s.toolTip = tr("Calm and under water: slow, long shots that melt into one another, with "
+                       "bubbles rising through all of it.");
+        s.beatMs = 620.0;
+        s.opening = {
+            swum(Moment::Plunge, {8, View::Rider, {}, 0.8}),
+        };
+        s.pattern = {
+            swum(Moment::Under, zoomed({8, View::Rider, {}, 0.8, Cut::Fade}, 1.05, 0.9)),
+            swum(Moment::Under, zoomed({6, View::Rider, {}, 0.8, Cut::Fade}, 0.85, 1.0)),
+            swum(Moment::Stroke, zoomed({8, View::Rider, {}, 0.8, Cut::Fade}, 1.0, 0.8)),
+            swum(Moment::Under, {8, View::Rider, id("push-in"), 0.8, Cut::Fade}),
+            swum(Moment::Plunge, {8, View::Rider, {}, 0.8, Cut::Dip}),
+        };
+        s.ending = {
+            swum(Moment::Under, zoomed({8, View::Rider, {}, 0.8, Cut::Fade}, 0.85, 1.2)),
+        };
+        s.titlePreset = id("heading-pop");
+        s.largeTitles = true;
+        s.look = id(color::look::kPool);
+        s.accent = 0x18b4ff;
+        s.swim = true;
+        s.zoomsFlat = true;
+        s.cameraDb = -12.0;
+        s.scenery = {{title::Cover::Kind::Bubbles, true}};
+        s.fadeToBlack = true;
+        s.titleHint = tr("e.g. UNDER WATER");
+        list.push_back(s);
+    }
+    {
+        Style s;
+        s.id = id("swim-diary");
+        s.group = Group::Water;
+        s.design = id("label");
+        s.name = tr("Swim Diary");
+        s.toolTip = tr("For learning to swim: the best of each practice in the order you filmed "
+                       "it, with a note on what you were trying. Make one every few weeks and see "
+                       "how far you have come.");
+        s.beatMs = 520.0;
+        s.opening = {
+            swum(Moment::Splash, says(zoomed({8, View::Rider, {}, 1.0}, 1.0, 0.9))),
+        };
+        s.pattern = {
+            swum(Moment::Stroke, says(zoomed({8, View::Rider, {}, 1.0, Cut::Whip}, 0.95, 0.8))),
+            swum(Moment::Under, zoomed({6, View::Rider, {}, 1.0, Cut::Fade}, 1.0, 0.9)),
+            swum(Moment::Stroke, says(zoomed({8, View::Rider, {}, 1.0, Cut::Punch}, 0.8, 0.95))),
+            swum(Moment::Splash, zoomed({6, View::Rider, {}, 0.8, Cut::Whip}, 0.95, 0.85)),
+        };
+        s.ending = {
+            swum(Moment::Stroke, zoomed({8, View::Rider, {}, 0.8, Cut::Fade}, 0.8, 1.05)),
+        };
+        s.titlePreset = id("heading-pop");
+        s.largeTitles = true;
+        s.order = Style::Order::InOrder;
+        s.look = id(color::look::kPool);
+        s.words = Style::Words::Lines;
+        s.accent = 0x3be0ff;
+        s.swim = true;
+        s.zoomsFlat = true;
+        s.cameraDb = -7.0;
+        s.fadeToBlack = true;
+        s.titleHint = tr("e.g. LEARNING TO SWIM");
+        s.wordsHint = tr("What you practised, in the order you filmed it:\nDay 1: jumping in\n"
+                         "Breaststroke: slow and long\nUnder water: 10 seconds");
+        list.push_back(s);
+    }
     return list;
 }
 
@@ -1953,7 +2108,8 @@ QList<Placed> layOut(const Style &style, const Grid &grid, int sources, Dice &di
             else if (level > 1.25 && want >= 4 && s.move.isEmpty())
                 want /= 2;
         }
-        const int n = left - want < 2 ? left : want;
+        // (A moment of a swim takes a while to see.)
+        const int n = left - want < (style.swim ? 4 : 2) ? left : want;
         put(s, n);
     }
     for (const Step &s : style.ending)
@@ -2008,6 +2164,9 @@ constexpr qint64 kLitNearMs = 1500;
 constexpr double kSameLightsDeg = 45.0;
 // The view turns no faster than this after them, degrees a second.
 constexpr double kFollowDegPerSec = 40.0;
+// ... and after somebody swimming, more calmly: what is known of where they
+// are is rough.
+constexpr double kSwimDegPerSec = 25.0;
 
 double apartDeg(const Source::Light &a, const Source::Light &b)
 {
@@ -2407,6 +2566,142 @@ QList<int> cast(const Style &style, const QList<Source> &sources, const QList<in
         out.push_back(round.takeLast());
     }
     return out;
+}
+
+// The moment of a swim a shot shows, and where in its source it starts.
+struct Swum {
+    int source = -1; // none left worth showing
+    int swim = -1;   // of its `swims`
+    qint64 startMs = 0;
+};
+
+// Which moments of a swim (Source::swims) `placed` show: the best of the kind
+// each asks for, else another kind's; time below follows on from the plunge
+// that led there; and nothing twice while there is anything else. `inOrder`:
+// the best of them all, as they were filmed. `spans`: how much of its source
+// each shot shows, by source, and how much of that goes by before it drops
+// from fast to its own speed. Empty when there is no swim.
+QList<Swum> castSwim(const QList<Source> &sources, const QList<int> &usable,
+                     const QList<Placed> &placed, bool inOrder,
+                     const std::function<std::pair<qint64, qint64>(int shot, int source)> &spans,
+                     Dice &dice, bool best)
+{
+    using Kind = Source::Swim::Kind;
+    if (std::none_of(usable.begin(), usable.end(),
+                     [&](int i) { return !sources[i].swims.isEmpty(); }))
+        return {};
+    // They are seen to hit the water this long after the drop.
+    constexpr qint64 kBeforeSplashMs = 500;
+    struct Taken {
+        int source;
+        qint64 fromMs, toMs;
+    };
+    QList<Taken> taken;
+    const auto isSplash = [](Kind k) { return k == Kind::Jump || k == Kind::Plunge; };
+    // How well a moment of kind `k` does for `want`.
+    const auto suits = [&](Moment want, Kind k) {
+        if (want == Moment::Splash)
+            return k == Kind::Jump     ? 0.0
+                   : k == Kind::Plunge ? -0.25
+                   : k == Kind::Under  ? -1.0
+                                       : -1.1;
+        if (want == Moment::Plunge)
+            return k == Kind::Plunge  ? 0.0
+                   : k == Kind::Jump  ? -0.25
+                   : k == Kind::Under ? -0.4
+                                      : -1.1;
+        if (want == Moment::Under)
+            return k == Kind::Under ? 0.0 : k == Kind::Plunge ? -0.6 : -1.0;
+        return k == Kind::Stroke ? 0.0 : k == Kind::Under ? -0.6 : -0.9;
+    };
+    QList<Swum> out;
+    for (int i = 0; i < placed.size(); ++i) {
+        const Moment want = placed[i].step.moment;
+        if (want == Moment::Again && i > 0 && out[i - 1].source >= 0 && !inOrder) {
+            const Swum &before = out[i - 1];
+            const Source &s = sources[before.source];
+            if (isSplash(s.swims[before.swim].kind)) {
+                const qint64 span = spans(i, before.source).first;
+                Swum again = before;
+                again.startMs = std::clamp<qint64>(s.swims[before.swim].atMs - span * 2 / 5, 0,
+                                                   std::max<qint64>(0, s.durationMs - span));
+                out.push_back(again);
+                continue;
+            }
+        }
+        Swum pick;
+        double top = 0.0;
+        for (int source : usable) {
+            const Source &s = sources[source];
+            const auto [span, fast] = spans(i, source);
+            const qint64 room = std::max<qint64>(0, s.durationMs - span);
+            for (int k = 0; k < s.swims.size(); ++k) {
+                const Source::Swim &m = s.swims[k];
+                const double taste = (best ? 0.15 : 0.6) * dice.unit();
+                // A long one has several shots in it, one after the other.
+                const int parts =
+                    isSplash(m.kind) ? 1 : 1 + int(std::max<qint64>(0, m.spanMs - span) / span);
+                for (int part = 0; part < parts; ++part) {
+                    qint64 at =
+                        isSplash(m.kind)
+                            ? m.atMs - (fast > 0 ? fast + kBeforeSplashMs
+                                                 : std::min<qint64>(span * 9 / 20, 1500))
+                            : m.atMs + part * span + std::min<qint64>(0, (m.spanMs - span) / 2);
+                    at = std::clamp<qint64>(at, 0, room);
+                    double score = m.strength + suits(want, m.kind) + taste - 0.05 * part;
+                    for (const Source::Gap &g : s.gaps)
+                        if (g.fromMs < at + span && g.toMs > at)
+                            score -= 100.0;
+                    double again = 0.0;
+                    for (const Taken &t : taken)
+                        if (t.source == source)
+                            again += double(std::max<qint64>(0, std::min(at + span, t.toMs) -
+                                                                    std::max(at, t.fromMs))) /
+                                     double(span);
+                    score -= 2.5 * std::min(1.0, again);
+                    if (!inOrder && i > 0 && out[i - 1].source == source) {
+                        const Swum &before = out[i - 1];
+                        const qint64 since = m.atMs - s.swims[before.swim].atMs;
+                        const bool on = m.kind == Kind::Under && since >= 0 && since < 4000 &&
+                                        s.swims[before.swim].kind == Kind::Plunge;
+                        score += on ? 0.5 : usable.size() > 1 ? -0.15 : 0.0;
+                    }
+                    if (pick.source < 0 || score > top) {
+                        top = score;
+                        pick = {source, k, at};
+                    }
+                }
+            }
+        }
+        out.push_back(pick);
+        const qint64 span = spans(i, pick.source).first;
+        taken.push_back({pick.source, pick.startMs, pick.startMs + span});
+    }
+    if (inOrder)
+        std::stable_sort(out.begin(), out.end(), [](const Swum &a, const Swum &b) {
+            return std::pair(a.source, a.startMs) < std::pair(b.source, b.startMs);
+        });
+    return out;
+}
+
+// Where they are as a shot of a moment of a swim goes by.
+Source::Light swimmerAt(const Source::Swim &swim, double ms)
+{
+    const auto light = [](double yaw, double pitch) { return Source::Light{yaw, pitch, 0.0, 0.0}; };
+    double yaw = 0.0, last = 0.0;
+    for (qsizetype i = 0; i < swim.spots.size(); ++i) {
+        const Source::Swim::Spot &b = swim.spots[i];
+        const double turned = i ? last + std::remainder(b.yawDeg - last, 360.0) : b.yawDeg;
+        if (ms <= double(b.atMs)) {
+            if (i == 0)
+                return light(turned, b.pitchDeg);
+            const Source::Swim::Spot &a = swim.spots[i - 1];
+            const double f = (ms - double(a.atMs)) / double(std::max<qint64>(1, b.atMs - a.atMs));
+            return light(last + (turned - last) * f, a.pitchDeg + (b.pitchDeg - a.pitchDeg) * f);
+        }
+        yaw = last = turned;
+    }
+    return light(yaw, swim.spots.isEmpty() ? 0.0 : swim.spots.last().pitchDeg);
 }
 
 // ... for a style made for lights: the clips by the scenes with lights in
@@ -2905,7 +3200,7 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
     };
     const auto shows = [&](int i) { return showsFaces(sources[casting[i]]); };
     const int count = int(placed.size());
-    if (style.order == Style::Order::Mixed && !style.lights)
+    if (style.order == Style::Order::Mixed && !style.lights && !style.swim)
         for (int i = 0; i < count; ++i) {
             if (!wantsFace(i) || shows(i))
                 continue;
@@ -2940,10 +3235,9 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
         int middle = 0;                   // the beat it drops on
         qint64 spanMs = 0;
     };
-    QList<Run> runs;
-    for (int i = 0; i < placed.size(); ++i) {
+    const auto runOf = [&](int i, int source) {
         const Placed &p = placed[i];
-        const Source &src = sources[casting[i]];
+        const Source &src = sources[source];
         Run r;
         r.first = r.second =
             p.step.speed < 1.0 && src.fps * p.step.speed < kMinSlowFps ? 1.0 : p.step.speed;
@@ -2951,6 +3245,11 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
         if (p.step.ramp && p.to - p.from >= 2) {
             r.middle = (p.from + p.to) / 2;
             r.first = 4.0;
+            // Not much happens before a jump, and a lot after it.
+            if (style.swim) {
+                r.middle = p.from + std::max(1, (p.to - p.from) / 3);
+                r.first = 2.0;
+            }
         }
         if (p.step.freeze && p.to - p.from >= 2) {
             r.middle = (p.from + p.to) / 2;
@@ -2962,8 +3261,26 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
         r.first *= fit;
         r.second = std::max(ClipItem::kMinSpeed, r.second * fit);
         r.spanMs = std::llround(need * fit);
-        runs.push_back(r);
-    }
+        return r;
+    };
+    const auto fastOf = [&](int i, const Run &r) {
+        return std::llround((ms(r.middle) - ms(placed[i].from)) * r.first *
+                            (r.middle < placed[i].to ? 1.0 : 0.0));
+    };
+    QList<Swum> swum;
+    if (style.swim)
+        swum = castSwim(
+            sources, usable, placed, style.order == Style::Order::InOrder,
+            [&](int i, int source) {
+                const Run r = runOf(i, source);
+                return std::pair<qint64, qint64>(r.spanMs, fastOf(i, r));
+            },
+            dice, best);
+    for (int i = 0; i < swum.size(); ++i)
+        casting[i] = swum[i].source;
+    QList<Run> runs;
+    for (int i = 0; i < placed.size(); ++i)
+        runs.push_back(runOf(i, casting[i]));
 
     // What each looks at, a Side shot to one side and the next to the other.
     double side = best || dice.unit() < 0.5 ? 1.0 : -1.0;
@@ -2994,19 +3311,19 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
         for (int i = 0; i < placed.size(); ++i)
             if (casting[i] == source) {
                 shots.push_back(i);
-                wanted.push_back(
-                    {runs[i].spanMs, yaws[i], (oneTake || wantsFace(i)) && shows(i),
-                     views[i] == View::Lights ? Wanted::Lights::Any
-                     : style.lights           ? Wanted::Lights::InView
-                                              : Wanted::Lights::No,
-                     style.training,
-                     std::llround((ms(runs[i].middle) - ms(placed[i].from)) * runs[i].first *
-                                  (runs[i].middle < placed[i].to ? 1.0 : 0.0))});
+                wanted.push_back({runs[i].spanMs, yaws[i], (oneTake || wantsFace(i)) && shows(i),
+                                  views[i] == View::Lights ? Wanted::Lights::Any
+                                  : style.lights           ? Wanted::Lights::InView
+                                                           : Wanted::Lights::No,
+                                  style.training, fastOf(i, runs[i])});
             }
         const QList<qint64> at = moments(sources[source], wanted, inOrder(source), dice, best);
         for (int k = 0; k < shots.size(); ++k)
             starts[shots[k]] = at[k];
     }
+    for (int i = 0; i < swum.size(); ++i)
+        starts[i] = std::min(swum[i].startMs,
+                             std::max<qint64>(0, sources[casting[i]].durationMs - runs[i].spanMs));
 
     const bool zoomsFlat = style.training || style.zoomsFlat;
     // How each cut is made: a swing needs a 360 clip on both sides of it with
@@ -3037,8 +3354,9 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
         shot.backYawDeg = yaws[i] + 180.0;
         const double faceAt = oneTake ? kTakeFaceAt : 0.5;
         const Source::Face *face =
-            shows(i) ? faceNear(src, starts[i] + std::llround(faceAt * double(r.spanMs)), true)
-                     : nullptr;
+            shows(i) && swum.isEmpty()
+                ? faceNear(src, starts[i] + std::llround(faceAt * double(r.spanMs)), true)
+                : nullptr;
         if (face) {
             if (oneTake || wantsFace(i))
                 shot.faceAt = faceAt;
@@ -3069,6 +3387,22 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
             shot.yawDeg = mover->yawDeg;
             shot.backYawDeg = shot.yawDeg + 180.0;
         }
+        // ... or to who swims, and after them.
+        const Source::Swim *swim = swum.isEmpty() ? nullptr : &src.swims[swum[i].swim];
+        const bool dives = swim && (swim->kind == Source::Swim::Kind::Jump ||
+                                    swim->kind == Source::Swim::Kind::Plunge);
+        const double swimMs = dives ? double(swim->atMs) : litMs;
+        const Source::Light swimmer = swim ? swimmerAt(*swim, swimMs) : Source::Light{};
+        if (swim) {
+            shot.swim = true;
+            shot.yawDeg = std::remainder(swimmer.yawDeg, 360.0);
+            shot.backYawDeg = shot.yawDeg + 180.0;
+            if (src.flat && !swim->spots.isEmpty()) {
+                const auto &spot = swim->spots[swim->spots.size() / 2];
+                shot.focusX = spot.x;
+                shot.focusY = spot.y;
+            }
+        }
         // `fromMs`: where in the source the keys start, played `speed` times
         // as fast. The face near the middle and large enough to see, whatever
         // the move.
@@ -3086,6 +3420,30 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
                             std::clamp(pitch(l.pitchDeg) - pitch(middle.pitchDeg), -most, most),
                         0.0, 0.0};
                 });
+                return;
+            }
+            if (swim) {
+                if (src.flat)
+                    return;
+                follow(keys, [&](double sec) {
+                    const double ms = fromMs + sec * 1000.0 * speed;
+                    const Source::Light l = swimmerAt(*swim, ms);
+                    const double most =
+                        kSwimDegPerSec * std::abs(ms - swimMs) / 1000.0 / std::max(speed, 0.1);
+                    // Not all the way down to them: the water and the sky
+                    // make the picture. Who jumps comes from above.
+                    const double part = swim->kind == Source::Swim::Kind::Jump ? 0.3 : 0.75;
+                    const double pitch = std::clamp(part * swimmer.pitchDeg, -38.0, 30.0);
+                    return Source::Light{
+                        std::clamp(l.yawDeg - swimmer.yawDeg, -most, most),
+                        pitch + std::clamp(part * (l.pitchDeg - swimmer.pitchDeg), -most, most),
+                        0.0, 0.0};
+                });
+                // Far off in the pool they need a closer look.
+                if (swim->sizeDeg > 0.0)
+                    for (MoveKey &k : keys)
+                        if (k.shape == MoveKey::Shape::View)
+                            k.zoom *= std::clamp(swim->sizeDeg / 22.0, 0.6, 1.05);
                 return;
             }
             if (mover && !src.flat)
@@ -3793,6 +4151,7 @@ Plan plan(const QList<Source> &sources, const Song &song, const Options &options
                      : s.kind == title::Cover::Kind::Garland  ? tr("String of lights")
                      : s.kind == title::Cover::Kind::Confetti ? tr("Confetti")
                      : s.kind == title::Cover::Kind::Film     ? tr("Old film")
+                     : s.kind == title::Cover::Kind::Bubbles  ? tr("Bubbles")
                                                               : tr("Soft lights");
             t.cover.beatMs = float(ms(allBeats) / allBeats);
             if (!s.throughout)

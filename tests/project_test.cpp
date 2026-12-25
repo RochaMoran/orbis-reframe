@@ -3155,16 +3155,17 @@ void testTitleJson()
                 QFile f(other);
                 CHECK(f.open(QIODevice::ReadOnly) &&
                       QJsonDocument::fromJson(f.readAll()).object().value("version").toInt() ==
-                          (d > int(title::Design::Barbell)     ? Project::kPartyFormatVersion
+                          (d > int(title::Design::Label)       ? Project::kWaterFormatVersion
+                           : d > int(title::Design::Barbell)   ? Project::kPartyFormatVersion
                            : d > int(title::Design::Candy)     ? Project::kFramingFormatVersion
                            : d > int(title::Design::Retro)     ? Project::kLightsFormatVersion
                            : d > int(title::Design::Editorial) ? Project::kMoreDesignsFormatVersion
                                                                : Project::kDesignFormatVersion));
             }
             // Scenery in front of the video.
-            for (auto kind :
-                 {title::Cover::Kind::Snow, title::Cover::Kind::Garland, title::Cover::Kind::Bokeh,
-                  title::Cover::Kind::Confetti, title::Cover::Kind::Film}) {
+            for (auto kind : {title::Cover::Kind::Snow, title::Cover::Kind::Garland,
+                              title::Cover::Kind::Bokeh, title::Cover::Kind::Confetti,
+                              title::Cover::Kind::Film, title::Cover::Kind::Bubbles}) {
                 title::Style covered = look;
                 covered.cover.kind = kind;
                 covered.cover.beatMs = 437.5f;
@@ -3178,8 +3179,9 @@ void testTitleJson()
                 QFile f(other);
                 CHECK(f.open(QIODevice::ReadOnly) &&
                       QJsonDocument::fromJson(f.readAll()).object().value("version").toInt() ==
-                          (kind > title::Cover::Kind::Bokeh ? Project::kPartyFormatVersion
-                                                            : Project::kLightsFormatVersion));
+                          (kind > title::Cover::Kind::Film    ? Project::kWaterFormatVersion
+                           : kind > title::Cover::Kind::Bokeh ? Project::kPartyFormatVersion
+                                                              : Project::kLightsFormatVersion));
             }
             // Letters that move.
             for (auto move :

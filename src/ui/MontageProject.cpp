@@ -25,6 +25,7 @@
 #include <QFileInfo>
 #include <QFontDatabase>
 #include <QImage>
+#include <QMutex>
 #include <QRegularExpression>
 #include <QSet>
 
@@ -444,6 +445,46 @@ FindFace faceFinder([[maybe_unused]] const std::shared_ptr<Spheres> &spheres)
 #endif
 }
 
+// The camera's own small preview of a clip reads several times as fast as the
+// clip; without it the looks are further apart.
+swimspots::Reel readReel(const renderjobs::Tracks &tracks, const ClipItem &clip, qint64 durationMs,
+                         const std::function<bool(double)> &progress)
+{
+    constexpr int kMostLooks = 5400, kMostSlowLooks = 300;
+    const Timeline none;
+    const PrivacyBlur privacy;
+    ReframeExportController::ClipJob job = renderjobs::clipJob(clip, none, privacy, tracks);
+    job.buildStab();
+    stitch::PreviewStitchConfig config;
+    config.width = 512;
+    config.height = 256;
+    config.proxy = true;
+    config.seamFlow = false;
+    config.lensGuard = job.lensGuard;
+    config.lensCalibration = job.lensCalibration;
+    stitch::NativeStitchSource source;
+    if (!source.Open(clip.sourcePath.toStdString(), config))
+        return {};
+    swimspots::Reel out;
+    const bool fast = source.UsingProxy();
+    out.everyMs = !fast ? 1000 : durationMs < 240000 ? 250 : 500;
+    out.everyMs = std::max(out.everyMs, int(durationMs / (fast ? kMostLooks : kMostSlowLooks)));
+    for (qint64 ms = 0; ms < durationMs; ms += out.everyMs) {
+        if (!progress(double(ms) / double(durationMs)))
+            return {};
+        const core::GpuJobScope gpuJob;
+        const stitch::Frame frame = source.GetFrame(ms);
+        if (frame.rgba.empty())
+            break;
+        out.frames.push_back(swimspots::shrunk(frame.rgba.data(), frame.width, frame.height));
+        float m[3][3] = {{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}};
+        if (job.stab)
+            job.stab->correctionMatrix(double(frame.timestamp_us) * 1e-6, m);
+        std::copy(&m[0][0], &m[0][0] + 9, out.stabs.emplace_back().begin());
+    }
+    return out;
+}
+
 } // namespace
 
 Finders finders(const renderjobs::Tracks &tracks)
@@ -466,13 +507,76 @@ Finders finders(const renderjobs::Tracks &tracks)
                 return frame.rgba.empty()
                            ? bodymotion::Grey{}
                            : bodymotion::shrunk(frame.rgba.data(), frame.width, frame.height, 192);
+            },
+            [tracks](const ClipItem &clip, qint64 durationMs,
+                     const std::function<bool(double)> &progress) {
+                return readReel(tracks, clip, durationMs, progress);
             }};
 }
 
 bool review(Media &media, const Request &request, const Still &still,
             const std::function<bool(const QString &, double)> &progress, const Finders &find)
 {
-    const FindFace &face = find.face;
+    const montage::Style *style = montage::findStyle(request.options.style);
+    // A swim is looked for first: where it is found, the shots go by that and
+    // not by faces.
+    bool swims = false;
+    // What was found is kept while the app runs: a long recording takes a
+    // minute or two, and another style or version wants the same.
+    static QMutex mutex;
+    static QHash<QString, QList<montage::Source::Swim>> known;
+    if (style && style->swim)
+        for (Media::File &f : media.files) {
+            montage::Source &s = f.source;
+            s.swims.clear();
+            if (s.durationMs < montage::kMinSourceMs)
+                continue;
+            const QFileInfo file(f.item.path);
+            // (`handheld` says how it is steadied, which turns the views.)
+            const QString key = QStringLiteral("%1|%2|%3|%4")
+                                    .arg(file.absoluteFilePath())
+                                    .arg(file.size())
+                                    .arg(file.lastModified().toMSecsSinceEpoch())
+                                    .arg(f.handheld);
+            {
+                const QMutexLocker lock(&mutex);
+                if (const auto it = known.constFind(key); it != known.constEnd()) {
+                    s.swims = *it;
+                    swims = swims || !s.swims.isEmpty();
+                    continue;
+                }
+            }
+            bool read = true;
+            const QString label = tr("Looking for swimming in %1…").arg(file.fileName());
+            bool stopped = false;
+            const auto on = [&](double fraction) {
+                stopped = stopped || !progress(label, fraction);
+                return !stopped;
+            };
+            if (s.flat) {
+                const swimspots::Reel reel = swimspots::read(f.item.path, on);
+                read = !reel.frames.empty();
+                s.swims = swimspots::find(reel);
+            } else if (find.reel) {
+                Media one;
+                one.files = {f};
+                Project trial;
+                if (!build(trial, one, request))
+                    continue;
+                const swimspots::Reel reel =
+                    find.reel(trial.timeline()->clipAt(0), s.durationMs, on);
+                read = !reel.frames.empty();
+                s.swims = swimspots::find(reel);
+            }
+            if (stopped)
+                return false;
+            if (read) {
+                const QMutexLocker lock(&mutex);
+                known.insert(key, s.swims);
+            }
+            swims = swims || !s.swims.isEmpty();
+        }
+    const FindFace face = swims ? FindFace() : find.face;
     // Moments of a clip looked at for faces, and how near one of them the
     // middle of a shot counts as looked at.
     constexpr int kFaceLooks = 6, kMostFaceLooks = 16;
@@ -523,7 +627,6 @@ bool review(Media &media, const Request &request, const Still &still,
         for (Media::File &f : media.files)
             if (!f.source.flat && f.source.durationMs >= montage::kMinSourceMs && !lookFor(f))
                 return false;
-    const montage::Style *style = montage::findStyle(request.options.style);
     const bool lights = style && style->lights;
     // Lights go by in seconds, so they are looked for closely, once each clip
     // is steadied as it will be; and again over each shot of some.
@@ -661,7 +764,8 @@ bool review(Media &media, const Request &request, const Still &still,
             if (!progress(tr("Checking the shots…"), (round + double(i) / t.count()) / kRounds))
                 return false;
             const ClipItem &c = t.clipAt(i);
-            if (c.flat)
+            // (Found in the pictures already, and water is all one tone.)
+            if (c.flat || (i < shots.size() && shots[i].swim))
                 continue;
             // A shot of a face: is it there at that very moment, and where?
             const auto f = fileOf(c);

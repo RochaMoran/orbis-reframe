@@ -271,7 +271,7 @@ float luma709(const float c[3]) { return 0.2126f * c[0] + 0.7152f * c[1] + 0.072
 void testPresets()
 {
     using namespace color::look;
-    CHECK(kPresets.size() == 10);
+    CHECK(kPresets.size() == 11);
     const struct {
         const char *id;
         void (*formula)(const float *, float *);
@@ -284,7 +284,8 @@ void testPresets()
                  {kIron, iron},
                  {kVivid, vivid},
                  {kVintage, vintage},
-                 {kCyber, cyber}};
+                 {kCyber, cyber},
+                 {kPool, pool}};
     for (const auto &l : looks) {
         CHECK(isPreset(l.id));
         const auto lut = presetLut(l.id);

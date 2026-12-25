@@ -97,6 +97,12 @@ constexpr float kCyberSaturation = 0.95f, kCyberMix = 0.42f;
 constexpr float kCyberRamp[][3] = {
     {0.02f, 0.01f, 0.10f}, {0.30f, 0.06f, 0.52f}, {0.93f, 0.28f, 0.72f}, {0.72f, 0.97f, 1.0f}};
 
+// Pool: the hue water is drawn toward and how far, what it gains in saturation
+// and skin too, how much skin is lifted, and how much of an S-curve is mixed in.
+constexpr float kPoolHue = 195.0f, kPoolPull = 0.3f;
+constexpr float kPoolRich = 0.35f, kPoolSkinRich = 0.3f, kPoolSkinBow = 0.22f;
+constexpr float kPoolCurve = 0.22f;
+
 float smoothstep(float e0, float e1, float x)
 {
     const float t = std::clamp((x - e0) / (e1 - e0), 0.0f, 1.0f);
@@ -249,6 +255,7 @@ const Preset kTable[] = {
     {kVivid, "Vivid", vivid},
     {kVintage, "Vintage film", vintage},
     {kCyber, "Cyber", cyber},
+    {kPool, "Pool", pool},
 };
 static_assert(std::size(kTable) == kPresets.size());
 
@@ -442,6 +449,22 @@ void cyber(const float in[3], float out[3])
         const float ramp = kCyberRamp[i][c] + (kCyberRamp[i + 1][c] - kCyberRamp[i][c]) * t;
         out[c] = std::clamp(out[c] + kCyberMix * (ramp - out[c]), 0.0f, 1.0f);
     }
+}
+
+void pool(const float in[3], float out[3])
+{
+    float enc[3], h, s, v;
+    for (int c = 0; c < 3; ++c)
+        enc[c] = std::clamp(in[c], 0.0f, 1.0f);
+    toHsv(enc, h, s, v);
+    const float colourful = smoothstep(0.06f, 0.35f, s);
+    const float water = colourful * hueWindow(h, 185.0f, 25.0f, 35.0f);
+    const float skin = colourful * hueWindow(h, 20.0f, 16.0f, 20.0f);
+    h += hueToward(h, kPoolHue) * kPoolPull * water;
+    s = moreSaturated(s, 1.0f + kPoolRich * water + kPoolSkinRich * skin);
+    v += kPoolSkinBow * skin * v * (1.0f - v);
+    v += kPoolCurve * (v * v * (3.0f - 2.0f * v) - v);
+    fromHsv(h, s, std::clamp(v, 0.0f, 1.0f), out);
 }
 
 std::shared_ptr<const Lut3D> presetLut(std::string_view id)

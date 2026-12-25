@@ -20,6 +20,7 @@
 #include "ClipMetadata.h"
 #include "GpuSetting.h"
 #include "LightSpots.h"
+#include "SwimSpots.h"
 #include "MainWindow.h"
 #include "MediaImporter.h"
 #include "MediaRemoval.h"
@@ -3213,7 +3214,7 @@ void testLooks(const Ctx &c)
     CHECK(choice && strength && remove && problem && looks && c.timeline->count() >= 2);
     if (!undo || !choice || !strength || !remove || !problem || !looks || c.timeline->count() < 2)
         return;
-    CHECK(looks->count() == 11 && looks->item(0)->text() == QStringLiteral("Black & White") &&
+    CHECK(looks->count() == 12 && looks->item(0)->text() == QStringLiteral("Black & White") &&
           looks->item(1)->text() == QStringLiteral("Deep sky") &&
           looks->item(2)->text() == QStringLiteral("Teal & orange") &&
           looks->item(3)->text() == QStringLiteral("Faded film") &&
@@ -3223,7 +3224,8 @@ void testLooks(const Ctx &c)
           looks->item(7)->text() == QStringLiteral("Vivid") &&
           looks->item(8)->text() == QStringLiteral("Vintage film") &&
           looks->item(9)->text() == QStringLiteral("Cyber") &&
-          looks->item(10)->text() == QStringLiteral("Custom LUT"));
+          looks->item(10)->text() == QStringLiteral("Pool") &&
+          looks->item(11)->text() == QStringLiteral("Custom LUT"));
     settle(c);
     CHECK(seekTo(c, 1000));
     settle(c);
@@ -6058,7 +6060,7 @@ void testCreateVideo(const Ctx &c)
         // Narrowed down by kind: each has some, the picked style is among
         // those shown, and a request for another shows them all again.
         auto *group = dialog->findChild<QComboBox *>(QStringLiteral("montageGroup"));
-        CHECK(group && group->count() == 7);
+        CHECK(group && group->count() == 8);
         int together = 0;
         for (int g = 1; group && style && g < group->count(); ++g) {
             group->setCurrentIndex(g);
@@ -6515,6 +6517,62 @@ void testKeyframeGroupKeying(const Ctx &c)
     settle(c);
 }
 
+// The moments of a swim (swimspots::find) in pictures painted for it: a camera
+// at the edge of a pool sees somebody jump in at 20 s and swim at 28 s, and is
+// taken under at 45 s. A place without water has none.
+void testSwimSpots()
+{
+    using Kind = montage::Source::Swim::Kind;
+    constexpr int kW = swimspots::kWidth, kH = swimspots::kHeight;
+    const auto painted = [](bool pool) {
+        swimspots::Reel reel;
+        const auto box = [](std::vector<uint8_t> &f, int x0, int y0, int x1, int y1, int r, int g,
+                            int b) {
+            for (int y = y0; y < y1; ++y)
+                for (int x = x0; x < x1; ++x) {
+                    uint8_t *p = &f[size_t(y * kW + x) * 3];
+                    p[0] = uint8_t(r), p[1] = uint8_t(g), p[2] = uint8_t(b);
+                }
+        };
+        for (qint64 ms = 0; ms < 60000; ms += reel.everyMs) {
+            std::vector<uint8_t> f(size_t(kW) * kH * 3);
+            box(f, 0, 0, kW, kH, 150, 180, 215);
+            if (pool)
+                box(f, 0, 34, kW, 56, 50, 150, 180);
+            box(f, 0, 56, kW, kH, 170, 160, 150);
+            if (ms >= 18500 && ms < 20000)
+                box(f, 90, 20, 100, 33, 60, 40, 35);
+            if (pool && ms >= 20000 && ms < 21500)
+                box(f, 90, 36, 100, 42, 245, 250, 250);
+            if (pool && ms >= 28000 && ms < 33000) {
+                box(f, 30, 38, 36, 41, 90, 60, 50);
+                box(f, 36, 38, 40, 41, 240, 250, 250);
+            }
+            if (pool && ms >= 45000 && ms < 49000)
+                box(f, 0, 0, kW, kH, 40, 150, 190);
+            reel.frames.push_back(std::move(f));
+            reel.stabs.push_back({1, 0, 0, 0, 1, 0, 0, 0, 1});
+        }
+        return reel;
+    };
+    const auto found = swimspots::find(painted(true));
+    const auto one = [&](Kind kind, qint64 from, qint64 to) {
+        int in = 0, all = 0;
+        for (const auto &m : found)
+            if (m.kind == kind) {
+                ++all;
+                in += m.atMs >= from && m.atMs <= to;
+            }
+        return in >= 1 && (kind == Kind::Stroke || all == 1);
+    };
+    CHECK(one(Kind::Jump, 19500, 20500) && one(Kind::Plunge, 44500, 45500));
+    CHECK(one(Kind::Under, 44500, 45500) && one(Kind::Stroke, 26500, 32000));
+    for (const auto &m : found)
+        if (m.kind == Kind::Jump && !m.spots.isEmpty())
+            CHECK(std::abs(m.spots.first().x - 95.0 / kW) < 0.03);
+    CHECK(swimspots::find(painted(false)).isEmpty() && swimspots::find({}).isEmpty());
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -6676,6 +6734,7 @@ int main(int argc, char **argv)
     }
     testWindowGeometry(c);
     testGpuSetting();
+    testSwimSpots();
 
     if (g_failures == 0)
         std::printf("main_window_test: all checks passed\n");

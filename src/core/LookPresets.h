@@ -47,11 +47,14 @@ constexpr const char *kVivid = "vivid";
 constexpr const char *kVintage = "vintage";
 // Cyber: a city at night in a film -- violet shadows, magenta and cyan lights.
 constexpr const char *kCyber = "cyber";
+// Pool: the water a clean, deep turquoise instead of grey-green, and the skin
+// the warmth back that it takes away.
+constexpr const char *kPool = "pool";
 
 // The built-in looks' ids, in the library's order.
-constexpr std::array<const char *, 10> kPresets{kBlackWhite,  kDeepSky,    kTealOrange, kFaded,
+constexpr std::array<const char *, 11> kPresets{kBlackWhite,  kDeepSky,    kTealOrange, kFaded,
                                                 kNightLights, kGoldenGlow, kIron,       kVivid,
-                                                kVintage,     kCyber};
+                                                kVintage,     kCyber,      kPool};
 
 constexpr bool isPreset(std::string_view id)
 {
@@ -78,6 +81,7 @@ void iron(const float in[3], float out[3]);
 void vivid(const float in[3], float out[3]);
 void vintage(const float in[3], float out[3]);
 void cyber(const float in[3], float out[3]);
+void pool(const float in[3], float out[3]);
 
 } // namespace look
 } // namespace color

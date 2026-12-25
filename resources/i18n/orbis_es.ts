@@ -710,6 +710,10 @@ Necesitan ONNX Runtime (en Debian: sudo apt install %2) y el modelo DeepFilterNe
         <translation>Entrenamiento</translation>
     </message>
     <message>
+        <source>Swimming</source>
+        <translation>Natación</translation>
+    </message>
+    <message>
         <source>The songs in %1</source>
         <translation>Las canciones de %1</translation>
     </message>
@@ -6805,6 +6809,10 @@ Instala el controlador Vulkan de la tarjeta y reinicia el equipo. Con una tarjet
         <source>Cyber</source>
         <translation>Cyber</translation>
     </message>
+    <message>
+        <source>Pool</source>
+        <translation>Piscina</translation>
+    </message>
 </context>
 <context>
     <name>montage</name>
@@ -7373,6 +7381,64 @@ En la carretera
 El mejor almuerzo</translation>
     </message>
     <message>
+        <source>Big Splash</source>
+        <translation>Big Splash</translation>
+    </message>
+    <message>
+        <source>For jumping in: it races to the edge, slows down as you hit the water, shows the splash again from another view, and follows you under.</source>
+        <translation>Para lanzarte al agua: acelera hasta el borde, frena justo cuando caes, repite el chapuzón desde otra vista y te sigue bajo el agua.</translation>
+    </message>
+    <message>
+        <source>e.g. INTO THE WATER</source>
+        <translation>p. ej. AL AGUA</translation>
+    </message>
+    <message>
+        <source>Pool Session</source>
+        <translation>Pool Session</translation>
+    </message>
+    <message>
+        <source>A whole training in the pool: long looks at your strokes, now closer, now wider, with a jump and a breath under water between them. Lively, but never too quick to see.</source>
+        <translation>Un entrenamiento completo en la piscina: tomas largas de tus brazadas, de cerca y de lejos, con un salto y un rato bajo el agua entre ellas. Con ritmo, pero sin ir tan rápido que no se vea.</translation>
+    </message>
+    <message>
+        <source>e.g. SWIM DAY</source>
+        <translation>p. ej. DÍA DE PISCINA</translation>
+    </message>
+    <message>
+        <source>Deep Blue</source>
+        <translation>Deep Blue</translation>
+    </message>
+    <message>
+        <source>Calm and under water: slow, long shots that melt into one another, with bubbles rising through all of it.</source>
+        <translation>Tranquilo y bajo el agua: tomas lentas y largas que se funden una con otra, con burbujas subiendo todo el tiempo.</translation>
+    </message>
+    <message>
+        <source>e.g. UNDER WATER</source>
+        <translation>p. ej. BAJO EL AGUA</translation>
+    </message>
+    <message>
+        <source>Swim Diary</source>
+        <translation>Swim Diary</translation>
+    </message>
+    <message>
+        <source>For learning to swim: the best of each practice in the order you filmed it, with a note on what you were trying. Make one every few weeks and see how far you have come.</source>
+        <translation>Para cuando aprendes a nadar: lo mejor de cada práctica en el orden en que la grabaste, con una nota de lo que intentabas. Haz uno cada pocas semanas y mira cuánto has avanzado.</translation>
+    </message>
+    <message>
+        <source>e.g. LEARNING TO SWIM</source>
+        <translation>p. ej. APRENDIENDO A NADAR</translation>
+    </message>
+    <message>
+        <source>What you practised, in the order you filmed it:
+Day 1: jumping in
+Breaststroke: slow and long
+Under water: 10 seconds</source>
+        <translation>Lo que practicaste, en el orden en que lo grabaste:
+Día 1: lanzarme
+Brazada: lenta y larga
+Bajo el agua: 10 segundos</translation>
+    </message>
+    <message>
         <source>Video in the letters</source>
         <translation>Video in the letters</translation>
     </message>
@@ -7437,6 +7503,10 @@ El mejor almuerzo</translation>
         <translation>Película antigua</translation>
     </message>
     <message>
+        <source>Bubbles</source>
+        <translation>Burbujas</translation>
+    </message>
+    <message>
         <source>Soft lights</source>
         <translation>Luces suaves</translation>
     </message>
@@ -7458,6 +7528,10 @@ El mejor almuerzo</translation>
     <message>
         <source>Finding the beat of %1…</source>
         <translation>Buscando el ritmo de %1…</translation>
+    </message>
+    <message>
+        <source>Looking for swimming in %1…</source>
+        <translation>Buscando natación en %1…</translation>
     </message>
     <message>
         <source>Looking for faces in %1…</source>
@@ -7910,6 +7984,14 @@ Una tarjeta NVIDIA de la serie GTX 16 / RTX 20 en adelante con un controlador ac
     <message>
         <source>A television&apos;s caption: a plate slides out from a coloured bar. What comes after a colon or a dash goes under it, smaller.</source>
         <translation>El rótulo de la televisión: una placa sale desde una barra de color. Lo que va después de dos puntos o un guion sale debajo, más pequeño.</translation>
+    </message>
+    <message>
+        <source>Water</source>
+        <translation>Agua</translation>
+    </message>
+    <message>
+        <source>Water runs into the letters and stays half way up, with a wave and drops.</source>
+        <translation>El agua entra en las letras y se queda a media altura, con una ola y gotas.</translation>
     </message>
     <message>
         <source>Poster</source>

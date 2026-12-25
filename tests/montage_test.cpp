@@ -79,7 +79,7 @@ void checkPlan(const Plan &p, const QList<Source> &sources, const Song &song, co
 
 void testEveryStyle()
 {
-    CHECK(styles().size() == 47 && styles().first().id == QStringLiteral("lyric-ride"));
+    CHECK(styles().size() == 51 && styles().first().id == QStringLiteral("lyric-ride"));
     for (const Style &style : styles()) {
         CHECK(style.order != Style::Order::OneTake || style.pattern.size() == 1);
         for (const Step &s : style.opening + style.pattern + style.ending)
@@ -811,6 +811,77 @@ void testLights()
 
 // Styles for training: the reps, not the rests; the zoom on whoever moves, a
 // 360 view turned to them; a routine's lines over the clips they go with.
+// A style made for a swim shows its moments: into the water just after the
+// drop to real time, no moment twice while there are others, and in the order
+// filmed where the style says so. Without any it is a style like the others.
+void testSwim()
+{
+    using Swim = Source::Swim;
+    using Kind = Swim::Kind;
+    QList<Source> some = clips(4);
+    const auto moment = [](Kind kind, qint64 at, qint64 span, double yaw) {
+        Swim m;
+        m.kind = kind;
+        m.atMs = at;
+        m.spanMs = span;
+        m.strength = 0.8;
+        for (qint64 ms = 0; ms <= std::max<qint64>(span, 1000); ms += 500)
+            m.spots.push_back({at + ms, 0.5, 0.5, yaw, -20.0});
+        return m;
+    };
+    for (int i = 0; i < 3; ++i)
+        some[i].swims = {moment(Kind::Jump, 9000, 0, 90.0), moment(Kind::Plunge, 20000, 0, 90.0),
+                         moment(Kind::Under, 20500, 4000, 90.0),
+                         moment(Kind::Stroke, 34000, 3000, 90.0),
+                         moment(Kind::Stroke, 46000, 3000, 90.0)};
+    const Song song = steadySong(468.75, 400);
+    const char *ids[] = {"big-splash", "pool-session", "deep-blue", "swim-diary"};
+    for (const char *id : ids) {
+        Options o;
+        o.style = QString::fromLatin1(id);
+        o.words = lyrics::parse(QStringLiteral("Jumping in\nBreaststroke"));
+        const Plan p = plan(some, song, o);
+        checkPlan(p, some, song, id);
+        qint64 at = 0;
+        int splashes = 0;
+        std::pair<int, qint64> last{-1, -1};
+        qint64 to = 0;
+        for (const Shot &s : p.shots) {
+            // (The second part of a ramp goes on from the first.)
+            const qint64 from = s.follows ? to : s.inMs;
+            to = from + std::llround(double(s.endMs - at) * s.speed);
+            CHECK(s.endMs - at >= (s.follows || s.speed > 1.9 ? 900 : 1800));
+            at = s.endMs;
+            CHECK(s.swim && s.source != 3 && !s.face);
+            CHECK(std::abs(std::remainder(s.yawDeg - 90.0, 360.0)) < 0.01);
+            // (Its first part is what leads up to it.)
+            CHECK(s.speed > 1.9 || std::any_of(some[s.source].swims.begin(),
+                                               some[s.source].swims.end(), [&](const Swim &m) {
+                                                   return from <= m.atMs + m.spanMs && to >= m.atMs;
+                                               }));
+            // What follows the drop: they go in within its first second.
+            if (s.follows && o.style == QLatin1String("big-splash"))
+                for (const Swim &m : some[s.source].swims)
+                    if (m.kind == Kind::Jump || m.kind == Kind::Plunge)
+                        splashes += m.atMs >= from && m.atMs - from < 1000;
+            if (o.style == QLatin1String("swim-diary")) {
+                CHECK(last <= std::pair(s.source, s.inMs));
+                last = {s.source, s.inMs};
+            }
+        }
+        CHECK(o.style != QLatin1String("big-splash") || splashes >= 2);
+    }
+    for (Source &s : some)
+        s.swims.clear();
+    for (const char *id : ids) {
+        Options o;
+        o.style = QString::fromLatin1(id);
+        const Plan p = plan(some, song, o);
+        checkPlan(p, some, song, id);
+        CHECK(std::none_of(p.shots.begin(), p.shots.end(), [](const Shot &s) { return s.swim; }));
+    }
+}
+
 void testTraining()
 {
     // Sets at 10-25 s and 40-50 s, on the left of a flat picture.
@@ -944,5 +1015,6 @@ int main()
     testScenery();
     testLights();
     testTraining();
+    testSwim();
     return modeltest::finish("montage_test");
 }

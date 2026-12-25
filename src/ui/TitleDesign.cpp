@@ -1800,6 +1800,70 @@ Scene label(const title::Style &s)
             0.0};
 }
 
+// Letters like glasses: water in the accent runs into them and stays a little
+// over half way up, with a wave on it and drops thrown up.
+Scene water(const title::Style &s)
+{
+    const Block b =
+        stack(broken(s.text.toUpper(), 9), s, 0.2, 0.0, [](const Line &) { return 1.0; });
+    constexpr double kFull = 0.58;
+    return {b.w + 0.3, b.h + 0.5, [=](QPainter &p, double q) {
+                const int n = int(b.lines.size());
+                const QColor deep = colour(s.accent).darker(165),
+                             top = colour(s.accent).lighter(125);
+                for (int i = 0; i < n; ++i) {
+                    const Laid &l = b.lines[i];
+                    const double t = staggered(q, i, n, 0.75);
+                    if (t <= 0.0)
+                        continue;
+                    const QRectF r = l.rect();
+                    const QPainterPath letters = l.path();
+                    p.setOpacity(part(t, 0.0, 0.25));
+                    p.strokePath(letters, roundPen(colour(0x04283f, 0.85), 0.13));
+                    p.fillPath(letters, colour(s.rgb));
+                    // The surface, choppy while it runs in.
+                    const double level =
+                        r.bottom() - r.height() * kFull * easeBack(part(t, 0.1, 0.9));
+                    const double high = r.height() * (0.035 + 0.12 * (1.0 - t));
+                    const auto surface = [&](double x, double shift) {
+                        return level + high * std::sin(2.0 * std::numbers::pi *
+                                                       (x / 1.5 + 2.0 * t + shift + 0.37 * i));
+                    };
+                    const auto body = [&](double shift, double down) {
+                        QPainterPath w(QPointF(r.left() - 0.1, r.bottom() + 0.2));
+                        for (double x = r.left() - 0.1; x < r.right() + 0.15; x += 0.05)
+                            w.lineTo(x, surface(x, shift) + down);
+                        w.lineTo(r.right() + 0.15, r.bottom() + 0.2);
+                        w.closeSubpath();
+                        return w;
+                    };
+                    p.save();
+                    p.setClipPath(letters);
+                    p.fillPath(body(0.45, -0.05), colour(s.accent, 0.45));
+                    QLinearGradient g(0.0, r.bottom() - r.height() * kFull, 0.0, r.bottom());
+                    g.setColorAt(0.0, top);
+                    g.setColorAt(1.0, deep);
+                    p.fillPath(body(0.0, 0.0), g);
+                    p.restore();
+                    // Drops, up and back down as it settles.
+                    if (t < 0.95) {
+                        p.setPen(Qt::NoPen);
+                        p.setBrush(top);
+                        for (int k = 0; k < 9; ++k) {
+                            const double f = part(t, 0.15 + 0.3 * noise(k, i), 0.95);
+                            if (f <= 0.0 || f >= 1.0)
+                                continue;
+                            const double x = r.left() + r.width() * noise(k, i + 40);
+                            const double up = (0.5 + 0.6 * noise(k, i + 60)) * 4.0 * f * (1.0 - f);
+                            const double size = 0.03 + 0.04 * noise(k, i + 80);
+                            p.drawEllipse(QPointF(x, level - up), size, size * 1.25);
+                        }
+                    }
+                }
+                p.setOpacity(1.0);
+            }};
+}
+
 Scene sceneOf(const title::Style &s)
 {
     switch (s.design) {
@@ -1859,6 +1923,8 @@ Scene sceneOf(const title::Style &s)
         return offer(s);
     case Design::Label:
         return label(s);
+    case Design::Water:
+        return water(s);
     case Design::None:
         break;
     }
@@ -1928,6 +1994,9 @@ QList<Info> make()
         tr("A television's caption: a plate slides out from a coloured bar. What comes after a "
            "colon or a dash goes under it, smaller."),
         "Archivo Black", 0xffffff, 0xffc21a);
+    add(Design::Water, tr("Water"),
+        tr("Water runs into the letters and stays half way up, with a wave and drops."),
+        "Archivo Black", 0xffffff, 0x18b4ff);
     add(Design::Poster, tr("Poster"),
         tr("Huge lines of one width, like a concert poster, rising into place."), "Anton", 0xffffff,
         0xffd400);

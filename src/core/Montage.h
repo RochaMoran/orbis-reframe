@@ -91,6 +91,33 @@ struct Source {
         double pitchDeg = 0.0;
     };
     QList<Move> moves;
+    // The moments of a swim (swimspots::find), by time: `atMs` is where they
+    // hit the water or the camera goes under, or where the rest starts, which
+    // lasts `spanMs`; how good each is to see (0..1), and where they are as it
+    // goes by -- the point of a flat video's picture (0..1), or a view's yaw
+    // and pitch, degrees. Empty: not looked at, or no swim.
+    struct Swim {
+        enum class Kind {
+            Jump,   // somebody jumps in, seen from the edge
+            Plunge, // the camera goes in with them
+            Under,  // below the surface
+            Stroke  // swimming at it
+        };
+        struct Spot {
+            qint64 atMs = 0;
+            double x = 0.5;
+            double y = 0.5;
+            double yawDeg = 0.0;
+            double pitchDeg = 0.0;
+        };
+        Kind kind = Kind::Stroke;
+        qint64 atMs = 0;
+        qint64 spanMs = 0;
+        double strength = 0.0;
+        double sizeDeg = 0.0; // how large they look; 0: not known
+        QList<Spot> spots;    // by time
+    };
+    QList<Swim> swims;
     int year = 0;     // when it was filmed; 0: not known
     int month = 0;    // 1..12
     bool ride = true; // filmed on something moving, not by hand
@@ -147,6 +174,15 @@ enum class Cut {
     Dip,   // to black and back
 };
 
+// What of a swim a shot shows, in a style made for that (Style::swim).
+enum class Moment {
+    Splash, // into the water, best seen from the edge: a ramp drops as they hit it
+    Plunge, // ... best with the camera going in too
+    Again,  // the shot before's splash once more, from its start
+    Under,
+    Stroke
+};
+
 struct Step {
     int beats = 4;
     View view = View::Road;
@@ -170,6 +206,7 @@ struct Step {
     bool number = false;
     bool after = false; // Order::Pairs: the second clip of the pair, else the first
     QString label;      // a few words of its own, small, near the top
+    Moment moment = Moment::Stroke;
     // Instead of `move`: the view over the shot, `sec` being 0..1 of it.
     QList<templates::MoveKey> path;
 };
@@ -182,6 +219,7 @@ enum class Group {
     Parties,  // lights, birthdays, Christmas
     Words,    // made around text or a song's words
     Training,
+    Water, // swimming
 };
 
 struct Style {
@@ -248,6 +286,9 @@ struct Style {
     // Made for training in front of a camera that stands still: the moments with
     // the most movement win (Source::moves), and flat clips zoom and shake too.
     bool training = false;
+    // Made for a swim: each shot shows one of its moments (Source::swims,
+    // Step::moment) for as long as there are any.
+    bool swim = false;
     bool zoomsFlat = false; // flat clips zoom and shake as in one for training
     // Examples of a title and of the text for it, where the usual ones say little.
     QString titleHint;
@@ -299,7 +340,8 @@ struct Shot {
     // How far through the shot, 0..1, a face should be there to see, in the
     // whole frame or a pane; below 0: none is meant to.
     double faceAt = -1.0;
-    bool lit = false; // turned to lights (Source::lights), and follows them
+    bool lit = false;  // turned to lights (Source::lights), and follows them
+    bool swim = false; // shows a moment of a swim (Source::swims)
     // In a flat clip `keys` are a zoom (their `zoom`, and a shake's yaw and
     // pitch) on this point of its picture, 0..1; none: shown as it is.
     double focusX = 0.5;

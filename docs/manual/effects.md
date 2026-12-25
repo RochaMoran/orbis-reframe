@@ -6,7 +6,7 @@ there are three: **Sharpen**, which makes edges and detail crisper, the
 and draws the eye to the middle, and **Grain**, the look of film; and a
 **colour look**: **Black & White**, **Deep sky**, **Teal & orange**,
 **Faded film**, **Night lights**, **Golden glow**, **Iron**, **Vivid**,
-**Vintage film**, **Cyber**, or a LUT of your own. More are planned.
+**Vintage film**, **Cyber**, **Pool**, or a LUT of your own. More are planned.
 
 ![A clip with a vignette, the Effects tab, the clip's Effects section, and the ✦ on clips with an effect](images/effects.jpg)
 
@@ -92,12 +92,14 @@ The **Colour looks** in the **Effects** tab:
 - **Vintage film** is a warm old print: yellowed whites, blue-green blacks,
   muted colours.
 - **Cyber** turns the shadows violet and the lights magenta and cyan.
+- **Pool** is for clips in and under water: the water a clean, deep turquoise,
+  and skin gets back the warmth the water takes away.
 - **Custom LUT** asks for a `.cube` file (or the `.zip` a LUT pack comes
   in, as **Load LUT…** in **Colour** does) and makes it the clip's look.
 
 | Setting | What it does | Range |
 |---|---|---|
-| **Look** | Which look: a built-in one (**Black & White**, **Deep sky**, **Teal & orange**, **Faded film**, **Night lights**, **Golden glow**, **Iron**, **Vivid**, **Vintage film**, **Cyber**), a LUT file the project has, or **Load LUT…** to pick another file. | |
+| **Look** | Which look: a built-in one (**Black & White**, **Deep sky**, **Teal & orange**, **Faded film**, **Night lights**, **Golden glow**, **Iron**, **Vivid**, **Vintage film**, **Cyber**, **Pool**), a LUT file the project has, or **Load LUT…** to pick another file. | |
 | **Strength** | How much of the look: 100 % is the look itself, 0 % the clip without it. 50 % of **Black & White** gives faded colours. | 0 % to 100 % (new: 100 %) |
 
 A clip has one colour look. Dropping another one on it replaces it; to

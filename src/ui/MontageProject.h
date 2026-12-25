@@ -3,6 +3,7 @@
 #include "BodyMotion.h"
 #include "ClipBackend.h"
 #include "RenderJobs.h"
+#include "SwimSpots.h"
 #include "../core/MediaPool.h"
 #include "../core/Montage.h"
 #include "../core/OutputSettings.h"
@@ -104,16 +105,24 @@ using FindLights =
 // camera stands still) and `stab`, ReframeView::stab; empty when it can't be read.
 using ReadSphere =
     std::function<bodymotion::Grey(const ClipItem &clip, qint64 sourceMs, float stab[9])>;
+// The whole of a 360 clip in small pictures (swimspots::find), read from the
+// camera's preview file where there is one; empty when it can't be read or
+// `progress` (0..1) returned false.
+using ReadReel = std::function<swimspots::Reel(const ClipItem &clip, qint64 durationMs,
+                                               const std::function<bool(double)> &progress)>;
 struct Finders {
     FindFace face;
     FindLights lights;
     ReadSphere sphere;
+    ReadReel reel;
 };
 // With `find.face`, also looks for faces through each clip used, and at the
 // moment of each shot of one; with `find.lights`, for a style made for them,
 // for lights through every clip and over each shot of some. For a style made for
 // training, looks for who moves (montage::Source::moves) in every clip: in a 360
-// one with `find.sphere`.
+// one with `find.sphere`. For a style made for a swim, looks for its moments
+// (montage::Source::swims) in every clip, in a 360 one with `find.reel`; with
+// any found, faces aren't looked for.
 bool review(Media &media, const Request &request, const Still &still,
             const std::function<bool(const QString &label, double fraction)> &progress,
             const Finders &find = {});

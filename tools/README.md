@@ -716,7 +716,8 @@ build/make_hlg_lut --check "resources/luts/HLG to Rec.709.cube"
 **File ▸ Create video…** without the window: the project it makes from some
 clips and a song, and with `--export` the video too. It prints which way each
 clip travels, the song's tempo, and every shot with its source time and speed.
-Also where it saw faces in each clip: time, yaw, pitch and size.
+Also where it saw faces in each clip: time, yaw, pitch and size; and for a
+swimming style the moments found: kind, start, length, strength, yaw and pitch.
 `--song-start S` plays the song from there instead of where it picks up, and
 `--design ID` draws the titles in that design (`src/ui/TitleDesign.cpp`).
 

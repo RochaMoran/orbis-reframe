@@ -33,6 +33,8 @@ inline QString name(const QString &presetId)
         return QCoreApplication::translate("looknames", "Vintage film");
     if (presetId == QLatin1String(color::look::kCyber))
         return QCoreApplication::translate("looknames", "Cyber");
+    if (presetId == QLatin1String(color::look::kPool))
+        return QCoreApplication::translate("looknames", "Pool");
     return presetId;
 }
 

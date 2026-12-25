@@ -534,6 +534,8 @@ if(FFMPEG_FOUND)
         src/ui/MainWindowMontage.cpp
         src/ui/LightSpots.cpp
         src/ui/LightSpots.h
+        src/ui/SwimSpots.cpp
+        src/ui/SwimSpots.h
         src/ui/BodyMotion.cpp
         src/ui/BodyMotion.h
         src/ui/MontageProject.cpp

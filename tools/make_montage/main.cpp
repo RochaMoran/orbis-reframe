@@ -39,7 +39,8 @@ void usage()
                 "                    before-after, customer-voice, event-promo, place-tour,\n"
                 "                    food-promo, adrenaline, drop-zone, chase, bullet-time,\n"
                 "                    highlight-reel, cyber-run, party-time, postcards,\n"
-                "                    super-8, love-story, mini-vlog\n"
+                "                    super-8, love-story, mini-vlog,\n"
+                "                    big-splash, pool-session, deep-blue, swim-diary\n"
                 "  --lyrics F        an .lrc, .srt or text file\n"
                 "  --lyrics-look X   small, large; default: the style's\n"
                 "  --song F          an audio file\n"
@@ -50,7 +51,7 @@ void usage()
                 "  --design ID       how the titles are drawn: magazine, stencil,\n"
                 "                    signature, cinema, frame, fill, halves, swiss,\n"
                 "                    retro, trails, marquee, festive, candy, power, barbell,\n"
-                "                    offer, label,\n"
+                "                    offer, label, water,\n"
                 "                    poster, speed, bars,\n"
                 "                    sticker, brush, neon, comic, echo, glitch, badge,\n"
                 "                    editorial, cutout (also -through, -split, -wall,\n"
@@ -181,6 +182,20 @@ int main(int argc, char **argv)
                     qPrintable(QFileInfo(f.item.path).fileName()));
         for (qsizetype i = 0; i < f.source.energy.size(); i += 2)
             std::printf("%d", int(std::clamp(f.source.energy[i] * 6.0f, 0.0f, 9.0f)));
+        std::printf("\n");
+    }
+    for (const montageproject::Media::File &f : media.files) {
+        if (f.source.swims.isEmpty())
+            continue;
+        std::printf("swims %s:", qPrintable(QFileInfo(f.item.path).fileName()));
+        constexpr const char *kKinds[] = {"jump", "plunge", "under", "stroke"};
+        for (const montage::Source::Swim &m : f.source.swims) {
+            std::printf(" %s@%.1fs+%.1f(%.2f", kKinds[int(m.kind)], m.atMs / 1000.0,
+                        m.spanMs / 1000.0, m.strength);
+            if (!m.spots.isEmpty())
+                std::printf(" %.0f,%.0f", m.spots.first().yawDeg, m.spots.first().pitchDeg);
+            std::printf(")");
+        }
         std::printf("\n");
     }
     for (const QString &why : media.refused)

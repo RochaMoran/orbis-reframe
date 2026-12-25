@@ -874,6 +874,7 @@ json titleToJson(const title::Style &t)
                       : c.kind == Kind::Bokeh    ? "bokeh"
                       : c.kind == Kind::Confetti ? "confetti"
                       : c.kind == Kind::Film     ? "film"
+                      : c.kind == Kind::Bubbles  ? "bubbles"
                                                  : "plain"},
              {"color", colorToJson(c.rgb)},
              {"x", c.centerX},
@@ -1017,6 +1018,7 @@ title::Style titleFromJson(const json &j, int version)
                  : kind == "bokeh"    ? Kind::Bokeh
                  : kind == "confetti" ? Kind::Confetti
                  : kind == "film"     ? Kind::Film
+                 : kind == "bubbles"  ? Kind::Bubbles
                                       : Kind::Plain;
         c.beatMs = o.value("beatMs", c.beatMs);
         c.rgb = colorFromJson(o, "color", c.rgb);
@@ -2137,6 +2139,7 @@ QByteArray Project::buildDocument(const QDir *projectDir) const
     bool anyLights = false;        // a design or a cover of version 30
     bool anyGym = anyFraming;      // ... or a design of version 31
     bool anyParty = false;         // a design or a cover of version 32
+    bool anyWater = false;         // ... of version 33
     bool anyMotionOverlay = false; // a lean, G or route gauge, a lean or G field
     for (int i = 0; i < m_timeline->trackCount(); ++i) {
         const Track &t = m_timeline->trackAt(i);
@@ -2157,6 +2160,8 @@ QByteArray Project::buildDocument(const QDir *projectDir) const
                 anyParty |= c.isTitle() && (c.title->design > title::Design::Barbell ||
                                             c.title->cover.kind == title::Cover::Kind::Confetti ||
                                             c.title->cover.kind == title::Cover::Kind::Film);
+                anyWater |= c.isTitle() && (c.title->design > title::Design::Label ||
+                                            c.title->cover.kind == title::Cover::Kind::Bubbles);
                 anyStyledTitle |= c.isTitle() && styledTitle(*c.title);
                 anyMotion |= !c.motion.isNone();
                 anyBrace |= c.isTitle() && c.title->text.contains(QLatin1Char('{'));
@@ -2275,7 +2280,8 @@ QByteArray Project::buildDocument(const QDir *projectDir) const
     }
     json doc = {
         {"format", kFormatTag},
-        {"version", anyParty                               ? kPartyFormatVersion
+        {"version", anyWater                               ? kWaterFormatVersion
+                    : anyParty                             ? kPartyFormatVersion
                     : anyGym                               ? kFramingFormatVersion
                     : anyLights                            ? kLightsFormatVersion
                     : anyNewDesign                         ? kMoreDesignsFormatVersion

@@ -247,6 +247,63 @@ void film(QPainter &p, int w, int h, double sec)
     p.fillPath(out.subtracted(open), QColor(8, 6, 4));
 }
 
+// Under water: a burst as somebody goes in, then a few in chains, wobbling up,
+// the larger ones faster.
+void bubbles(QPainter &p, int w, int h, double sec)
+{
+    const double unit = std::min(w, h);
+    static const QImage bubble = [] {
+        constexpr int kPx = 96;
+        QImage img(kPx, kPx, QImage::Format_RGBA8888_Premultiplied);
+        img.fill(Qt::transparent);
+        QPainter q(&img);
+        q.setRenderHint(QPainter::Antialiasing);
+        q.setPen(Qt::NoPen);
+        const QPointF middle(kPx / 2.0, kPx / 2.0);
+        QRadialGradient g(middle, kPx / 2.0);
+        const QColor rim(226, 250, 255);
+        g.setColorAt(0.0, faded(rim, 0.05));
+        g.setColorAt(0.68, faded(rim, 0.14));
+        g.setColorAt(0.88, faded(rim, 0.85));
+        g.setColorAt(1.0, faded(rim, 0.0));
+        q.setBrush(g);
+        q.drawEllipse(middle, kPx / 2.0, kPx / 2.0);
+        const QPointF shine(kPx * 0.33, kPx * 0.3);
+        QRadialGradient s(shine, kPx * 0.15);
+        s.setColorAt(0.0, faded(Qt::white, 0.95));
+        s.setColorAt(1.0, faded(Qt::white, 0.0));
+        q.setBrush(s);
+        q.drawEllipse(shine, kPx * 0.15, kPx * 0.15);
+        return img;
+    }();
+    // The burst: up from the foot, gone in three seconds.
+    if (sec < 3.0)
+        for (int i = 0; i < 110; ++i) {
+            const double t = sec - 0.5 * noise(i, 1);
+            if (t <= 0.0)
+                continue;
+            const double big = std::pow(noise(i, 2), 3.0);
+            const double y = h * (1.1 - (0.45 + 0.5 * noise(i, 3) + 0.4 * big) * t);
+            const double x = w * noise(i, 4) + 0.02 * unit * std::sin(kTurn * (t + noise(i, 5)));
+            stamp(p, bubble, x, y, (0.006 + 0.045 * big) * unit, 0.9 * (3.0 - sec));
+        }
+    // The chains: some spots at the foot let out one after the other.
+    const int chains = std::clamp(int(9.0 * w / h), 6, 16);
+    constexpr int kEach = 7;
+    for (int c = 0; c < chains; ++c)
+        for (int k = 0; k < kEach; ++k) {
+            const int i = c * kEach + k;
+            const double big = std::pow(noise(i, 11), 2.5);
+            const double pace = 0.16 + 0.05 * noise(c, 12) + 0.08 * big;
+            const double risen = pace * sec + noise(c, 13) + 0.09 * k;
+            const double y = 1.12 - 1.24 * (risen - std::floor(risen));
+            const double x = noise(c, 14 + int(risen)) * w + 0.03 * unit * (noise(i, 15) - 0.5) +
+                             0.014 * unit * std::sin(kTurn * (0.8 * sec + noise(i, 16)));
+            stamp(p, bubble, x, y * h, (0.005 + 0.026 * big) * unit, 0.8);
+        }
+    p.setOpacity(1.0);
+}
+
 } // namespace
 
 QColor bulbColour(int i)
@@ -305,6 +362,8 @@ QImage draw(const title::Cover &cover, int width, int height, double sec)
         confetti(p, width, height, sec);
     else if (cover.kind == Kind::Film)
         film(p, width, height, sec);
+    else if (cover.kind == Kind::Bubbles)
+        bubbles(p, width, height, sec);
     return img;
 }
 

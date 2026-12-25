@@ -125,6 +125,7 @@ CreateVideoDialog::CreateVideoDialog(const QStringList &clips, const QString &so
     m_group->addItem(tr("Parties and lights"), int(Group::Parties));
     m_group->addItem(tr("Text and lyrics"), int(Group::Words));
     m_group->addItem(tr("Training"), int(Group::Training));
+    m_group->addItem(tr("Swimming"), int(Group::Water));
 
     // Each style by a picture: its name in its own text design and colours.
     m_style = new QListWidget(this);

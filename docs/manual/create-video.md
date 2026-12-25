@@ -11,6 +11,7 @@ clips and the project you had open stay as they are.
 - [Text designs](#text-designs)
 - [How it picks the moments](#how-it-picks-the-moments)
 - [Faces](#faces)
+- [Swimming](#swimming)
 - [Business](#business)
 - [Lights](#lights)
 - [Music](#music)
@@ -49,7 +50,8 @@ until you close orbis-reframe.
 ## The styles
 
 The box above the styles narrows them down: action, business and marketing,
-trips and memories, parties and lights, text and lyrics, or training.
+trips and memories, parties and lights, text and lyrics, training, or
+swimming.
 
 Click a style to read what it does, or rest the pointer on it; rest it on a
 text design in its list for the same.
@@ -103,6 +105,10 @@ text design in its list for the same.
 | **Super 8** | Rounded corners, dust, scratches and leaking light, *Vintage film* |
 | **Love Story** | Slow motion that melts from one moment into the next, *Golden glow* |
 | **Mini Vlog** | The clips in order with their own sound, quick jumps closer, and a short note on some of them |
+| **Big Splash** | For jumping in: races to the edge, slows down as you hit the water, shows the splash again from another view and follows you under, *Pool*. See [Swimming](#swimming) |
+| **Pool Session** | Long looks at your strokes, now closer, now wider, with a jump and a breath under water between them, *Pool* |
+| **Deep Blue** | Calm and under water: slow, long shots that melt into one another, bubbles rising through all of it, *Pool* |
+| **Swim Diary** | For learning to swim: the best of each practice in the order you filmed it, with a note on what you were trying, *Pool* |
 
 ## Text designs
 
@@ -136,6 +142,7 @@ alone, each style uses the one that suits it.
 | **Barbell** | The plates slide onto a barbell and the words drop from it, the numbers in colour |
 | **Offer** | A shop's seal: the number (*-50%*, *2x1*, *$25*) huge on a star that spins in, the words on strips around it |
 | **Label** | A television's caption: a plate slides out from a coloured bar. What comes after a colon or a dash goes under it, smaller |
+| **Water** | Water runs into the letters and stays half way up, with a wave and drops |
 | **Poster** | Huge lines of one width that rise into place |
 | **Speed** | Slanted racing letters in two tones, with streaks, that shoot in |
 | **Bars** | Each line on a slanted coloured bar |
@@ -157,13 +164,13 @@ text, colours or design in the [Overlay tab](titles.md#designs).
 turn to them. They also take dark shots, as long as something shines in them
 or the sky still has some light; the other styles pass those over.
 
-The snow, the string of lights, the soft lights, the confetti and the old
-film's dust and corners are clips of their own on
+The snow, the string of lights, the soft lights, the confetti, the bubbles and
+the old film's dust and corners are clips of their own on
 the **Scenery** tracks: delete, move or shorten them there. A project with
 them opens only in this version or later.
 
 Slow motion is used only on clips filmed at 50 frames a second or more; at 30
-it would stutter.
+it would stutter. (The swimming styles go down to 0.8 times there, no slower.)
 
 ## The song's words
 
@@ -220,8 +227,8 @@ standing still doesn't. A [highlight mark](timeline.md) set on the camera
 while filming counts most. It then looks at each shot it chose, and takes
 another where the picture is dark or a hand is over the lens. The first and last
 seconds of a clip, when the camera is set down and picked up, it uses only
-for want of others. Apart from [faces](#faces) and
-[lights](#lights) it doesn't know what is in the picture, so look the result over and swap what doesn't
+for want of others. Apart from [faces](#faces), [lights](#lights) and
+[swimming](#swimming) it doesn't know what is in the picture, so look the result over and swap what doesn't
 work: move the clip's trims to another moment, or delete it.
 
 The road and the rider are told apart by the way the vehicle travels, also
@@ -269,6 +276,37 @@ In *Gym Hype* the **Text** lines come one at each stop, after the title.
 Film at 50 or 60 frames a second for slow motion. Mirrors and people training
 right behind you can draw the view to them, and a camera held in the hand
 shows no more than that everything moves: such moments count as rest.
+
+## Swimming
+
+*Big Splash*, *Pool Session*, *Deep Blue* and *Swim Diary* look through the
+whole of each clip for the moments of a swim, and give each a few seconds:
+
+- **Jumps**, seen by a camera standing at the edge. The video slows down just
+  before you hit the water.
+- **Going under** with the camera in your hand, and the time below.
+- **Strokes**: somebody in the water with foam about them, or the water rushing
+  past a camera held in the hand. The view turns to them and follows.
+
+It goes by the water's colour, the foam and what moves, so it works best by day
+in a pool with clear, blue water; the sea, a lake or a pool at night may show it
+little. For jumps set the camera down at the edge and leave it still, with the
+sky or a wall behind you. It can't tell a stroke from another, nor who is
+swimming: with other people in the pool it may show them. In a clip where it
+finds nothing these styles work like the others.
+
+The clips' own sound stays under the song, so the splash is heard.
+
+In *Swim Diary* open **More options** and type a line of **Text** for each thing
+you practised, such as *Breaststroke: slow and long*. What comes after the colon
+goes under it, smaller. The lines are spread over the video in their order;
+check that each is over the right clip and move it on the **Titles** track if
+not.
+
+A long recording takes a minute or two to look through, longer without the
+camera's small preview files (`LRV_…`) next to the clips. What was found is kept
+until you close orbis-reframe, so the next style or version starts faster. Film
+at 50 or 60 frames a second for real slow motion.
 
 ## Business
 

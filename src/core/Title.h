@@ -118,7 +118,8 @@ struct Cover {
         Garland,  // a string of coloured lights along the top, blinking on the beat
         Bokeh,    // large soft lights out of focus, drifting
         Confetti, // paper in bright colours, thrown up from the foot and raining down
-        Film      // an old projector's: rounded corners, dust, scratches and leaking light
+        Film,     // an old projector's: rounded corners, dust, scratches and leaking light
+        Bubbles   // under water: a burst of them at the start, then a few rising
     };
     // What a Letters cover does over the clip. Its lines are then all as wide
     // as each other and close together.
@@ -149,7 +150,7 @@ struct Cover {
     bool scenery() const
     {
         return kind == Kind::Snow || kind == Kind::Garland || kind == Kind::Bokeh ||
-               kind == Kind::Confetti || kind == Kind::Film;
+               kind == Kind::Confetti || kind == Kind::Film || kind == Kind::Bubbles;
     }
     bool moves() const
     {
@@ -226,9 +227,10 @@ enum class Design {
     Power,
     Barbell,
     Offer,
-    Label
+    Label,
+    Water
 };
-constexpr Design kLastDesign = Design::Label;
+constexpr Design kLastDesign = Design::Water;
 // A design's name in project files; stays the same across versions.
 inline QString designId(Design d)
 {
@@ -236,7 +238,7 @@ inline QString designId(Design d)
         "",      "poster", "speed",   "bars",      "sticker",  "brush",     "neon",   "comic",
         "echo",  "glitch", "badge",   "editorial", "magazine", "signature", "cinema", "swiss",
         "frame", "fill",   "halves",  "stencil",   "retro",    "marquee",   "trails", "festive",
-        "candy", "power",  "barbell", "offer",     "label"};
+        "candy", "power",  "barbell", "offer",     "label",    "water"};
     return QString::fromLatin1(kIds[int(d)]);
 }
 // None for a name that isn't one's.

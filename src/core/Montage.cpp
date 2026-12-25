@@ -2184,6 +2184,8 @@ std::optional<Source::Move> moverIn(const Source &s, qint64 fromMs, qint64 toMs)
 
 // Getting going and pulling up: this much at either end of a long clip.
 constexpr qint64 kEndsMs = 25000;
+// Setting the camera down and picking it up: at most this much.
+constexpr qint64 kHandsMs = 8000;
 
 // What a shot needs of its source.
 struct Wanted {
@@ -2258,9 +2260,14 @@ public:
         if (shot.reps && m_source.durationMs > 12000 &&
             (fromMs < 2500 || toMs > m_source.durationMs - 2500))
             score -= 1.5;
-        // Hands on the camera at either end of a clip.
-        if (m_source.durationMs > 15000 && (fromMs < 3000 || toMs > m_source.durationMs - 3000))
-            score -= 1.0;
+        // Hands on the camera at either end of a clip: for longer in a longer
+        // one, set down and picked up with care. All that motion counts as much
+        // as a bend does, and a set may start right away.
+        const qint64 handsMs =
+            shot.reps ? 3000 : std::clamp<qint64>(m_source.durationMs / 12, 3000, kHandsMs);
+        if (m_source.durationMs > 15000 &&
+            (fromMs < handsMs || toMs > m_source.durationMs - handsMs))
+            score -= shot.reps ? 1.0 : 2.0;
         else if (m_source.durationMs > 6 * kEndsMs &&
                  (fromMs < kEndsMs || toMs > m_source.durationMs - kEndsMs))
             score -= 0.5;

@@ -284,6 +284,43 @@ bool worthSeeing(const QImage &picture, bool lights)
     return mean > 52.0 && dark < 0.5 * n && spread > 20.0;
 }
 
+bool covered(const QImage &picture)
+{
+    if (picture.isNull())
+        return false;
+    const QImage rgb = picture.convertToFormat(QImage::Format_RGB32);
+    constexpr int kBlock = 16;
+    // Where a view has its sky, its trees or its walls; the ground is often as
+    // plain and as warm as a hand.
+    const int rows = rgb.height() * 6 / 10 / kBlock, columns = rgb.width() / kBlock;
+    int near = 0;
+    for (int row = 0; row < rows; ++row)
+        for (int column = 0; column < columns; ++column) {
+            double red = 0.0, green = 0.0, blue = 0.0, detail = 0.0;
+            for (int y = row * kBlock; y < (row + 1) * kBlock; ++y) {
+                const auto *line = reinterpret_cast<const QRgb *>(rgb.constScanLine(y));
+                const auto *below = reinterpret_cast<const QRgb *>(rgb.constScanLine(y + 2));
+                for (int x = column * kBlock; x < (column + 1) * kBlock; ++x) {
+                    red += qRed(line[x]);
+                    green += qGreen(line[x]);
+                    blue += qBlue(line[x]);
+                    const int beside = std::min(x + 2, rgb.width() - 1);
+                    detail += std::abs(qGray(line[x]) - qGray(line[beside])) +
+                              std::abs(qGray(line[x]) - qGray(below[x]));
+                }
+            }
+            constexpr double kPixels = double(kBlock) * kBlock;
+            const double light = (0.299 * red + 0.587 * green + 0.114 * blue) / kPixels;
+            // Plain, neither black nor as bright as the sky, and of a skin's
+            // warmth, whatever its shade.
+            near += detail / kPixels < 16.0 && light > 30.0 && light < 185.0 && red >= green &&
+                    (red - blue) / kPixels > 0.15 * light;
+        }
+    // Hands over the lens fill half of it and more; a rider's face and
+    // shoulders, or an arm at the edge, less than a third.
+    return near > 0.4 * rows * columns;
+}
+
 Still stillRenderer(const renderjobs::Tracks &tracks)
 {
     using Stabilizer = std::shared_ptr<const orbiscore::GyroStabilizer>;
@@ -573,7 +610,7 @@ bool review(Media &media, const Request &request, const Still &still,
     const bool upright = request.output.height > request.output.width;
     const int width = upright ? 144 : 256, height = upright ? 256 : 144;
     QSet<QString> seen;
-    QHash<QString, int> good;
+    QHash<QString, int> good, dark;
     for (int round = 0; round < kRounds; ++round) {
         Project trial;
         if (!build(trial, media, request))
@@ -653,8 +690,13 @@ bool review(Media &media, const Request &request, const Still &still,
                     continue;
                 seen.insert(key);
                 looked = true;
-                if (worthSeeing(still(c, atMs, width, height), lights))
+                const QImage picture = still(c, atMs, width, height);
+                const bool seeable = worthSeeing(picture, lights);
+                if (seeable && !covered(picture))
                     continue;
+                // A hand comes and goes: no reason to leave the whole clip out.
+                if (!seeable)
+                    ++dark[c.sourcePath];
                 if (f != media.files.end())
                     f->source.duds.push_back({atMs, double(pose.yaw) * 180.0 / std::numbers::pi});
                 fine = false;
@@ -671,8 +713,8 @@ bool review(Media &media, const Request &request, const Still &still,
             return f.source.durationMs >= montage::kMinSourceMs;
         }));
         for (Media::File &f : media.files)
-            if (left > 1 && f.source.durationMs > 0 && f.source.duds.size() >= 4 &&
-                f.source.duds.size() > good.value(f.item.path)) {
+            if (left > 1 && f.source.durationMs > 0 && dark.value(f.item.path) >= 4 &&
+                dark.value(f.item.path) > good.value(f.item.path)) {
                 f.source.durationMs = 0;
                 --left;
                 media.refused << tr("%1: too dark").arg(QFileInfo(f.item.path).fileName());

@@ -5752,6 +5752,19 @@ void testCreateVideo(const Ctx &c)
         for (int x = 10; x < 18; ++x)
             view.setPixelColor(x, y, QColor(255, 220, 150));
     CHECK(montageproject::worthSeeing(view, true) && !montageproject::worthSeeing(view));
+    // A hand over the lens is bright enough, but nothing to see; an arm at the
+    // edge is fine, and so is a road as plain and warm under a sky.
+    for (const QColor &skin : {QColor(110, 80, 68), QColor(170, 125, 105), QColor(62, 44, 36)}) {
+        QImage hand(144, 256, QImage::Format_RGB32);
+        hand.fill(skin);
+        CHECK(montageproject::covered(hand) && montageproject::covered(hand.scaled(256, 144)));
+        QPainter(&hand).fillRect(0, 0, 144, 110, QColor(120, 170, 230));
+        CHECK(!montageproject::covered(hand));
+        hand.fill(QColor(120, 170, 230));
+        QPainter(&hand).fillRect(0, 0, 40, 256, skin);
+        CHECK(!montageproject::covered(hand));
+    }
+    CHECK(!montageproject::covered(QImage()));
     // Where the lights are: a net of bulbs, not a lit wall, a lamp, or what
     // shines on the ground; steadied, where they then are.
     {

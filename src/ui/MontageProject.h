@@ -121,6 +121,9 @@ bool review(Media &media, const Request &request, const Still &still,
 // With `lights` (montage::Style::lights) a dark one is, if something shines
 // in it or there is at least a dusk's light.
 bool worthSeeing(const QImage &picture, bool lights = false);
+// Whether a hand or an arm right in front of the lens fills much of `picture`
+// (a view of 144 x 256 or so): plain and warm where the sky would be.
+bool covered(const QImage &picture);
 // The app's `still`, on the graphics card: steadied as the video will be, from
 // the files' IMU tracks (`tracks`), each file's stabilizer built once.
 Still stillRenderer(const renderjobs::Tracks &tracks);

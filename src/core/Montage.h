@@ -46,7 +46,7 @@ struct Source {
         qint64 toMs = 0;
     };
     QList<Gap> gaps; // no footage there
-    // Views found to show nothing worth seeing (a covered lens, the dark):
+    // Views found to show nothing worth seeing (a hand over the lens, the dark):
     // the moment, and the yaw looked at. Shots keep away from them.
     struct Dud {
         qint64 atMs = 0;

@@ -218,7 +218,9 @@ version** gives another.
 It goes by the camera's motion sensor: corners, braking and accelerating count, and
 standing still doesn't. A [highlight mark](timeline.md) set on the camera
 while filming counts most. It then looks at each shot it chose, and takes
-another where the picture is dark or the lens was covered. Apart from [faces](#faces) and
+another where the picture is dark or a hand is over the lens. The first and last
+seconds of a clip, when the camera is set down and picked up, it uses only
+for want of others. Apart from [faces](#faces) and
 [lights](#lights) it doesn't know what is in the picture, so look the result over and swap what doesn't
 work: move the clip's trims to another moment, or delete it.
 

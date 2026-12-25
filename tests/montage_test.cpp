@@ -363,6 +363,17 @@ void testMoments()
     for (int i = 0; i < before.shots.size() && i < after.shots.size(); ++i)
         again += before.shots[i].inMs == after.shots[i].inMs;
     CHECK(again <= 2);
+    // Hands on the camera at both ends move it the most; that isn't riding.
+    QList<Source> handled = clips(1, 120000);
+    handled[0].energy = QList<float>(240, 0.1f);
+    for (int i = 0; i < 16; ++i)
+        handled[0].energy[i] = handled[0].energy[239 - i] = 2.0f;
+    for (unsigned seed : {0u, 1u, 2u, 3u}) {
+        Options h = o;
+        h.seed = seed;
+        for (const Shot &s : plan(handled, steadySong(468.75, 400), h).shots)
+            CHECK(s.inMs >= 8000 && s.inMs < 112000);
+    }
     // The music gets going at beat 40: the video starts just before it.
     CHECK(p.songInMs > 300 + 28 * 468 && p.songInMs <= 300 + 40 * 469);
     // Asked for a place in the song: its nearest beat, whatever the version;

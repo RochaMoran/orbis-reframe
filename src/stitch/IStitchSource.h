@@ -246,6 +246,10 @@ struct GpuFallback {
     // With `decode`: the codec ("H.264") when the GPU decodes video but not
     // this codec -- a lasting limit of the card, not memory running out.
     std::string codec;
+    // With `decode`: the graphics card was reset while Vulkan video decoded,
+    // so it isn't used again until a restart (core::vulkanDecodeOrder), and
+    // VA-API can't decode the clip. Not memory running out either.
+    bool reset = false;
     bool any() const { return decode || stitch; }
 };
 
@@ -449,8 +453,12 @@ public:
     // next read carries on where the source was, unless a SeekTo comes
     // first. Every read and SeekTo does this itself; call it first where
     // the answers of LensFramesAvailable() / keyframe lookups matter,
-    // since a released source has neither. False with GetLastError() set
-    // when the clip can't be opened again (the file is gone).
+    // since a released source has neither. A source whose device was lost
+    // (the graphics card was reset, core::sharedDeviceLost), found by its own
+    // failed read or by anyone else's, is taken up again the same way, on the
+    // new device; frames kept by KeepNextPair / HoldNextPair are gone then.
+    // False with GetLastError() set when the clip can't be opened again (the
+    // file is gone).
     virtual bool ResumeGpu() { return true; }
 };
 

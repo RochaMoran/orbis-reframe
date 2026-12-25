@@ -685,8 +685,10 @@ bool NativeStitchSource::openDecode()
 
     // The decoders in order: Vulkan video, VA-API, the processor; or the one
     // ORBIS_DECODER names. VA-API only where Vulkan video can't decode the
-    // clip at all: a Vulkan decode that failed otherwise (graphics memory)
-    // goes to the CPU as before, from where playback tries the GPU again.
+    // clip at all, or the device was lost while it decoded (VA-API is then
+    // the first, core::vulkanDecodeOrder): a Vulkan decode that failed
+    // otherwise (graphics memory) goes to the CPU as before, from where
+    // playback tries the GPU again.
     const core::DecoderChoice choice = core::decoderChoice();
     bool tryVaapi = choice == core::DecoderChoice::Vaapi;
     vaapi_decode_ = false;
@@ -708,39 +710,61 @@ bool NativeStitchSource::openDecode()
         !noGpuStitch;
     if (choice == core::DecoderChoice::Any && !tryVulkan)
         tryVaapi = true;
-    if (!cpu_decode_ && tryVulkan) {
+    // Vulkan video, if it's its turn now: true when the clip is open on it.
+    const auto openVulkanVideo = [&](core::VulkanDecodeOrder turn) {
+        if (cpu_decode_ || !tryVulkan || core::vulkanDecodeOrder() != turn)
+            return false;
         auto vdec = std::make_unique<orbiscore::VulkanVideoDecoder>();
         std::string derr;
         // The process's one Vulkan device, which the stitch below adopts and
         // a Vulkan export encoder runs on too; the decoder keeps its own
         // reference.
-        AVBufferRef *hw = core::sharedVulkanDevice();
+        AVBufferRef *hw = core::vulkanDecodeDevice(turn, &device_gen_);
+        if (!hw && core::vulkanDecodeOrder() != turn)
+            return false; // another clip's decode has just lost the device
         const bool opened = vdec->open(hw, lens_sources_, derr);
         av_buffer_unref(&hw);
+        std::string gerr;
+        if (opened && adoptLensDecoder(vdec, gerr)) {
+            core::log::Info("[NativeStitchSource] all-GPU path: Vulkan video decode + "
+                            "compute stitch\n");
+            return true;
+        }
+        const bool lost = core::sharedDeviceLost(device_gen_);
+        const char *why = lost ? "the graphics card was reset" : "the graphics memory may be full";
         if (opened) {
-            std::string gerr;
-            if (adoptLensDecoder(vdec, gerr)) {
-                core::log::Info("[NativeStitchSource] all-GPU path: Vulkan video decode + "
-                                "compute stitch\n");
-                return true;
-            }
-            std::fprintf(stderr,
-                         "[NativeStitchSource] GPU stitch on the decoder's device "
-                         "failed (%s); falling back to CPU decode\n",
-                         gerr.c_str());
             decodeFailed = true;
-            vulkanBroke = true;
+            vulkanBroke = !lost;
         } else {
             decodeCodec = vdec->unsupportedCodec();
             decodeFailed = !vdec->unsupported() || !decodeCodec.empty();
-            vulkanBroke = !vdec->unsupported();
-            if (choice == core::DecoderChoice::Any && vdec->unsupported())
-                tryVaapi = true;
-            // Names the decoder tried next, so the log never claims a CPU
-            // decode for a clip VA-API then takes.
-            std::fprintf(stderr, "[NativeStitchSource] Vulkan video decode unavailable (%s); %s\n",
-                         derr.c_str(), tryVaapi ? "trying VA-API" : "CPU decode");
+            vulkanBroke = !vdec->unsupported() && !lost;
         }
+        const bool vaapiNext = turn == core::VulkanDecodeOrder::First &&
+                               choice == core::DecoderChoice::Any && !vulkanBroke;
+        tryVaapi = tryVaapi || vaapiNext;
+        // Names the decoder tried next, so the log never claims a CPU
+        // decode for a clip VA-API then takes.
+        const char *next = vaapiNext ? "trying VA-API" : "CPU decode";
+        if (opened)
+            std::fprintf(stderr,
+                         "[NativeStitchSource] GPU stitch on the decoder's device failed (%s; "
+                         "%s); %s\n",
+                         gerr.c_str(), why, next);
+        else
+            std::fprintf(stderr,
+                         "[NativeStitchSource] Vulkan video decode unavailable (%s%s%s); %s\n",
+                         derr.c_str(), vdec->unsupported() ? "" : "; ",
+                         vdec->unsupported() ? "" : why, next);
+        return false;
+    };
+    const auto vulkanOff = [] { return core::vulkanDecodeOrder() == core::VulkanDecodeOrder::Off; };
+    if (openVulkanVideo(core::VulkanDecodeOrder::First))
+        return true;
+    if (!cpu_decode_ && tryVulkan && core::vulkanDecodeOrder() != core::VulkanDecodeOrder::First) {
+        decodeFailed = true; // until VA-API takes the clip
+        if (choice == core::DecoderChoice::Any)
+            tryVaapi = true;
     }
 
     // --- Stage 2 too: VA-API or CPU decode, the pictures uploaded into
@@ -755,7 +779,7 @@ bool NativeStitchSource::openDecode()
                 kind == orbiscore::VulkanVideoDecoder::Decode::Vaapi ? "VA-API" : "CPU";
             auto vdec = std::make_unique<orbiscore::VulkanVideoDecoder>();
             std::string uerr;
-            AVBufferRef *hw = core::sharedVulkanDevice();
+            AVBufferRef *hw = core::sharedVulkanDevice(&device_gen_);
             const bool opened = vdec->open(hw, lens_sources_, uerr, kind, va);
             av_buffer_unref(&hw);
             if (opened && adoptLensDecoder(vdec, uerr))
@@ -780,7 +804,10 @@ bool NativeStitchSource::openDecode()
                 }
             }
         }
-        if (got == 0) {
+        // Its second turn, after a lost device: where VA-API can't.
+        if (got == 0 && openVulkanVideo(core::VulkanDecodeOrder::AfterVaapi))
+            return true;
+        if (got == 0 && !vulkanBroke) {
             got = tryUpload(orbiscore::VulkanVideoDecoder::Decode::Cpu, nullptr);
             if (got > 0)
                 core::log::Info("[NativeStitchSource] CPU decode (frames uploaded) + compute "
@@ -791,6 +818,7 @@ bool NativeStitchSource::openDecode()
             // back if Vulkan video should have decoded it.
             gpu_fallback_.decode = decodeFailed && !vaapi_decode_;
             gpu_fallback_.codec = vaapi_decode_ ? std::string() : decodeCodec;
+            gpu_fallback_.reset = gpu_fallback_.decode && vulkanOff();
             return true;
         }
     }
@@ -834,6 +862,7 @@ bool NativeStitchSource::openDecode()
     // A clip VA-API decodes is on the GPU's decoder, if not its fastest path.
     gpu_fallback_.decode = decodeFailed && !vaapi_decode_;
     gpu_fallback_.codec = vaapi_decode_ ? std::string() : decodeCodec;
+    gpu_fallback_.reset = gpu_fallback_.decode && vulkanOff();
     gpu_fallback_.stitch = !gpu_ && !std::getenv("ORBIS_NO_GPU_STITCH");
     demux_ = std::move(demux);
     settleSeamFlow();
@@ -967,7 +996,7 @@ bool NativeStitchSource::seekDecoder(int64_t from_us)
         from_us = proxy_->seekToUs(from_us);
     if (vdec_) {
         if (!vdec_->seekToUs(from_us, err)) {
-            last_error_ = "seek failed: " + err;
+            last_error_ = "seek failed: " + gpuError(err);
             return false;
         }
         return true;
@@ -1025,7 +1054,7 @@ void NativeStitchSource::readGpuAllVulkan(Frame &frame)
     last_timing_.decodeMs =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     if (!got) {
-        last_error_ = err; // empty at EOS
+        last_error_ = gpuError(err); // empty at EOS
         NoFrame(frame);
         return;
     }
@@ -1057,7 +1086,7 @@ void NativeStitchSource::readGpuAllVulkan(Frame &frame)
         return;
     }
     if (!ok) {
-        last_error_ = "GPU stitchVk failed: " + gerr;
+        last_error_ = "GPU stitchVk failed: " + gpuError(gerr, true);
         NoFrame(frame);
         return;
     }
@@ -1136,7 +1165,7 @@ bool NativeStitchSource::MeasureNextSeamFrame(orbiscore::SeamWindow &w, int64_t 
         AVFrame *f1 = nullptr;
         std::string err;
         if (!readPairVk(f0, f1, &pts, err)) {
-            last_error_ = err; // empty at EOS
+            last_error_ = gpuError(err); // empty at EOS
             return false;
         }
         resume_from_us_ = last_clip_us_ + 1; // a resume carries on after it
@@ -1154,7 +1183,7 @@ bool NativeStitchSource::MeasureNextSeamFrame(orbiscore::SeamWindow &w, int64_t 
         vdec_->freeFrame(f0);
         vdec_->freeFrame(f1);
         if (!ok) {
-            last_error_ = "seam measure failed: " + err;
+            last_error_ = "seam measure failed: " + gpuError(err, true);
             return false;
         }
     } else if (demux_ && stitcher_) {
@@ -1416,7 +1445,7 @@ bool NativeStitchSource::measureNextSeamFrame(int64_t &pts_ms, int64_t flowFromU
         AVFrame *f1 = nullptr;
         std::string err;
         if (!readPairVk(f0, f1, &pts, err)) {
-            last_error_ = err; // empty at EOS
+            last_error_ = gpuError(err); // empty at EOS
             return false;
         }
         pts_ms = pts.ms;
@@ -1597,7 +1626,7 @@ bool NativeStitchSource::readView(int outW, int outH, const FramePoseFn &perFram
     last_timing_.decodeMs =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     if (!got) {
-        last_error_ = err; // empty at EOS
+        last_error_ = gpuError(err); // empty at EOS
         return false;
     }
     resume_from_us_ = last_clip_us_ + 1; // a resume carries on after it
@@ -1657,7 +1686,7 @@ bool NativeStitchSource::readView(int outW, int outH, const FramePoseFn &perFram
     if (!ok) {
         last_error_ = std::string(path == FlatPath::ViaEquirect ? "GPU stitchAndReframeVk"
                                                                 : "GPU renderViewVk") +
-                      " failed: " + gerr;
+                      " failed: " + gpuError(gerr, true);
         return false;
     }
     copyGpuTiming();
@@ -1688,7 +1717,7 @@ int NativeStitchSource::KeepNextPair(orbiscore::FramePts &pts)
     last_timing_.decodeMs =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     if (!got) {
-        last_error_ = err; // empty at EOS
+        last_error_ = gpuError(err); // empty at EOS
         return 0;
     }
     resume_from_us_ = last_clip_us_ + 1; // a resume carries on after it
@@ -1740,7 +1769,7 @@ bool NativeStitchSource::RenderKeptViews(int handle, int canvasW, int canvasH,
         copyGpuTiming();
         return true;
     }
-    last_error_ = "GPU renderViewsVk failed: " + gerr;
+    last_error_ = "GPU renderViewsVk failed: " + gpuError(gerr);
     return false;
 }
 
@@ -1804,6 +1833,12 @@ bool NativeStitchSource::ReleaseGpu()
     // too: ResumeGpu tries the GPU again.
     if (gpu_released_ || !kept_.empty() || (!vdec_ && !gpu_ && !gpu_fallback_.any()))
         return false; // nothing there, or frames kept on it
+    dropDecode();
+    return true;
+}
+
+void NativeStitchSource::dropDecode()
+{
     // The stitch first: on the all-GPU path it borrows the decoder's device.
     // Its lens ring lives on while a viewport shows one of its frames.
     gpu_.reset();
@@ -1813,11 +1848,26 @@ bool NativeStitchSource::ReleaseGpu()
     demux_.reset(); // the CPU decode's: openDecode tries the GPU again
     gpu_released_ = true;
     resume_seek_ = true;
-    return true;
+}
+
+std::string NativeStitchSource::gpuError(std::string err, bool pairRead)
+{
+    if (err.empty() || !vdec_ || !core::sharedDeviceLost(device_gen_, gpu_ && gpu_->deviceLost()))
+        return err;
+    if (pairRead)
+        resume_from_us_ = last_clip_us_;
+    return "the graphics card was reset (" + err + ")";
 }
 
 bool NativeStitchSource::ResumeGpu()
 {
+    if (vdec_ && device_gen_ != core::sharedVulkanGeneration()) {
+        // The device is lost: nothing on it works any more, the kept frames
+        // included.
+        while (!kept_.empty())
+            ReleaseKeptPair(kept_.begin()->first);
+        dropDecode();
+    }
     if (!gpu_released_)
         return true;
     const auto t0 = std::chrono::steady_clock::now();
@@ -1869,7 +1919,7 @@ bool NativeStitchSource::ReadLensFrame(render::LensFrame &out)
     last_timing_.decodeMs =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     if (!got) {
-        last_error_ = err; // empty at EOS
+        last_error_ = gpuError(err); // empty at EOS
         return false;
     }
     resume_from_us_ = last_clip_us_ + 1; // a resume carries on after it
@@ -1897,7 +1947,7 @@ bool NativeStitchSource::ReadLensFrame(render::LensFrame &out)
     if (!ok) {
         // Most often the graphics memory is full for the moment: the next
         // read decodes this pair again rather than going on without it.
-        last_error_ = "GPU fillLensFrameVk failed: " + gerr;
+        last_error_ = "GPU fillLensFrameVk failed: " + gpuError(gerr);
         resume_from_us_ = last_clip_us_;
         resume_seek_ = true;
         return false;

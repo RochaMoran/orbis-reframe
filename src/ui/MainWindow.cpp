@@ -1485,20 +1485,25 @@ void MainWindow::connectController()
     };
     // A clip with a camera preview file it isn't playing from offers it
     // instead, in the bar under the viewport, with the same reason.
-    connect(m_controller, &PlaybackController::gpuFallback, this,
-            [this, clipName](const QString &path, int clipId, bool decode, bool stitch,
-                             const QString &codec, bool fromProxy, bool proxyAvailable) {
-                // The preview file is small enough to decode on the CPU.
-                if (fromProxy && !stitch)
-                    return;
-                if (m_gpuFallbackNoticed.contains(path))
-                    return;
-                m_gpuFallbackNoticed.insert(path);
-                const QString text =
-                    syscheck::gpuFallbackNotice(clipName(path, clipId), decode, stitch, codec);
-                if (!(proxyAvailable && offerProxies(text)))
-                    m_editToolbar->showNotice(text);
-            });
+    connect(
+        m_controller, &PlaybackController::gpuFallback, this,
+        [this, clipName](const QString &path, int clipId, bool decode, bool stitch,
+                         const QString &codec, bool reset, bool fromProxy, bool proxyAvailable) {
+            // The preview file is small enough to decode on the CPU.
+            if (fromProxy && !stitch)
+                return;
+            if (m_gpuFallbackNoticed.contains(path))
+                return;
+            m_gpuFallbackNoticed.insert(path);
+            const QString text =
+                syscheck::gpuFallbackNotice(clipName(path, clipId), decode, stitch, codec, reset);
+            if (!(proxyAvailable && offerProxies(text)))
+                m_editToolbar->showNotice(text);
+        });
+    connect(m_controller, &PlaybackController::gpuReset, this, [this] {
+        m_editToolbar->showNotice(tr("The graphics card stopped responding and was reset. "
+                                     "Playback goes on."));
+    });
     // A clip with frames too busy to blur: they're left out, never shown
     // unblurred, and the export stops at the first.
     connect(m_controller, &PlaybackController::blurRefused, this,

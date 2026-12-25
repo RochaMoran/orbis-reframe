@@ -127,7 +127,8 @@ public:
     // After a failed open(): true when the GPU can't decode this video at all
     // (no decode queue for the codec), false when it should have and the
     // decoder or its device failed to start (most often out of graphics
-    // memory).
+    // memory, or the device was lost: the caller, whose device it is, can
+    // tell).
     bool unsupported() const { return m_unsupported; }
     // After a failed open() that was unsupported(): the codec's name
     // ("H.264") when the GPU decodes video, just not this codec; empty when

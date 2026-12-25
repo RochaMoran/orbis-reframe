@@ -27,8 +27,10 @@ QString gpuDecodeMissingText();
 // The edit toolbar's notice for a clip (`what`: "Clip 2") that plays on the
 // CPU because its GPU decode or stitch didn't start
 // (stitch::GpuFallback). `codec` set: the card decodes video, but not this
-// codec -- not a memory problem, so it doesn't say "memory".
-QString gpuFallbackNotice(const QString &what, bool decode, bool stitch, const QString &codec);
+// codec -- not a memory problem, so it doesn't say "memory". `reset`: the
+// card was reset while decoding and isn't used for it until a restart.
+QString gpuFallbackNotice(const QString &what, bool decode, bool stitch, const QString &codec,
+                          bool reset);
 
 // Empty when Track subject / the plate scan can run; else why not (not in
 // this build, or the model file is missing).

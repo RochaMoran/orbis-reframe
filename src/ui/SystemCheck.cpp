@@ -80,8 +80,13 @@ QString gpuDecodeMissingText()
               "Intel, intel-media-va-driver. A recent Mesa decodes with Vulkan video too.");
 }
 
-QString gpuFallbackNotice(const QString &what, bool decode, bool stitch, const QString &codec)
+QString gpuFallbackNotice(const QString &what, bool decode, bool stitch, const QString &codec,
+                          bool reset)
 {
+    if (decode && reset)
+        return tr("%1 plays slowly: the graphics card was reset while decoding, so the "
+                  "processor decodes until orbis-reframe restarts")
+            .arg(what);
     if (decode && !codec.isEmpty())
         return (stitch ? tr("%1 plays slowly: the graphics card can't decode %2 video, and "
                             "couldn't stitch it (its memory may be full)")

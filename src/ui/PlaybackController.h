@@ -15,6 +15,7 @@
 #include "LayerLease.h"           // a crossfade's layer reading our sources
 #include "../render/FrameStats.h" // ORBIS_FRAME_STATS
 #include "../core/SourceGap.h"
+#include "../core/VulkanHwDevice.h" // core::sharedVulkanGeneration
 
 #include <QStringList>
 
@@ -338,12 +339,17 @@ signals:
     void openFailed(const QString &path, int clipId, const QString &error);
     // Part of the playing source's stitch runs on the CPU because the GPU
     // part didn't start (IStitchSource::GetGpuFallback): it plays, slowly.
-    // `codec` is set when the GPU can't decode the clip's codec at all.
+    // `codec` is set when the GPU can't decode the clip's codec at all,
+    // `reset` when it isn't used to decode it since the card was reset.
     // May come again for the same file when it's opened again. `fromProxy`:
     // the picture comes from the camera's preview file; `proxyAvailable`:
     // it doesn't, but could (IStitchSource::HasProxy).
     void gpuFallback(const QString &path, int clipId, bool decode, bool stitch,
-                     const QString &codec, bool fromProxy, bool proxyAvailable);
+                     const QString &codec, bool reset, bool fromProxy, bool proxyAvailable);
+    // The graphics card was reset since the last frame read
+    // (core::sharedDeviceLost), and playback reads again. Before the
+    // gpuFallback that may come of it.
+    void gpuReset();
     // The playing source has a camera preview file it isn't playing from, and
     // the full file looks too slow for this machine: it decodes on the CPU
     // although no GPU part failed (a GPU without video decode; the GPU
@@ -439,6 +445,8 @@ private:
     // has newly fallen back to the CPU (at its open, or at a frame the GPU
     // stitch couldn't allocate for).
     void noteGpuFallback(int clipId);
+    // After a read that gave a frame: gpuReset, once per reset.
+    void noteGpuReset();
     // After a read the active source refused for its blur: blurRefused, the
     // first time for this source.
     void noteBlurRefused(int clipId);
@@ -604,6 +612,8 @@ private:
     // (noteGpuFallback), and for which source.
     std::weak_ptr<stitch::IStitchSource> m_fallbackSource;
     stitch::GpuFallback m_fallbackSeen;
+    // The shared Vulkan device noteGpuReset saw last. Decoder thread.
+    uint64_t m_gpuGeneration = core::sharedVulkanGeneration();
     // The source blurRefused was last said for (noteBlurRefused).
     std::weak_ptr<stitch::IStitchSource> m_blurRefusedSource;
     bool m_proxyNoted = false; // what proxyChanged said last (decoder thread)

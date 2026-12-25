@@ -1240,6 +1240,8 @@ if(TARGET camera AND TARGET test_media)
     # The stitch source too, for a seek that fails part-way (FfmpegFaults).
     target_link_libraries(camera_test PRIVATE camera stitch test_media PkgConfig::FFMPEG)
     orbis_wrap_ffmpeg_faults(camera_test)
+    # And one whose graphics card is reset: the test's stand-in says so.
+    target_link_options(camera_test PRIVATE "LINKER:--wrap=vkQueueSubmit")
     # support/TestTrailer.h (Insta360 trailers built record by record) is
     # the library's test helper.
     target_include_directories(camera_test PRIVATE lib/orbis-core/tests)

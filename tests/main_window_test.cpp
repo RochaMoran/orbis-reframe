@@ -154,6 +154,8 @@ std::atomic<int> g_framesServed{0};
 // A stand-in clip whose file name contains "_h264_" reports that the GPU
 // decodes video but not its codec, as NativeStitchSource does.
 const QString kH264Mark = QStringLiteral("_h264_");
+// ... decoded on the processor since the graphics card was reset.
+const QString kResetMark = QStringLiteral("_reset_");
 // One whose name contains "_proxy_" has a camera preview file, and plays from
 // it when the config asks (View ▸ Play from preview files).
 const QString kProxyMark = QStringLiteral("_proxy_");
@@ -206,6 +208,8 @@ public:
         m_grey = QString::fromStdString(path).endsWith(QLatin1String("_002.insv")) ? 200 : 128;
         if (QString::fromStdString(path).contains(kH264Mark))
             m_fallback = {true, false, "H.264"};
+        if (QString::fromStdString(path).contains(kResetMark))
+            m_fallback = {true, false, {}, true};
         m_hasProxy = QString::fromStdString(path).contains(kProxyMark);
         m_proxy = m_hasProxy && config.proxy;
         m_busy = QString::fromStdString(path).contains(kBusyMark);
@@ -5378,21 +5382,25 @@ void testBlurRefused(const Ctx &c)
 // edit toolbar names the codec when it plays, and says nothing of memory.
 void testUndecodableCodec(const Ctx &c)
 {
-    const QString path = QDir(c.dir).filePath(QStringLiteral("VID_20260101_130000") + kH264Mark +
-                                              QStringLiteral("003.insv"));
-    writeFile(path);
-    const int id = c.timeline->appendClip(path, kClipMs, kFps);
-    auto *notice = find<QLabel>(c.w, "editNotice");
-    if (notice) {
-        qint64 start = 0;
-        for (int i = 0; i < c.timeline->count() && c.timeline->clipAt(i).id != id; ++i)
-            start += c.timeline->clipAt(i).timelineDurationMs();
-        CHECK(seekTo(c, start + 500));
-        CHECK(waitFor([&] { return notice->text().contains(QLatin1String("H.264")); }));
-        CHECK(notice->text().contains(QLatin1String("can't decode H.264 video")));
-        CHECK(!notice->text().contains(QLatin1String("memory")));
+    const std::pair<QString, QString> cases[] = {
+        {kH264Mark, QStringLiteral("can't decode H.264 video")},
+        {kResetMark, QStringLiteral("the graphics card was reset while decoding")}};
+    for (const auto &[mark, says] : cases) {
+        const QString path = QDir(c.dir).filePath(QStringLiteral("VID_20260101_130000") + mark +
+                                                  QStringLiteral("003.insv"));
+        writeFile(path);
+        const int id = c.timeline->appendClip(path, kClipMs, kFps);
+        auto *notice = find<QLabel>(c.w, "editNotice");
+        if (notice) {
+            qint64 start = 0;
+            for (int i = 0; i < c.timeline->count() && c.timeline->clipAt(i).id != id; ++i)
+                start += c.timeline->clipAt(i).timelineDurationMs();
+            CHECK(seekTo(c, start + 500));
+            CHECK(waitFor([&] { return notice->text().contains(says); }));
+            CHECK(!notice->text().contains(QLatin1String("memory")));
+        }
+        c.timeline->removeClip(id);
     }
-    c.timeline->removeClip(id);
 }
 
 // A clip the graphics card can't decode that has a camera preview file: the

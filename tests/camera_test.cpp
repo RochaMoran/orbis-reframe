@@ -6,7 +6,9 @@
 // file, a slotted trailer, the proxy named without a lens token; renamed,
 // found again by the names its files hold. And an X5 recording the camera
 // split into two files: one clip, its parts found from either file, its IMU
-// joined, its frames read on and seeked across the join. And, where the
+// joined, its frames read on and seeked across the join. And a stitch source
+// whose graphics card is reset under it (the test links with -Wl,--wrap for
+// vkQueueSubmit). And, where the
 // sample footage is there (the first argument), the DJI Avata 360 clip.
 // Exit code is the failure count.
 
@@ -30,8 +32,11 @@
 #include "VulkanHwDevice.h" // core::SharedVulkanDeviceScope
 
 extern "C" {
+#include <libavutil/buffer.h>
 #include <libavutil/error.h>
 }
+
+#include <vulkan/vulkan.h>
 
 #include <algorithm>
 #include <cerrno>
@@ -40,10 +45,34 @@ extern "C" {
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <mutex>
 #include <numbers>
+#include <set>
 #include <string>
 #include <tuple>
 #include <vector>
+
+// A stand-in for the program's own vkQueueSubmit (linked with --wrap;
+// FFmpeg's calls aren't its): it passes on, except to the queues of a device
+// the test has declared lost.
+namespace vkloss {
+std::mutex mx; // the submits come from several threads
+std::set<VkQueue> seen, lost;
+} // namespace vkloss
+
+extern "C" {
+VkResult __real_vkQueueSubmit(VkQueue, uint32_t, const VkSubmitInfo *, VkFence);
+VkResult __wrap_vkQueueSubmit(VkQueue q, uint32_t n, const VkSubmitInfo *si, VkFence f)
+{
+    {
+        std::lock_guard<std::mutex> lk(vkloss::mx);
+        vkloss::seen.insert(q);
+        if (vkloss::lost.count(q))
+            return VK_ERROR_DEVICE_LOST;
+    }
+    return __real_vkQueueSubmit(q, n, si, f);
+}
+}
 
 namespace {
 
@@ -346,6 +375,83 @@ void testExactFrameTimes(const std::filesystem::path &dir)
         }
         CHECK(released == kRead);
     }
+}
+
+// The graphics card reset under a stitch source (the shared Vulkan device
+// lost): the read that finds out fails and says so, the next one gives that
+// very frame from a new device, the picture as before; a source that was idle
+// meanwhile just reads on. Vulkan video decode is tried once more on the
+// device after, then not again. Last of the tests: that stays so.
+void testLostDevice(const Take &t)
+{
+    using Order = core::VulkanDecodeOrder;
+    std::printf("  a lost Vulkan device: the source carries on, on a new one\n");
+    stitch::PreviewStitchConfig sc;
+    sc.width = 512;
+    sc.height = 256;
+    stitch::NativeStitchSource s, idle;
+    CHECK(s.Open(t.lead, sc) && idle.Open(t.lead, sc));
+    if (!s.AllGpu()) {
+        std::printf("  (no Vulkan device to stitch the decoder's frames on: skipped)\n");
+        return;
+    }
+    std::vector<stitch::Frame> want;
+    for (int n = 0; n < 12; ++n) {
+        want.push_back(s.ReadFrame());
+        CHECK(!want.back().rgba.empty());
+    }
+    const auto same = [&](const stitch::Frame &f, int n) {
+        return f.timestamp_ms == want[n].timestamp_ms && f.rgba == want[n].rgba;
+    };
+    // Kept to the end, so that a new device's queues can't get their handles.
+    std::vector<AVBufferRef *> lostDevices;
+    // Every queue used so far, the one sharedVulkanDevice() asks among them.
+    const auto lose = [&] {
+        lostDevices.push_back(core::sharedVulkanDevice());
+        std::lock_guard<std::mutex> lk(vkloss::mx);
+        vkloss::lost = vkloss::seen;
+    };
+
+    CHECK(s.SeekTo(0));
+    for (int n = 0; n < 3; ++n)
+        CHECK(same(s.ReadFrame(), n));
+    CHECK(same(idle.ReadFrame(), 0));
+    const uint64_t first = core::sharedVulkanGeneration();
+    CHECK(core::vulkanDecodeOrder() == Order::First);
+    CHECK(!core::sharedDeviceLost(first));
+    lose();
+    CHECK(s.ReadFrame().rgba.empty());
+    CHECK(s.GetLastError().find("the graphics card was reset") != std::string::npos);
+    CHECK(core::sharedVulkanGeneration() == first + 1);
+    CHECK(core::sharedDeviceLost(first) && !core::sharedDeviceLost(first + 1));
+    CHECK(same(s.ReadFrame(), 3));
+    CHECK(s.AllGpu());
+    CHECK(same(idle.ReadFrame(), 1)); // no read of its own had to fail
+    CHECK(same(s.ReadFrame(), 4));
+    // The clip's codec isn't one Vulkan video decodes: what counts is that
+    // the device was asked for to decode on, where it can decode video.
+    const bool decodes = core::vulkanDecodeOrder() != Order::First;
+    CHECK(!decodes || core::vulkanDecodeOrder() == Order::AfterVaapi);
+
+    // Found by whoever asks for the device next, and with a frame kept.
+    orbiscore::FramePts pts;
+    const int kept = s.GpuViewAvailable() ? s.KeepNextPair(pts) : 0;
+    lose();
+    AVBufferRef *hw = core::sharedVulkanDevice();
+    CHECK(hw && hw->data != lostDevices.back()->data);
+    av_buffer_unref(&hw);
+    CHECK(core::sharedVulkanGeneration() == first + 2);
+    CHECK(s.SeekTo(want[8].timestamp_ms));
+    CHECK(same(s.ReadFrame(), 8));
+    s.ReleaseKeptPair(kept); // gone with the device: nothing to release
+    if (decodes) {
+        CHECK(core::vulkanDecodeOrder() == Order::Off);
+        CHECK(!core::vulkanDecodeDevice(Order::First) && !core::vulkanDecodeDevice(Order::Off));
+        CHECK(s.GetGpuFallback().decode && s.GetGpuFallback().reset);
+        CHECK(!s.GetGpuFallback().stitch);
+    }
+    for (AVBufferRef *&d : lostDevices)
+        av_buffer_unref(&d);
 }
 
 void testPair(const Take &t)
@@ -2144,6 +2250,7 @@ int main(int argc, char **argv)
         else
             std::printf("  (GoPro MAX take with a short chapter not here: skipped)\n");
     }
+    testLostDevice(t);
     if (!g_failures)
         std::filesystem::remove_all(dir);
     std::printf(g_failures ? "%d failure(s)\n" : "all passed\n", g_failures);

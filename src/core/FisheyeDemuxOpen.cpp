@@ -1,7 +1,7 @@
 #include "FisheyeDemuxOpen.h"
 
 #include "Log.h"
-#include "VulkanHwDevice.h" // core::sharedVulkanDevice
+#include "VulkanHwDevice.h" // core::vulkanDecodeDevice
 
 #include <orbis-core/media/FisheyeDemux.h>
 
@@ -9,6 +9,7 @@ extern "C" {
 #include <libavutil/buffer.h>
 }
 
+#include <cstdint>
 #include <cstdio>
 
 namespace core {
@@ -32,14 +33,17 @@ bool openFisheyeDemux(orbiscore::FisheyeDemux &demux, const std::vector<orbiscor
                       DecoderChoice &used, std::string &err)
 {
     const DecoderChoice choice = decoderChoice();
-    for (const DecoderChoice d : {DecoderChoice::Vulkan, DecoderChoice::Vaapi}) {
+    const auto tryOn = [&](DecoderChoice d, VulkanDecodeOrder turn) {
         if (choice != DecoderChoice::Any && choice != d)
-            continue;
-        AVBufferRef *device =
-            d == DecoderChoice::Vulkan ? sharedVulkanDevice() : sharedVaapiDevice();
+            return false;
+        const bool vulkan = d == DecoderChoice::Vulkan;
+        if (vulkan && vulkanDecodeOrder() != turn)
+            return false;
+        uint64_t generation = 0;
+        AVBufferRef *device = vulkan ? vulkanDecodeDevice(turn, &generation) : sharedVaapiDevice();
         std::string e;
         if (!device)
-            e = d == DecoderChoice::Vulkan ? "no Vulkan device" : vaapiDecodeSupport().why;
+            e = vulkan ? "no Vulkan device" : vaapiDecodeSupport().why;
         else if (demux.open(parts, device, e)) {
             av_buffer_unref(&device);
             used = d;
@@ -47,9 +51,18 @@ bool openFisheyeDemux(orbiscore::FisheyeDemux &demux, const std::vector<orbiscor
             return true;
         }
         av_buffer_unref(&device);
+        if (vulkan && sharedDeviceLost(generation))
+            e = "the graphics card was reset: " + e;
         std::fprintf(stderr, "[decode] %s decode unavailable (%s); trying the next decoder\n",
                      decoderName(d), e.c_str());
-    }
+        return false;
+    };
+    // Vulkan video after VA-API once a device was lost while it decoded
+    // (core::vulkanDecodeOrder).
+    if (tryOn(DecoderChoice::Vulkan, VulkanDecodeOrder::First) ||
+        tryOn(DecoderChoice::Vaapi, VulkanDecodeOrder::First) ||
+        tryOn(DecoderChoice::Vulkan, VulkanDecodeOrder::AfterVaapi))
+        return true;
     if (!demux.open(parts, err))
         return false;
     used = DecoderChoice::Cpu;

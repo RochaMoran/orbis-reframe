@@ -3,7 +3,9 @@
 // The one FFmpeg Vulkan hw device of the process. The lens decoders, the GPU
 // stitch that adopts their device, and a *_vulkan export encoder all run on
 // it: one VkDevice instead of one per user, and one set of FFmpeg's queue
-// locks, which every submission on the device has to go through.
+// locks, which every submission on the device has to go through. One at a
+// time, that is: a device the driver gave up on (VK_ERROR_DEVICE_LOST, after
+// a GPU hang or reset) never works again and is replaced by a new one.
 
 #include <atomic>
 #include <cstdint>
@@ -15,8 +17,39 @@ namespace core {
 // A new reference to the device (caller unrefs), created on first use and
 // kept while the program's SharedVulkanDeviceScope lives; nullptr when it
 // can't be created (FFmpeg built without Vulkan, or no driver) or after the
-// scope ended. Thread-safe.
-AVBufferRef *sharedVulkanDevice();
+// scope ended. A device found lost here is replaced first. `generation`
+// (may be null) gets the device's number for the calls below, 0 with
+// nullptr. Thread-safe.
+AVBufferRef *sharedVulkanDevice(uint64_t *generation = nullptr);
+
+// The number of the current device: one up each time a lost one is let go.
+// Whoever holds an older one has to open on the device afresh. Thread-safe.
+uint64_t sharedVulkanGeneration();
+
+// After a failure on device `generation`: whether that device is lost. The
+// first to find out lets go of it, so that the next sharedVulkanDevice()
+// makes a new one; the lost one is destroyed when its last user has let go
+// too. Asks the driver with an empty submission, unless `known` (the caller
+// got VK_ERROR_DEVICE_LOST itself). Thread-safe.
+bool sharedDeviceLost(uint64_t generation, bool known = false);
+
+// When a clip may be decoded with Vulkan video. A stream the driver's
+// decoder hangs on hangs it again, and each hang takes seconds and every
+// other user's device with it. So once a device is lost that Vulkan video
+// was decoding on, VA-API comes first and Vulkan video gets one more try
+// where VA-API can't (the loss may have had another cause); after a second
+// loss it isn't used again until the program restarts.
+enum class VulkanDecodeOrder {
+    First,
+    AfterVaapi,
+    Off
+};
+VulkanDecodeOrder vulkanDecodeOrder(); // thread-safe
+
+// sharedVulkanDevice() to decode with Vulkan video on, for a caller whose
+// turn for it is `turn`: nullptr also when vulkanDecodeOrder() isn't (or no
+// longer) that. Thread-safe.
+AVBufferRef *vulkanDecodeDevice(VulkanDecodeOrder turn, uint64_t *generation = nullptr);
 
 // The shared device's lifetime: declare one first thing in main() of every
 // program that may use the device (directly, or through a stitch source or

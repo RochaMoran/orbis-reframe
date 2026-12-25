@@ -314,6 +314,17 @@ private:
     // A read's or seek's first step: a released source taken up again, and
     // positioned where it was when the read carries on (resume_seek_).
     bool resumeForRead();
+    // The decoders and the GPU stitch let go, for openDecode to start afresh
+    // (ReleaseGpu, ResumeGpu).
+    void dropDecode();
+    // The shared Vulkan device vdec_ is on, by its number
+    // (core::sharedVulkanDevice).
+    uint64_t device_gen_ = 0;
+    // `err` of a decode or stitch that failed on that device, saying so when
+    // the device is lost: the next read or seek opens on the new one, from
+    // the frame that failed -- with `pairRead`, the last pair decoded, whose
+    // stitch failed. Empty (the clip's end) stays empty.
+    std::string gpuError(std::string err, bool pairRead = false);
     // Open()'s clip, its parts (or their proxies), for openDecode.
     std::vector<orbiscore::ClipPart> lens_sources_;
     // Proxy mode (PreviewStitchConfig::proxy): the camera's preview files give

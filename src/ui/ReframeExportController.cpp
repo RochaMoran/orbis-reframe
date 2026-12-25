@@ -426,6 +426,7 @@ void ReframeExportController::run(const Request &req)
     // ...and clips that went through the CPU because the GPU part didn't
     // start: the picture is the same, but the export took much longer.
     QStringList cpuClips;
+    QStringList resetClips; // not decoded on the GPU since it was reset
     QStringList codecClips; // decoded on the CPU: the card can't decode their codec
 
     bool cancelled = false;
@@ -777,10 +778,12 @@ void ReframeExportController::run(const Request &req)
         }
         // After the frames: the GPU stitch can also give up part-way.
         const stitch::GpuFallback fb = src->GetGpuFallback();
-        if (!fb.codec.empty())
+        if (!fb.codec.empty() && !fb.reset)
             codecClips << tr("%1 (%2)").arg(QFileInfo(c.clipPath).fileName(),
                                             QString::fromStdString(fb.codec));
-        if (fb.stitch || (fb.decode && fb.codec.empty()))
+        if (fb.reset && !fb.stitch)
+            resetClips << QFileInfo(c.clipPath).fileName();
+        else if (fb.stitch || (fb.decode && fb.codec.empty()))
             cpuClips << QFileInfo(c.clipPath).fileName();
         framesBefore += count;
     }
@@ -810,6 +813,15 @@ void ReframeExportController::run(const Request &req)
         note += tr("The graphics card couldn't decode or stitch these clips, most often because "
                    "its memory was full, so they were done on the processor, more slowly: %1")
                     .arg(cpuClips.join(QStringLiteral(", ")));
+    }
+    resetClips.removeDuplicates();
+    if (!resetClips.isEmpty()) {
+        if (!note.isEmpty())
+            note += QStringLiteral("\n\n");
+        note += tr("The graphics card was reset while decoding, so these clips were decoded on "
+                   "the processor, more slowly. Restart orbis-reframe to use the graphics card "
+                   "again: %1")
+                    .arg(resetClips.join(QStringLiteral(", ")));
     }
     codecClips.removeDuplicates();
     if (!codecClips.isEmpty()) {

@@ -287,8 +287,7 @@ bool VulkanVideoDecoder::open(
             continue;
         err = "the Vulkan video decoder didn't start on lens " + std::to_string(l) +
               (e.empty() ? std::string(f ? " (frames not on the GPU)" : " (no frame decoded)")
-                         : " (" + e + ")") +
-              "; the graphics memory may be full";
+                         : " (" + e + ")");
         close();
         return false;
     }

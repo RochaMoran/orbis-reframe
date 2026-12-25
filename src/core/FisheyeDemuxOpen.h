@@ -17,7 +17,9 @@ struct ClipPart;
 namespace core {
 
 // Opens `demux` on `parts` with the first decoder that takes the clip, in
-// playback's order: Vulkan video, VA-API, the processor; with
+// playback's order: Vulkan video, VA-API, the processor (VA-API before
+// Vulkan video once the graphics card was reset under it,
+// core::vulkanDecodeOrder); with
 // ORBIS_DECODER set, that one and then the processor. A GPU decoder that
 // can't (no decode for the codec, a full graphics memory) is passed over,
 // said in the log. The GPU's pictures are the processor's, byte for byte

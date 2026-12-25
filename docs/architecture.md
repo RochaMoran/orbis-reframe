@@ -100,6 +100,17 @@ destroyed as `main` ends. Destroying it later, inside `exit()`, can hang or
 crash in NVIDIA's driver while it still compiles a shader in the background.
 A device made without the scope says so in the log.
 
+When the graphics card is reset (a GPU hang), that device is lost for good.
+Whoever has a call fail on it asks `core::sharedDeviceLost`, which lets go of
+it; the next `sharedVulkanDevice` makes a new one, and every stitch source
+still on the old one opens afresh at its next read or seek
+(`NativeStitchSource::ResumeGpu`), where it was. The read that found out
+fails: playback tries it again, an export stops with the reason. If Vulkan
+video had been decoding on the lost device, VA-API decodes first from then on
+and Vulkan video gets one more try where VA-API can't; after a second loss it
+isn't used until a restart (`core::vulkanDecodeOrder`), since a stream the
+driver hangs on would hang it again. The viewport's own device isn't covered.
+
 ## The picture's path
 
 1. **Demux and decode** (`orbis-core/media/FisheyeDemux`, `orbis-core/media/VulkanVideoDecoder`): the

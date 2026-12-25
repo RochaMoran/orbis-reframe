@@ -120,6 +120,9 @@ public:
                    const orbiscore::YcbcrCoding &ycbcr);
 
     bool ready() const { return m_ready; }
+    // A call found the device lost (VK_ERROR_DEVICE_LOST): this stitcher
+    // won't work again, and neither will anything else on that device.
+    bool deviceLost() const;
 
     // Whether stitchAndReframeVk() is usable (the reproject compute pipeline
     // built, reframe_reproject.comp). Independent of ready().

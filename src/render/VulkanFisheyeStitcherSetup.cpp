@@ -1483,6 +1483,8 @@ VkPipeline VulkanFisheyeStitcher::Impl::viewPassPipeline(bool reframe, bool shap
 
 bool VulkanFisheyeStitcher::lensExportReady() const { return m_ready && d->nv12 && d->getMemoryFd; }
 
+bool VulkanFisheyeStitcher::deviceLost() const { return d && d->lost; }
+
 void VulkanFisheyeStitcher::trimLensRing()
 {
     if (!d->ring)

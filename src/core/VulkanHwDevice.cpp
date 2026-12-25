@@ -6,6 +6,7 @@ extern "C" {
 #include <libavutil/buffer.h>
 #include <libavutil/hwcontext.h>
 #include <libavutil/hwcontext_vulkan.h>
+#include <libavutil/version.h>
 }
 
 #include <vulkan/vulkan.h>
@@ -16,8 +17,10 @@ extern "C" {
 #include <cstdio>
 #include <thread>
 #include <cstring>
+#include <memory>
 #include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace core {
@@ -26,6 +29,12 @@ namespace {
 
 std::mutex g_mx;
 AVBufferRef *g_device = nullptr; // guarded by g_mx
+// g_device's number; written under g_mx.
+std::atomic<uint64_t> g_generation{1};
+// Guarded by g_mx: whether g_device was given out to decode video on, and how
+// many devices were lost that had been.
+bool g_decodedOn = false;
+int g_decodeLosses = 0;
 // SharedVulkanDeviceScope's state, guarded by g_mx: whether one is live, and
 // whether one has ended (no device after that).
 bool g_scoped = false;
@@ -47,14 +56,99 @@ bool HasMemoryBudget(VkPhysicalDevice phys)
     return false;
 }
 
-} // namespace
+// Whether the driver has given up on `hw`'s device: an empty submission, which
+// does nothing on a device that works.
+bool SubmitSaysLost(AVBufferRef *hw)
+{
+    auto *dctx = reinterpret_cast<AVHWDeviceContext *>(hw->data);
+    auto *vk = static_cast<AVVulkanDeviceContext *>(dctx->hwctx);
+    if (vk->nb_qf < 1)
+        return false;
+    const auto family = static_cast<uint32_t>(vk->qf[0].idx);
+    VkQueue queue = VK_NULL_HANDLE;
+#if LIBAVUTIL_VERSION_INT >= AV_VERSION_INT(60, 32, 100)
+    const VkDeviceQueueCreateFlags flags = vk->queue_flags;
+#else
+    const VkDeviceQueueCreateFlags flags = 0; // older FFmpeg creates its queues without flags
+#endif
+    if (flags) {
+        // vkGetDeviceQueue gives no queue that was created with flags.
+        VkDeviceQueueInfo2 qi{};
+        qi.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_INFO_2;
+        qi.flags = flags;
+        qi.queueFamilyIndex = family;
+        vkGetDeviceQueue2(vk->act_dev, &qi, &queue);
+    } else {
+        vkGetDeviceQueue(vk->act_dev, family, 0, &queue);
+    }
+    if (!queue)
+        return false;
+    // Deprecated for VK_KHR_internally_synchronized_queues; FFmpeg itself
+    // still locks with it.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+    const auto lock = vk->lock_queue;
+    const auto unlock = vk->unlock_queue;
+#pragma GCC diagnostic pop
+    if (lock)
+        lock(dctx, family, 0);
+    const VkResult r = vkQueueSubmit(queue, 0, nullptr, VK_NULL_HANDLE);
+    if (unlock)
+        unlock(dctx, family, 0);
+    return r == VK_ERROR_DEVICE_LOST;
+}
 
-AVBufferRef *sharedVulkanDevice()
+// Whether `hw`'s device has a queue that decodes video.
+bool DecodesVideo(AVBufferRef *hw)
+{
+    const auto *dctx = reinterpret_cast<const AVHWDeviceContext *>(hw->data);
+    const auto *vk = static_cast<const AVVulkanDeviceContext *>(dctx->hwctx);
+    for (int i = 0; i < vk->nb_qf; ++i)
+        if (vk->qf[i].flags & VK_QUEUE_VIDEO_DECODE_BIT_KHR)
+            return true;
+    return false;
+}
+
+// Lets go of the lost device `generation`, unless another thread has.
+void Retire(uint64_t generation)
+{
+    AVBufferRef *old = nullptr;
+    {
+        std::lock_guard<std::mutex> lk(g_mx);
+        if (!g_device || generation != g_generation)
+            return;
+        old = std::exchange(g_device, nullptr);
+        ++g_generation;
+        if (std::exchange(g_decodedOn, false))
+            ++g_decodeLosses;
+        std::fprintf(stderr,
+                     "[gpu] the graphics card was reset (the Vulkan device is lost); going on "
+                     "with a new device%s\n",
+                     g_decodeLosses == 0   ? ""
+                     : g_decodeLosses == 1 ? ", decoding with VA-API before Vulkan video"
+                                           : ", without Vulkan video decode until a restart");
+    }
+    av_buffer_unref(&old); // destroys the device when nobody else has it
+}
+
+VulkanDecodeOrder OrderLocked()
+{
+    return g_decodeLosses == 0   ? VulkanDecodeOrder::First
+           : g_decodeLosses == 1 ? VulkanDecodeOrder::AfterVaapi
+                                 : VulkanDecodeOrder::Off;
+}
+
+// The current device, made if there's none: a new reference and its number.
+// `made`: it's new.
+AVBufferRef *CurrentDevice(uint64_t &generation, bool &made)
 {
     std::lock_guard<std::mutex> lk(g_mx);
+    generation = 0;
+    made = false;
     if (g_ended)
         return nullptr;
     if (!g_device) {
+        made = true;
         // FFmpeg's device string is the place in the loader's order, which
         // its own instance shares with the choice's in this process; the
         // UUID check below catches a list that came out different.
@@ -84,7 +178,83 @@ AVBufferRef *sharedVulkanDevice()
             }
         }
     }
-    return g_device ? av_buffer_ref(g_device) : nullptr;
+    AVBufferRef *ref = g_device ? av_buffer_ref(g_device) : nullptr;
+    if (ref)
+        generation = g_generation;
+    return ref;
+}
+
+} // namespace
+
+AVBufferRef *sharedVulkanDevice(uint64_t *generation)
+{
+    for (;;) {
+        uint64_t number = 0;
+        bool made = false;
+        AVBufferRef *hw = CurrentDevice(number, made);
+        if (!hw || made || !SubmitSaysLost(hw)) {
+            if (generation)
+                *generation = number;
+            return hw;
+        }
+        av_buffer_unref(&hw);
+        Retire(number);
+    }
+}
+
+uint64_t sharedVulkanGeneration() { return g_generation; }
+
+bool sharedDeviceLost(uint64_t generation, bool known)
+{
+    if (generation == 0)
+        return false; // there was no device
+    AVBufferRef *hw = nullptr;
+    {
+        std::lock_guard<std::mutex> lk(g_mx);
+        if (generation != g_generation)
+            return true;
+        if (!g_device)
+            return false; // the scope has ended
+        hw = av_buffer_ref(g_device);
+    }
+    const bool lost = known || (hw && SubmitSaysLost(hw));
+    av_buffer_unref(&hw);
+    if (lost)
+        Retire(generation);
+    return lost;
+}
+
+VulkanDecodeOrder vulkanDecodeOrder()
+{
+    std::lock_guard<std::mutex> lk(g_mx);
+    return OrderLocked();
+}
+
+AVBufferRef *vulkanDecodeDevice(VulkanDecodeOrder turn, uint64_t *generation)
+{
+    if (generation)
+        *generation = 0;
+    for (;;) {
+        uint64_t number = 0;
+        AVBufferRef *hw = sharedVulkanDevice(&number);
+        if (!hw)
+            return nullptr;
+        bool allowed = false;
+        {
+            std::lock_guard<std::mutex> lk(g_mx);
+            allowed = turn != VulkanDecodeOrder::Off && OrderLocked() == turn;
+            if (allowed && number == g_generation) {
+                g_decodedOn = g_decodedOn || DecodesVideo(hw);
+                if (generation)
+                    *generation = number;
+                return hw;
+            }
+        }
+        av_buffer_unref(&hw);
+        if (!allowed)
+            return nullptr;
+        // Lost to another thread's failure meanwhile: the one after it.
+    }
 }
 
 SharedVulkanDeviceScope::SharedVulkanDeviceScope()
@@ -110,17 +280,20 @@ SharedVulkanDeviceScope::~SharedVulkanDeviceScope()
 
 GpuMemory sharedDeviceMemory()
 {
-    VkPhysicalDevice phys = VK_NULL_HANDLE;
+    // Held through the queries: a lost device can be let go meanwhile, and
+    // its instance, which `phys` belongs to, goes with it.
+    std::unique_ptr<AVBufferRef, void (*)(AVBufferRef *)> hw(
+        nullptr, [](AVBufferRef *r) { av_buffer_unref(&r); });
     {
         std::lock_guard<std::mutex> lk(g_mx);
-        if (g_device) {
-            const auto *dctx = reinterpret_cast<const AVHWDeviceContext *>(g_device->data);
-            phys = static_cast<const AVVulkanDeviceContext *>(dctx->hwctx)->phys_dev;
-        }
+        if (g_device)
+            hw.reset(av_buffer_ref(g_device));
     }
-    if (!phys)
+    if (!hw)
         return {};
-    // The device is kept while the scope lives, so its GPU is too.
+    const auto *dctx = reinterpret_cast<const AVHWDeviceContext *>(hw->data);
+    const VkPhysicalDevice phys = static_cast<const AVVulkanDeviceContext *>(dctx->hwctx)->phys_dev;
+    // The same GPU every time, whichever device is on it.
     static const bool hasBudget = [phys] {
         const bool has = HasMemoryBudget(phys);
         if (!has)

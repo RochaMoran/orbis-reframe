@@ -92,7 +92,7 @@ bool PlaybackController::releaseSourceGpu(const QString &path, stitch::IStitchSo
 bool PlaybackController::resumeSource(const QString &path, stitch::IStitchSource &src)
 {
     if (!src.GpuReleased())
-        return true;
+        return src.ResumeGpu(); // nothing to do, unless its device was lost
     const core::GpuMemory before = core::sharedDeviceMemory();
     if (!src.ResumeGpu())
         return false;
@@ -149,6 +149,9 @@ void PlaybackController::retryGpuFallback()
     if (!m_activeSource || !m_activeSource->GetGpuFallback().any() ||
         m_activeSource->GpuReleased() || now < m_gpuRetryAt || core::gpuJobRunning())
         return; // a job's room isn't for taking
+    const stitch::GpuFallback fallback = m_activeSource->GetGpuFallback();
+    if (fallback.reset && !fallback.stitch)
+        return; // not for want of room: the same until a restart
     const core::GpuMemory mem = core::sharedDeviceMemory();
     if (!mem.known || mem.headroom() < gpuMargin(mem) + sourceGpuNeed(m_activePath))
         return;
@@ -470,14 +473,21 @@ void PlaybackController::noteGpuFallback(int clipId)
     }
     const stitch::GpuFallback fb = m_activeSource->GetGpuFallback();
     if (fb.decode == m_fallbackSeen.decode && fb.stitch == m_fallbackSeen.stitch &&
-        fb.codec == m_fallbackSeen.codec)
+        fb.codec == m_fallbackSeen.codec && fb.reset == m_fallbackSeen.reset)
         return;
     m_fallbackSeen = fb;
     const bool proxy = m_activeSource->UsingProxy();
     if (fb.any())
         emit gpuFallback(m_activePath, clipId, fb.decode, fb.stitch,
-                         QString::fromStdString(fb.codec), proxy,
+                         QString::fromStdString(fb.codec), fb.reset, proxy,
                          !proxy && m_activeSource->HasProxy());
+}
+
+void PlaybackController::noteGpuReset()
+{
+    const uint64_t generation = core::sharedVulkanGeneration();
+    if (std::exchange(m_gpuGeneration, generation) != generation)
+        emit gpuReset();
 }
 
 void PlaybackController::noteBlurRefused(int clipId)
@@ -1121,6 +1131,8 @@ void PlaybackController::decoderLoop()
         } else {
             got = readSourceFrame(*m_activeSource, useLens, frame, lens);
         }
+        if (got)
+            noteGpuReset(); // the picture is back
         noteGpuFallback(cur.seg.clipId);
         noteProxy();
         const auto t1 = std::chrono::steady_clock::now();

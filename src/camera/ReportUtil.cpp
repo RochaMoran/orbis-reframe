@@ -103,6 +103,20 @@ nlohmann::ordered_json SerialJson(const std::string &serial)
     return {{"length", serial.size()}, {"sha256", Sha256Hex(serial).substr(0, 16)}};
 }
 
+bool LooksLikeSerial(const std::string &text)
+{
+    if (text.size() < 8 || text.size() > 32)
+        return false;
+    int digits = 0;
+    for (const char c : text) {
+        if (c >= '0' && c <= '9')
+            ++digits;
+        else if (c < 'A' || c > 'Z')
+            return false;
+    }
+    return digits >= 2;
+}
+
 namespace {
 
 double asDouble(const std::vector<uint8_t> &b)
@@ -161,7 +175,8 @@ void collectText(const std::vector<orbiscore::ProtobufField> &fields, std::vecto
 
 nlohmann::ordered_json fieldsJson(const std::vector<orbiscore::ProtobufField> &fields,
                                   const std::vector<ProtobufMask> &masks,
-                                  std::vector<uint32_t> &path, std::vector<std::string> *serials)
+                                  std::vector<uint32_t> &path, std::vector<std::string> *serials,
+                                  bool guessSerials)
 {
     // Neighbouring doubles that read as a position, by field number.
     std::vector<uint32_t> positional;
@@ -216,9 +231,16 @@ nlohmann::ordered_json fieldsJson(const std::vector<orbiscore::ProtobufField> &f
             else
                 j["fixed32"] = u;
         } else if (f.isText) {
-            j["text"] = std::string(f.bytes.begin(), f.bytes.end());
+            const std::string text(f.bytes.begin(), f.bytes.end());
+            if (guessSerials && LooksLikeSerial(text)) {
+                if (serials)
+                    serials->push_back(text);
+                j["serial"] = SerialJson(text);
+            } else {
+                j["text"] = text;
+            }
         } else if (f.isMessage) {
-            j["message"] = fieldsJson(f.message, masks, path, serials);
+            j["message"] = fieldsJson(f.message, masks, path, serials, guessSerials);
         } else {
             // Packed doubles that start like a position (a start fix).
             if (f.bytes.size() >= 16 && f.bytes.size() % 8 == 0 &&
@@ -241,7 +263,15 @@ nlohmann::ordered_json ProtobufJson(const std::vector<orbiscore::ProtobufField> 
                                     std::vector<std::string> *serials)
 {
     std::vector<uint32_t> path;
-    return fieldsJson(fields, masks, path, serials);
+    return fieldsJson(fields, masks, path, serials, false);
+}
+
+nlohmann::ordered_json UnknownProtobufJson(const std::vector<orbiscore::ProtobufField> &fields,
+                                           const std::vector<ProtobufMask> &masks,
+                                           std::vector<std::string> *serials)
+{
+    std::vector<uint32_t> path;
+    return fieldsJson(fields, masks, path, serials, true);
 }
 
 nlohmann::ordered_json ProtobufJson(const std::vector<uint8_t> &b,

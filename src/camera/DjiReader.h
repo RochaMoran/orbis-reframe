@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CameraReader.h"
+#include "ReportUtil.h"
 
 // DJI's 360 cameras' .OSV files (docs/formats/dji-360.md): an MP4 with each
 // lens as a video stream of its own, the master lens's first on the Avata
@@ -12,6 +13,10 @@
 // Avata 360 is in it so far.
 
 namespace camera {
+
+// Where a djmd sample keeps what a clip report leaves out: the serials, the
+// position and the altitudes. The same fields in every schema.
+const std::vector<report::ProtobufMask> &DjiReportMasks();
 
 class DjiReader : public CameraReader {
 public:

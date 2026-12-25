@@ -32,6 +32,11 @@ nlohmann::ordered_json BytesJson(const std::vector<uint8_t> &b, size_t cap = 64)
 nlohmann::ordered_json SerialJson(const std::string &serial);
 std::string Sha256Hex(const std::string &data);
 
+// Whether `text` could be a serial number: 8 to 32 capitals and digits, at
+// least two of them digits, and nothing else. For a file from a camera
+// nobody has told the app about, where no list says which field holds it.
+bool LooksLikeSerial(const std::string &text);
+
 // What a family knows about a field of its protobuf metadata that the
 // report mustn't show as it is.
 struct ProtobufMask {
@@ -55,6 +60,11 @@ struct ProtobufMask {
 nlohmann::ordered_json ProtobufJson(const std::vector<orbiscore::ProtobufField> &fields,
                                     const std::vector<ProtobufMask> &masks,
                                     std::vector<std::string> *serials);
+// The same for a file no camera reader knows: any text that looks like a
+// serial number (LooksLikeSerial) is taken for one, wherever it is.
+nlohmann::ordered_json UnknownProtobufJson(const std::vector<orbiscore::ProtobufField> &fields,
+                                           const std::vector<ProtobufMask> &masks,
+                                           std::vector<std::string> *serials);
 // `b` decoded first; bytes that aren't a message come back as BytesJson.
 nlohmann::ordered_json ProtobufJson(const std::vector<uint8_t> &b,
                                     const std::vector<ProtobufMask> &masks,

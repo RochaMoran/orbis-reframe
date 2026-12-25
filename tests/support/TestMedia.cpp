@@ -89,9 +89,28 @@ bool writeVideo(const std::string &path, const VideoSpec &spec)
         }
         streams.push_back(st);
     }
+    AVStream *data = nullptr;
+    if (!spec.data.empty()) {
+        data = avformat_new_stream(fmt, nullptr);
+        data->codecpar->codec_type = AVMEDIA_TYPE_DATA;
+        data->codecpar->codec_id = AV_CODEC_ID_BIN_DATA;
+        data->codecpar->codec_tag = MKTAG('g', 'p', 'm', 'd');
+        data->time_base = ctx->time_base;
+    }
     if (avio_open(&fmt->pb, path.c_str(), AVIO_FLAG_WRITE) < 0 ||
         avformat_write_header(fmt, nullptr) < 0)
         return false;
+    if (data) {
+        AVPacket *one = av_packet_alloc();
+        av_new_packet(one, static_cast<int>(spec.data.size()));
+        std::copy(spec.data.begin(), spec.data.end(), one->data);
+        one->stream_index = data->index;
+        one->pts = one->dts = 0;
+        one->duration = 1;
+        one->flags |= AV_PKT_FLAG_KEY;
+        av_interleaved_write_frame(fmt, one);
+        av_packet_free(&one);
+    }
     AVFrame *f = av_frame_alloc();
     f->format = ctx->pix_fmt;
     f->width = spec.width;

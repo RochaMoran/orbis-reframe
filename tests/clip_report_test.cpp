@@ -333,6 +333,37 @@ void testUnknownFiles(const std::filesystem::path &dir)
     CHECK(t.json["container"][0]["boxes"] == "not an MP4 (ISO-BMFF) file");
 }
 
+// A camera nobody has told the app about: its metadata track is shown
+// field by field, but a serial or a position in it isn't.
+void testUnknownCamera(const std::filesystem::path &dir)
+{
+    std::printf("an unknown camera's metadata: no serial, no position\n");
+    using camera::report::LooksLikeSerial;
+    CHECK(LooksLikeSerial(kSerial) && LooksLikeSerial("12345678"));
+    CHECK(!LooksLikeSerial("SHORT12") && !LooksLikeSerial("01.02.10.30") &&
+          !LooksLikeSerial("dvtm_OQ102.proto") && !LooksLikeSerial("NOTANUMBER"));
+
+    Bytes inner;
+    inner.pbString(1, "10.00.02.64").pbString(2, "LENSUNIT77");
+    Bytes fix;
+    fix.pbDouble(2, kLat).pbDouble(3, kLon);
+    Bytes meta;
+    meta.pbString(1, "Some Camera 2").pbString(5, kSerial).pbBytes(6, inner.b).pbBytes(7, fix.b);
+    const std::string video = (dir / "unknown.mp4").string();
+    testmedia::VideoSpec spec;
+    spec.data = meta.b;
+    CHECK(testmedia::writeVideo(video, spec));
+    const camera::ClipReport r = camera::MakeClipReport({video}, {});
+    CHECK(r.json["reading"]["reader"].is_null());
+    const std::string text = r.text();
+    // Shown at all, so that what's missing from it was taken out.
+    CHECK(text.find("Some Camera 2") != std::string::npos &&
+          text.find("10.00.02.64") != std::string::npos);
+    CHECK(text.find("LENSUNIT77") == std::string::npos && !holdsPosition(r.json));
+    CHECK(!holdsPrivate(text, dir.string()));
+    CHECK(text.find(camera::report::Sha256Hex(kSerial).substr(0, 16)) != std::string::npos);
+}
+
 void testFolders()
 {
     std::printf("folders out of text, with spaces and without\n");
@@ -362,6 +393,7 @@ int main()
     std::filesystem::create_directories(dir / "unlike");
     testPartCodedUnlike(dir / "unlike");
     testUnknownFiles(dir);
+    testUnknownCamera(dir);
     if (!g_failures)
         std::filesystem::remove_all(dir);
     std::printf(g_failures ? "%d failure(s)\n" : "all passed\n", g_failures);

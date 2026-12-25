@@ -181,7 +181,8 @@ no GPS positions or altitudes (also no value in an unknown field that looks
 like a position), and no pictures unless you add them. The camera's serial
 number is replaced by its length and a short code made from it, which tells
 two reports from the same camera apart from those of another camera without
-the number itself.
+the number itself; in a file from a camera orbis-reframe doesn't know, so is
+anything that looks like a serial number.
 Because serial numbers are short, someone with the code could still find the
 number by trying them all. What stays: the file names and sizes, the camera
 model and firmware, the date and time of the recording (the checks across a

@@ -35,6 +35,9 @@ struct VideoSpec {
     // stream. Keyframes come every 10 frames, so a stream left without the
     // frame before one (9, 19, ...) still decodes the rest as written.
     std::function<bool(int stream, int frame)> keep;
+    // A data track (tag gpmd) with this one packet, after the video streams;
+    // empty = none.
+    std::vector<uint8_t> data;
 };
 
 bool writeVideo(const std::string &path, const VideoSpec &spec);

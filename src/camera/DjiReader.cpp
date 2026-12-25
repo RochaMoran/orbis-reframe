@@ -503,15 +503,12 @@ std::optional<std::string> DjiReader::clipFileFor(const std::string &path) const
 
 namespace camera {
 
-nlohmann::ordered_json DjiReader::report(const ClipMetadata *,
-                                         const std::vector<std::string> &files) const
+const std::vector<report::ProtobufMask> &DjiReportMasks()
 {
-    using ojson = nlohmann::ordered_json;
-    // Where DJI's djmd messages keep the serials and the position
-    // (docs/formats/dji-360.md): the product's (1.1.5) and the camera's
-    // (2.2.3), the GPS (3.4.4) and the altitudes (3.2.11, 3.4.5).
+    // The product's serial (1.1.5) and the camera's (2.2.3), the GPS (3.4.4)
+    // and the altitudes (3.2.11, 3.4.5; docs/formats/dji-360.md).
     // clang-format off: one field a row
-    const std::vector<report::ProtobufMask> masks = {
+    static const std::vector<report::ProtobufMask> masks = {
         {{1, 1, 5}, report::ProtobufMask::Serial},
         {{2, 2, 3}, report::ProtobufMask::Serial},
         {{3, 4, 4}, report::ProtobufMask::Position},
@@ -519,6 +516,14 @@ nlohmann::ordered_json DjiReader::report(const ClipMetadata *,
         {{3, 4, 5}, report::ProtobufMask::Altitude},
     };
     // clang-format on
+    return masks;
+}
+
+nlohmann::ordered_json DjiReader::report(const ClipMetadata *,
+                                         const std::vector<std::string> &files) const
+{
+    using ojson = nlohmann::ordered_json;
+    const std::vector<report::ProtobufMask> &masks = DjiReportMasks();
     std::vector<std::string> serials;
     ojson perFile = ojson::array();
     for (const std::string &f : files) {

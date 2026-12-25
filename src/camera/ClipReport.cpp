@@ -1,6 +1,7 @@
 #include "ClipReport.h"
 
 #include "CameraReader.h"
+#include "DjiReader.h"
 #include "ReportUtil.h"
 
 #include <orbis-core/Log.h>
@@ -31,7 +32,8 @@ const char *const kClipReportPrivacy[] = {
     "that looks like a position), and the pictures unless they are added.",
     "The serial number is replaced by its length and a hash, which tells reports of one camera "
     "apart from another's without the number. A short serial could be found again from the "
-    "hash by trying every possible one.",
+    "hash by trying every possible one. In a file from a camera the app doesn't know, any text "
+    "that looks like a serial number is taken for one.",
     nullptr,
 };
 
@@ -183,20 +185,26 @@ json indexJson(const AVStream *st)
 }
 
 // The first packet of data stream `index`: decoded as a protobuf message if
-// it reads as one (positions masked), else its first bytes. Only for files
-// no reader claims, whose families aren't known to say where a position is.
-json firstPacketJson(AVFormatContext *fmt, int index)
+// it reads as one, else its first bytes. Only for files no reader claims,
+// whose families aren't known to say where a position or a serial is: what
+// looks like one is masked, and a DJI track by DJI's own fields. The serials
+// met are added to `serials`.
+json firstPacketJson(AVFormatContext *fmt, int index, std::vector<std::string> &serials)
 {
     for (unsigned i = 0; i < fmt->nb_streams; ++i)
         fmt->streams[i]->discard = static_cast<int>(i) == index ? AVDISCARD_DEFAULT : AVDISCARD_ALL;
     av_seek_frame(fmt, index, 0, AVSEEK_FLAG_BACKWARD);
+    std::vector<report::ProtobufMask> masks;
+    if (fmt->streams[index]->codecpar->codec_tag == MKTAG('d', 'j', 'm', 'd'))
+        masks = DjiReportMasks();
     AVPacket *pkt = av_packet_alloc();
     json j = nullptr;
     for (int tries = 0; pkt && tries < 64 && av_read_frame(fmt, pkt) >= 0; ++tries) {
         if (pkt->stream_index == index && pkt->size > 0) {
             const std::vector<uint8_t> b(pkt->data, pkt->data + pkt->size);
             if (const auto fields = orbiscore::DecodeProtobuf(b))
-                j = {{"size", b.size()}, {"protobuf", report::ProtobufJson(*fields, {}, nullptr)}};
+                j = {{"size", b.size()},
+                     {"protobuf", report::UnknownProtobufJson(*fields, masks, &serials)}};
             else
                 j = {{"size", b.size()}, {"hex", report::Hex(b, 16)}};
             av_packet_unref(pkt);
@@ -210,7 +218,8 @@ json firstPacketJson(AVFormatContext *fmt, int index)
     return j;
 }
 
-json streamJson(AVFormatContext *fmt, int index, bool unknownFile)
+json streamJson(AVFormatContext *fmt, int index, bool unknownFile,
+                std::vector<std::string> &serials)
 {
     const AVStream *st = fmt->streams[index];
     const AVCodecParameters *p = st->codecpar;
@@ -260,12 +269,12 @@ json streamJson(AVFormatContext *fmt, int index, bool unknownFile)
     if (json idx = indexJson(st); !idx.is_null())
         j["index"] = std::move(idx);
     if (unknownFile && p->codec_type == AVMEDIA_TYPE_DATA)
-        if (json first = firstPacketJson(fmt, index); !first.is_null())
+        if (json first = firstPacketJson(fmt, index, serials); !first.is_null())
             j["first_packet"] = std::move(first);
     return j;
 }
 
-json containerJson(const std::string &path, bool unknownFile)
+json containerJson(const std::string &path, bool unknownFile, std::vector<std::string> &serials)
 {
     json j = {{"file", FileName(path)}};
     if (const auto tree = orbiscore::ReadMp4BoxTree(path)) {
@@ -312,7 +321,7 @@ json containerJson(const std::string &path, bool unknownFile)
         j["tags"] = std::move(tags);
     json streams = json::array();
     for (unsigned i = 0; i < fmt->nb_streams; ++i)
-        streams.push_back(streamJson(fmt, static_cast<int>(i), unknownFile));
+        streams.push_back(streamJson(fmt, static_cast<int>(i), unknownFile, serials));
     j["streams"] = std::move(streams);
     avformat_close_input(&fmt);
     return j;
@@ -746,7 +755,7 @@ ClipReport MakeClipReport(const std::vector<std::string> &paths,
     const bool unknown = !read.reader;
     json containers = json::array();
     for (const std::string &f : videoFiles)
-        containers.push_back(containerJson(f, unknown));
+        containers.push_back(containerJson(f, unknown, r.serials));
     j["container"] = std::move(containers);
 
     // The family's own metadata.

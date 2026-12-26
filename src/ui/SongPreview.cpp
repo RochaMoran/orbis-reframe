@@ -319,6 +319,12 @@ qint64 SongPreview::positionMs() const
 
 void SongPreview::setStartButton(bool shown) { m_here->setVisible(shown); }
 
+void SongPreview::setListenTip(const QString &tip)
+{
+    m_listenTip = tip;
+    refresh();
+}
+
 void SongPreview::play(qint64 fromMs)
 {
     if (!m_output)
@@ -392,8 +398,10 @@ void SongPreview::refresh()
     m_button->setIcon(theme::icon(m_playing ? QStringLiteral("pause") : QStringLiteral("play"),
                                   theme::IconTone::Accent));
     m_button->setToolTip(m_playing ? QString()
-                                   : tr("Hear the song from where the video starts. Pick another "
-                                        "one while it plays to hear that."));
+                         : !m_listenTip.isEmpty()
+                             ? m_listenTip
+                             : tr("Hear the song from where the video starts. Pick another "
+                                  "one while it plays to hear that."));
     m_time->setText(
         reading ? tr("Reading…")
         : known ? QStringLiteral("%1 / %2").arg(asTime(m_bar->sliderPosition()), asTime(duration))

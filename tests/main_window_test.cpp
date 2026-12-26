@@ -42,6 +42,9 @@
 #include "CreateVideoDialog.h"
 #include "LyricsSyncDialog.h"
 #include "SongPreview.h"
+#include "ApiKeyStore.h"
+#include "Captions.h"
+#include "VoiceDialog.h"
 #include "UntestedCameraNotice.h"
 #include "WaveformCache.h"
 #include "panels/MediaInfoPanel.h"
@@ -60,6 +63,9 @@
 #include "../core/Timeline.h"
 #include "../render/EquirectViewportWindow.h"
 
+#include <QHostAddress>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QAbstractButton>
 #include <QAbstractEventDispatcher>
 #include <QAction>
@@ -5727,6 +5733,203 @@ void testLateImportAsksAgain(const Ctx &c)
 // opens with the whole montage on the timeline -- cut to the song's length,
 // keyed, titled, saved -- the clips' own sound off under it; Another version
 // makes a different one beside it, and Cancel nothing.
+// ElevenLabs as far as the voice-over window needs it, on this computer.
+class VoiceService : public QTcpServer {
+public:
+    explicit VoiceService(QByteArray sound)
+        : m_sound(std::move(sound))
+    {
+        CHECK(listen(QHostAddress::LocalHost));
+        connect(this, &QTcpServer::newConnection, this, [this] {
+            QTcpSocket *s = nextPendingConnection();
+            connect(s, &QTcpSocket::disconnected, s, &QObject::deleteLater);
+            connect(s, &QTcpSocket::readyRead, this, [this, s, got = QByteArray()]() mutable {
+                got += s->readAll();
+                const qsizetype head = got.indexOf("\r\n\r\n");
+                if (head < 0)
+                    return;
+                static const QRegularExpression length(QStringLiteral("content-length: *(\\d+)"),
+                                                       QRegularExpression::CaseInsensitiveOption);
+                const auto m = length.match(QString::fromLatin1(got.left(head)));
+                if (got.size() < head + 4 + m.captured(1).toInt())
+                    return;
+                answer(s, got.left(head), got.mid(head + 4));
+                got.clear();
+            });
+        });
+    }
+    QUrl url(const QString &path = {}) const
+    {
+        return QUrl(QStringLiteral("http://127.0.0.1:%1%2").arg(serverPort()).arg(path));
+    }
+    QByteArray lastSpoken; // the request's body
+    int spoken = 0;
+    bool keyWithSample = false;
+    bool noCredits = false;
+
+private:
+    void answer(QTcpSocket *s, const QByteArray &head, const QByteArray &body)
+    {
+        const QByteArray path = head.split(' ').value(1);
+        const bool hasKey = head.toLower().contains("xi-api-key: good");
+        QByteArray out;
+        int status = 200;
+        if (path == "/sample.mp3") {
+            keyWithSample = keyWithSample || head.toLower().contains("xi-api-key");
+            out = m_sound;
+        } else if (!hasKey) {
+            status = 401;
+            out = R"({"detail":{"code":"unauthorized","message":"Invalid API key"}})";
+        } else if (path.startsWith("/v1/shared-voices") || path.startsWith("/v2/voices")) {
+            out =
+                R"({"voices":[{"voice_id":"v1","name":"Ana","gender":"female","accent":"mexican",)"
+                R"("use_case":"narrative_story","preview_url":")" +
+                url(QStringLiteral("/sample.mp3")).toEncoded() +
+                R"("},{"voice_id":"v2","name":"Luis","gender":"male","free_users_allowed":false}]})";
+        } else if (path == "/v1/user/subscription") {
+            out = R"({"tier":"free","character_count":100,"character_limit":10000})";
+        } else if (noCredits) {
+            status = 401;
+            out = R"({"detail":{"status":"quota_exceeded","message":"0 left"}})";
+        } else {
+            ++spoken;
+            lastSpoken = path + '\n' + body;
+            // "one two. six", a letter every 100 ms
+            QByteArray letters, from, to;
+            const QByteArray text = "one two. six";
+            for (int i = 0; i < text.size(); ++i) {
+                const QByteArray sep = i ? "," : "";
+                letters += sep + '"' + text[i] + '"';
+                from += sep + QByteArray::number(i / 10.0);
+                to += sep + QByteArray::number((i + 1) / 10.0);
+            }
+            out = "{\"audio_base64\":\"" + m_sound.toBase64() +
+                  "\",\"alignment\":{\"characters\":[" + letters +
+                  "],\"character_start_times_seconds\":[" + from +
+                  "],\"character_end_times_seconds\":[" + to + "]}}";
+        }
+        s->write("HTTP/1.1 " + QByteArray::number(status) +
+                 " X\r\nConnection: close\r\nContent-Length: " + QByteArray::number(out.size()) +
+                 "\r\n\r\n" + out);
+        s->disconnectFromHost();
+    }
+    QByteArray m_sound;
+};
+
+void testVoiceOver(const Ctx &c)
+{
+    std::printf("  voice-over from text\n");
+    CHECK(c.timeline->count() > 0);
+    const QString wav = QDir(c.dir).filePath(QStringLiteral("spoken.wav"));
+    testmedia::writeWav(wav.toStdString(), 2 * testmedia::kWavRate, [](int) { return 0.0; });
+    QFile f(wav);
+    CHECK(f.open(QIODevice::ReadOnly));
+    VoiceService service(f.readAll());
+    apikey::keepInMemory();
+    c.w->setVoiceService(service.url());
+
+    const auto clips = [&] {
+        int n = 0;
+        for (int i = 0; i < c.timeline->trackCount(); ++i)
+            n += int(c.timeline->trackAt(i).clips.size());
+        return n;
+    };
+    const int before = clips();
+    const int tracks = c.timeline->trackCount();
+    whenDialog([&](QWidget *w) {
+        auto *dialog = qobject_cast<VoiceDialog *>(w);
+        CHECK(dialog);
+        if (!dialog)
+            return static_cast<QDialog *>(w)->reject();
+        auto *key = dialog->findChild<QLineEdit *>(QStringLiteral("voiceKey"));
+        auto *connect = dialog->findChild<QPushButton *>(QStringLiteral("voiceConnect"));
+        auto *list = dialog->findChild<QListWidget *>(QStringLiteral("voiceList"));
+        auto *text = dialog->findChild<QPlainTextEdit *>(QStringLiteral("voiceText"));
+        auto *status = dialog->findChild<QLabel *>(QStringLiteral("voiceStatus"));
+        auto *account = dialog->findChild<QLabel *>(QStringLiteral("voiceAccount"));
+        auto *make = dialog->findChild<QPushButton *>(QStringLiteral("voiceMake"));
+        auto *add = dialog->findChild<QPushButton *>(QStringLiteral("voiceAdd"));
+        auto *sample = dialog->findChild<QPushButton *>(QStringLiteral("voiceSample"));
+        auto *group = dialog->findChild<QComboBox *>(QStringLiteral("voiceGroup"));
+        auto *heard = dialog->findChild<SongPreview *>();
+        CHECK(key && connect && list && text && status && account && make && add && sample &&
+              group && heard);
+        text->setPlainText(QStringLiteral("One two. Six"));
+        CHECK(!make->isEnabled() && !add->isEnabled());
+        // A key that doesn't work isn't kept.
+        key->setText(QStringLiteral("bad"));
+        connect->click();
+        CHECK(waitFor([&] { return status->text().contains(QLatin1String("Invalid API key")); }));
+        CHECK(apikey::read(QStringLiteral("elevenlabs")).isEmpty() && key->isVisible());
+        key->setText(QStringLiteral(" good "));
+        connect->click();
+        CHECK(waitFor([&] { return list->count() == 2; }));
+        CHECK(apikey::read(QStringLiteral("elevenlabs")) == QLatin1String("good") &&
+              !key->isVisible() && key->text().isEmpty());
+        CHECK(waitFor([&] { return account->text().contains(QLocale().toString(9900)); }));
+        // A free plan can't use the library's voices.
+        auto *source = dialog->findChild<QComboBox *>(QStringLiteral("voiceSource"));
+        CHECK(source && source->currentData().toBool());
+        CHECK(waitFor([&] { return list->count() == 2 && sample->isEnabled(); }));
+        sample->click();
+        CHECK(waitFor([&] { return heard->isPlaying(); }));
+        CHECK(!service.keyWithSample);
+        // Refused, with the reason; then made.
+        service.noCredits = true;
+        make->click();
+        CHECK(waitFor([&] { return status->text().contains(QLatin1String("0 left")); }));
+        CHECK(!add->isEnabled() && make->isEnabled());
+        service.noCredits = false;
+        make->click();
+        CHECK(waitFor([&] { return add->isEnabled(); }));
+        CHECK(service.spoken == 1 && service.lastSpoken.startsWith("/v1/text-to-speech/v1/") &&
+              service.lastSpoken.contains("One two. Six"));
+        // What was made is only added as it is asked for.
+        text->setPlainText(QStringLiteral("Else"));
+        CHECK(!add->isEnabled());
+        text->setPlainText(QStringLiteral("One two. Six"));
+        CHECK(add->isEnabled());
+        group->setCurrentIndex(group->findData(int(speech::Group::Word)));
+        if (add->isEnabled())
+            add->click();
+        else
+            dialog->done(QDialog::Rejected);
+    });
+    trigger(c, "voiceOverAction");
+    CHECK(clips() == before + 4); // the voice and three words
+    const QDir voices(projectfolder::voiceDir(c.project->filePath()));
+    CHECK(QFileInfo::exists(voices.filePath(QStringLiteral("One two Six.mp3"))) &&
+          QFileInfo::exists(voices.filePath(QStringLiteral("One two Six.srt"))));
+    qint64 at = -1;
+    for (int i = 0; i < c.timeline->trackCount(); ++i)
+        for (const TrackClip &t2 : c.timeline->trackAt(i).clips)
+            if (t2.sourcePath.endsWith(QLatin1String("One two Six.mp3")))
+                at = t2.startMs;
+    QStringList words;
+    for (int i = 0; i < c.timeline->trackCount(); ++i)
+        for (const TrackClip &t2 : c.timeline->trackAt(i).clips)
+            if (t2.isTitle() && c.timeline->trackAt(i).name == QLatin1String("Subtitles")) {
+                words << t2.title->text;
+                if (words.size() == 1)
+                    CHECK(t2.startMs == at);
+            }
+    CHECK(at >= 0 && words == QStringList({QStringLiteral("ONE"), QStringLiteral("TWO."),
+                                           QStringLiteral("SIX")}));
+    // One step back takes it all away.
+    trigger(c, "undoAction");
+    CHECK(waitFor([&] { return clips() == before; }));
+    CHECK(c.timeline->trackCount() == tracks);
+
+    // Every look goes on, over the other tracks, and fits.
+    for (const captions::Look &look : captions::looks()) {
+        Timeline t;
+        CHECK(!look.name.isEmpty() && captions::lettersPerRow(look.id, 9.0 / 16.0) >= 6);
+        CHECK(captions::add(t, {{0, 500, QStringLiteral("a {b}")}, {500, 500, QStringLiteral("c")}},
+                            1000, look.id, 9.0 / 16.0) != 0);
+        CHECK(t.trackCount() == 1 && t.trackAt(0).clips.size() == 2);
+    }
+}
+
 void testCreateVideo(const Ctx &c)
 {
     std::printf("  create video\n");
@@ -6846,6 +7049,7 @@ int main(int argc, char **argv)
             testMenuFileDialogs(c);
             testRecovery(c);
             testLocateMovedFile(c);
+            testVoiceOver(c);
             testSaveAndReopen(c);
             testCloseWithChanges(c);
             testNewProject(c);

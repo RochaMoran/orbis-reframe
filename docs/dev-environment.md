@@ -9,7 +9,7 @@ Update this file if the toolchain moves.
 - **GPU**: NVIDIA GeForce RTX 5070
 - **CMake**: 4.3.4
 - **Compiler**: g++ 16.2.0 (Debian 16.2.0-5)
-- **Qt**: 6.11.2 (apt: `qt6-base-dev`, `qt6-base-dev-tools`, `qt6-wayland`; `qt6-svg-plugins` draws the icons at run time, and `theme_test` needs it)
+- **Qt**: 6.11.2 (apt: `qt6-base-dev`, which has Qt Network for the voice-over window, `qt6-base-dev-tools`, `qt6-wayland`; `qt6-svg-plugins` draws the icons at run time, and `theme_test` needs it)
 - **Qt Linguist tools** (apt: `qt6-l10n-tools`; not needed to build): `lupdate` and `lrelease`, for the translations. After changing a text people see, run `scripts/update_translations.sh`: it brings `resources/i18n/orbis_*.ts` up to date with the source and makes the `.qm` files the app loads. Translate what it reports as unfinished in the `.ts`, run it again, and commit both; `language_test` fails on a text left untranslated, one that lost a placeholder, or a `.qm` that isn't its `.ts`. `qtbase_es.qm` (Qt's own buttons and dialogs) is copied from Debian's `qt6-translations-l10n` 6.11.2.
 - **Vulkan**: loader/instance 1.4.363 (apt: `libvulkan-dev`, `vulkan-tools`)
 - **Shader compiler**: `glslangValidator` (apt: `glslang-tools`)

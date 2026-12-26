@@ -48,7 +48,13 @@ discussion in an issue first, not a pull request.
   X11 / XWayland. Prefer standard Wayland protocols over compositor-specific
   behaviour, but don't take on real complexity for other compositors.
 - **Local only**: editing, playback and export never touch the network. The
-  one planned exception is an opt-in royalty-free music library panel.
+  one exception is the voice-over window (`VoiceDialog`, `ElevenLabs`): it
+  asks the ElevenLabs service with the user's own key, only while it is open
+  and for what the user asks. What comes back is an ordinary audio file and
+  ordinary titles. The key is in the system's Credential Manager on Windows
+  and an owner-only file elsewhere (`ApiKeyStore`), never in a project, the
+  settings or a log. A royalty-free music library is planned as another
+  opt-in panel.
 - **Numbers in text for machines are locale-free**: `main()` sets
   `LC_NUMERIC` back to "C" right after `QApplication` has applied the
   user's locale, so the C library, FFmpeg and the other libraries read and

@@ -1424,6 +1424,10 @@ void MainWindow::setupMenus()
     });
     addAudioAction->setObjectName(QStringLiteral("addAudioAction"));
     addAudioAction->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_M));
+    QAction *voiceOverAction =
+        mediaMenu->addAction(tr("&Voice-over from text…"), this, &MainWindow::addVoiceOver);
+    voiceOverAction->setObjectName(QStringLiteral("voiceOverAction"));
+    voiceOverAction->setIcon(theme::icon(QStringLiteral("mic")));
     QAction *addVideoAction = mediaMenu->addAction(tr("Add &picture in picture…"), this, [this] {
         selectAdded(m_trackFiles->pickVideo(0, m_lastTimelineMs));
     });
@@ -1438,8 +1442,8 @@ void MainWindow::setupMenus()
         tr("Add &overlay track"), this, [this] { m_timeline->addTrack(Track::Kind::Video); });
     addOverlayTrackAction->setObjectName(QStringLiteral("addOverlayTrackAction"));
     m_editorActions +=
-        {importFilesAction, importFolderAction,  addClipAction,        addAudioAction,
-         addVideoAction,    addAudioTrackAction, addOverlayTrackAction};
+        {importFilesAction, importFolderAction,  addClipAction,         addAudioAction,
+         addVideoAction,    addAudioTrackAction, addOverlayTrackAction, voiceOverAction};
     // About the camera, not a project: there in the project library too.
     mediaMenu->addSeparator();
     QAction *calibrateAction = mediaMenu->addAction(tr("&Calibrate camera lenses…"), this,

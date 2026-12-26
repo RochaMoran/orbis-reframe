@@ -110,6 +110,7 @@ bool isProjectFolder(const QString &projectFile)
 QString cacheDir(const QString &projectFile) { return subDir(projectFile, "cache"); }
 QString exportsDir(const QString &projectFile) { return subDir(projectFile, "exports"); }
 QString screenshotsDir(const QString &projectFile) { return subDir(projectFile, "screenshots"); }
+QString voiceDir(const QString &projectFile) { return subDir(projectFile, "voice"); }
 QString lutsDir(const QString &projectFile, LutUse use)
 {
     return subDir(projectFile, use == LutUse::Look ? "looks" : "luts");
@@ -367,6 +368,7 @@ QString duplicate(const QString &projectFile, const QString &newName, QString *e
     if (!Project::copyFile(fi.absoluteFilePath(), file, &err) ||
         !copyTree(cacheDir(projectFile), cacheDir(file)) ||
         !copyTree(lutsDir(projectFile), lutsDir(file)) ||
+        !copyTree(voiceDir(projectFile), voiceDir(file)) ||
         !copyTree(lutsDir(projectFile, LutUse::Look), lutsDir(file, LutUse::Look))) {
         QDir(target.taken).removeRecursively();
         return failWith(error,

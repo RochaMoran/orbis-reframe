@@ -1,5 +1,6 @@
 #include "MontageProject.h"
 
+#include "Captions.h"
 #include "LightSpots.h"
 #include "MediaProbe.h"
 #include "PrivacyBlur.h"
@@ -44,55 +45,14 @@ QString tr(const char *text) { return QCoreApplication::translate("montageprojec
 constexpr float kSteady = 0.6f;
 // The song goes out over the last of the video.
 constexpr qint64 kSongFadeMs = 1200;
+using captions::fittingSize;
+using captions::placeDesigned;
+using captions::setHeavyFont;
+using captions::setQuietFont;
+
 // The song's words: their size and how far down the frame they are.
 constexpr float kSungSize = 0.085f;
 constexpr float kSungY = 0.3f;
-
-// The largest text size at which `text` fits the frame across: a letter is
-// about 0.66 em wide in the bold fonts titles use, its spacing on top.
-float fittingSize(const QString &text, const title::Style &style, double aspect)
-{
-    qsizetype longest = 1;
-    for (const QString &line : text.split(QLatin1Char('\n')))
-        longest = std::max(longest, line.size());
-    return float(0.86 * aspect / ((0.66 + style.letterSpacing) * double(longest)));
-}
-
-// The heaviest plain font there is, for words the video shows through and
-// words sung: thin letters would leave nothing to see.
-void setHeavyFont(title::Style &style)
-{
-    static const QString family = [] {
-        const QStringList have = QFontDatabase::families();
-        for (const char *name : {"Montserrat Black", "Montserrat ExtraBold", "Segoe UI Black",
-                                 "Arial Black", "Inter Black", "Noto Sans Black"})
-            if (const QString f = QString::fromLatin1(name); have.contains(f))
-                return f;
-        return QString();
-    }();
-    if (!family.isEmpty()) {
-        style.font = family;
-        style.bold = false; // it is already
-    }
-}
-
-// A plain font of a middle weight, for words that aren't to draw the eye.
-void setQuietFont(title::Style &style)
-{
-    static const QString family = [] {
-        const QStringList have = QFontDatabase::families();
-        for (const char *name :
-             {"Montserrat SemiBold", "Segoe UI Semibold", "Inter SemiBold", "Noto Sans SemiBold"})
-            if (const QString f = QString::fromLatin1(name); have.contains(f))
-                return f;
-        return QString();
-    }();
-    style.bold = family.isEmpty();
-    if (!family.isEmpty())
-        style.font = family;
-    style.italic = false;
-    style.letterSpacing = 0.0f;
-}
 
 // The words sung or cut out go with the titles where their design's font is
 // one of heavy capitals.
@@ -109,26 +69,6 @@ void setFontOf(title::Style &style, const QString &design)
     titledesign::registerFonts();
     style.font = i->font;
     style.bold = false;
-}
-
-// The size and height a title in a design gets: across nearly all of the
-// frame, less where that would be too tall, and on an upright frame clear of
-// what the apps lay over its foot.
-void placeDesigned(inset::Look &look, const title::Style &style, double aspect, float y,
-                   float scale)
-{
-    constexpr int kPx = 60;
-    const titlerender::Picture pic = titlerender::render(style, kPx);
-    if (pic.empty())
-        return;
-    const double tall = pic.widthPerFontPx * pic.height / pic.width; // ems
-    // (An offer's number is what it is all about.)
-    const bool seal = style.design == title::Design::Offer;
-    const double most = aspect < 1.0 ? (seal ? 0.46 : 0.36) : (seal ? 0.6 : 0.5);
-    look.width = float(std::min({0.95 * aspect / pic.widthPerFontPx, most / tall, 0.2})) * scale;
-    const double half = look.width * tall / 2.0;
-    look.centerX = 0.5f;
-    look.centerY = float(std::clamp(double(y), half, (aspect < 1.0 ? 0.88 : 0.98) - half));
 }
 
 montage::Plan planOf(const Media &media, const Request &request)

@@ -79,9 +79,11 @@ cmake --install "$BUILD_DIR" --prefix "$top" --strip > /dev/null
 cp packaging/windows/README.txt "$top/README.txt"
 printf '[Paths]\nPlugins = plugins\n' > "$top/qt.conf"
 
-# Qt's plugins: the Windows platform and style, and SVG for the icons.
+# Qt's plugins: the Windows platform and style, SVG for the icons, and
+# Windows' own TLS for the voice-over service.
 plugins=(platforms/qwindows.dll styles/qmodernwindowsstyle.dll
-         iconengines/qsvgicon.dll imageformats/qsvg.dll)
+         iconengines/qsvgicon.dll imageformats/qsvg.dll
+         tls/qschannelbackend.dll)
 for p in "${plugins[@]}"; do
     mkdir -p "$top/plugins/$(dirname "$p")"
     cp "$sysroot/share/qt6/plugins/$p" "$top/plugins/$p"

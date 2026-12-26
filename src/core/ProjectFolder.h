@@ -45,6 +45,8 @@ bool isProjectFolder(const QString &projectFile);
 QString cacheDir(const QString &projectFile);
 QString exportsDir(const QString &projectFile);
 QString screenshotsDir(const QString &projectFile);
+// Voice-overs made in the app.
+QString voiceDir(const QString &projectFile);
 
 // What a .cube file is for: a clip's LUT in the Colour section (log or HDR
 // to Rec.709) or a colour look among its effects. Each has its own folder,

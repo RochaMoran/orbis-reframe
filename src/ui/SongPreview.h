@@ -46,6 +46,8 @@ public:
     qint64 positionMs() const;
     // The "Start here" button shows (the default) or not.
     void setStartButton(bool shown);
+    // What the Listen button says it plays, when it isn't a song.
+    void setListenTip(const QString &tip);
 
     // "1:05", or "1:05.5" with `tenths`.
     static QString asTime(qint64 ms, bool tenths = false);
@@ -69,6 +71,7 @@ private:
     AudioOutput::Backend m_backend;
     QString m_song;
     bool m_playing = false;
+    QString m_listenTip;
     qint64 m_pausedMs = -1; // where to go on; -1: at the start
     std::unique_ptr<Shared> m_shared;
     std::unique_ptr<AudioOutput> m_output; // after m_shared, which it pulls from

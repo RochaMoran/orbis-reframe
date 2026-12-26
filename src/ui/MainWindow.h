@@ -7,6 +7,7 @@
 #include <QMainWindow>
 #include <QSet>
 #include <QString>
+#include <QUrl>
 #include <QVector>
 
 #include <functional>
@@ -37,6 +38,7 @@
 #include "../core/InsetGeometry.h"   // inset::Look (overlays)
 #include "../core/OpenRange.h"       // openrange::Asked (--in / --out)
 #include "../core/ProjectFolder.h"   // projectfolder::LutUse
+#include "../core/Speech.h"          // speech::Cue
 
 class QAction;
 class QTimer;
@@ -116,6 +118,8 @@ public:
     ~MainWindow() override;
 
     EquirectViewportWindow *viewport() const { return m_viewport; }
+    // Another address to ask for voice-overs, for tests: they are silent too.
+    void setVoiceService(const QUrl &url) { m_voiceService = url; }
     // The app's own full-screen view (setFullScreenView), whatever the
     // platform reports as the window's state.
     bool fullScreenView() const { return m_fullScreen; }
@@ -210,6 +214,11 @@ private:
     // moments.
     void createVideo();
     void createVideoAgain();
+    // A voice-over from text (VoiceDialog), put at the playhead with its
+    // subtitles.
+    void addVoiceOver();
+    void placeVoiceOver(const QString &made, const QString &text, const QList<speech::Cue> &cues,
+                        const QString &look);
     void makeVideo(const montageproject::Request &request);
     void updateMontageActions();
     void connectMeasurements();
@@ -774,6 +783,7 @@ private:
     TemplatesPanel *m_templatesPanel = nullptr;
     // What the last Create video was asked for, this session; null: none yet.
     std::unique_ptr<montageproject::Request> m_montage;
+    QUrl m_voiceService; // empty: the real one
     QAction *m_anotherVersionAction = nullptr;
     MediaImporter *m_mediaImport = nullptr; // Import files… / folder…, drops, Locate file…
     QList<QShortcut *> m_editorShortcuts;

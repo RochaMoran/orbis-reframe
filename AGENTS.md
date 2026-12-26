@@ -74,7 +74,8 @@ These come from reviews; a pull request that breaks one is sent back.
   on paths that don't need it (e.g. 8-bit content into a 10-bit encode).
 - **Everything new degrades, it doesn't break.** A GPU feature the device
   lacks falls back (CPU decode, the next encoder) with a clear message.
-- **Local-only**: editing, playback and export never touch the network.
+- **Local-only**: editing, playback and export never touch the network. Only
+  the voice-over window does, when the user asks it for something.
 - **Format knowledge comes only from allowed sources**:
   [`docs/formats/README.md`](docs/formats/README.md) says which. Never
   disassemble or decompile a vendor's software, and don't use anything

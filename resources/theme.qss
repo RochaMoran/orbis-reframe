@@ -551,7 +551,8 @@ QLabel#dialogSection {
 QLabel#dialogHint, QLabel#projectFolderResult {
     color: @textDim;
 }
-QLabel#projectFolderResult[problem="true"] {
+QLabel#projectFolderResult[problem="true"],
+QLabel#voiceStatus[problem="true"] {
     color: @error;
 }
 

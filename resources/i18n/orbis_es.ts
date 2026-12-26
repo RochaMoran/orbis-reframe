@@ -1278,6 +1278,41 @@ Peso muerto 3x8</translation>
     </message>
 </context>
 <context>
+    <name>ElevenLabs</name>
+    <message>
+        <source>ElevenLabs took too long to answer. Try again.</source>
+        <translation>ElevenLabs tardó demasiado en responder. Inténtalo de nuevo.</translation>
+    </message>
+    <message>
+        <source>Can&apos;t reach ElevenLabs. Check the internet connection.</source>
+        <translation>No se puede conectar con ElevenLabs. Revisa tu conexión a internet.</translation>
+    </message>
+    <message>
+        <source>ElevenLabs doesn&apos;t accept the key, or the key isn&apos;t allowed to do this.</source>
+        <translation>ElevenLabs no acepta la clave, o la clave no tiene permiso para esto.</translation>
+    </message>
+    <message>
+        <source>There aren&apos;t enough credits left in your ElevenLabs plan for this text.</source>
+        <translation>No te quedan suficientes créditos en tu plan de ElevenLabs para este texto.</translation>
+    </message>
+    <message>
+        <source>Your ElevenLabs plan doesn&apos;t include this voice or model.</source>
+        <translation>Tu plan de ElevenLabs no incluye esta voz o este modelo.</translation>
+    </message>
+    <message>
+        <source>ElevenLabs is busy. Try again in a moment.</source>
+        <translation>ElevenLabs está ocupado. Inténtalo de nuevo en un momento.</translation>
+    </message>
+    <message>
+        <source>ElevenLabs couldn&apos;t do it (error %1).</source>
+        <translation>ElevenLabs no pudo hacerlo (error %1).</translation>
+    </message>
+    <message>
+        <source>ElevenLabs sent an answer this version can&apos;t read.</source>
+        <translation>ElevenLabs envió una respuesta que esta versión no entiende.</translation>
+    </message>
+</context>
+<context>
     <name>ExportOptionsDialog</name>
     <message>
         <source>Export Flat Video</source>
@@ -2037,6 +2072,10 @@ Guarda el proyecto, cierra otros programas que usen la tarjeta gráfica (otro or
     <message>
         <source>Add a&amp;udio file…</source>
         <translation>Añadir archivo de a&amp;udio…</translation>
+    </message>
+    <message>
+        <source>&amp;Voice-over from text…</source>
+        <translation>&amp;Voz a partir de texto…</translation>
     </message>
     <message>
         <source>Add &amp;picture in picture…</source>
@@ -3254,6 +3293,26 @@ Se conserva la parte ya escaneada. Vuelve a escanear el resto del clip.</transla
     <message>
         <source>%1 and %2</source>
         <translation>%1 y %2</translation>
+    </message>
+    <message>
+        <source>A voice-over goes under a video: put a clip on the timeline first</source>
+        <translation>La voz va sobre un video: primero pon un clip en la línea de tiempo</translation>
+    </message>
+    <message>
+        <source>Voice-over</source>
+        <translation>Voz</translation>
+    </message>
+    <message>
+        <source>Can&apos;t save the voice in %1.</source>
+        <translation>No se puede guardar la voz en %1.</translation>
+    </message>
+    <message>
+        <source>The voice is longer than what is left of the video: it is cut off at the end</source>
+        <translation>La voz dura más que lo que queda del video: se corta al final</translation>
+    </message>
+    <message>
+        <source>Voice-over added: Space plays it, Ctrl+Z takes it back</source>
+        <translation>Voz agregada: Espacio la reproduce, Ctrl+Z la quita</translation>
     </message>
 </context>
 <context>
@@ -6928,6 +6987,344 @@ Instala el controlador Vulkan de la tarjeta y reinicia el equipo. Con una tarjet
     <message>
         <source>Drag a transition onto a cut between two clips, or double-click it to put it at the cut nearest the playhead. Its length is in the Transition tab on the right.</source>
         <translation>Arrastra una transición a un corte entre dos clips, o haz doble clic para ponerla en el corte más cercano al cabezal. Su duración está en la pestaña Transición de la derecha.</translation>
+    </message>
+</context>
+<context>
+    <name>VoiceDialog</name>
+    <message>
+        <source>Voice-over from text</source>
+        <translation>Voz a partir de texto</translation>
+    </message>
+    <message>
+        <source>Hear the voice</source>
+        <translation>Escuchar la voz</translation>
+    </message>
+    <message>
+        <source>&amp;Make the voice</source>
+        <translation>C&amp;rear la voz</translation>
+    </message>
+    <message>
+        <source>&amp;Add to the video</source>
+        <translation>&amp;Agregar al video</translation>
+    </message>
+    <message>
+        <source>Paste your ElevenLabs API key</source>
+        <translation>Pega tu clave API de ElevenLabs</translation>
+    </message>
+    <message>
+        <source>Co&amp;nnect</source>
+        <translation>Co&amp;nectar</translation>
+    </message>
+    <message>
+        <source>&amp;Get a key…</source>
+        <translation>&amp;Obtener una clave…</translation>
+    </message>
+    <message>
+        <source>Opens your ElevenLabs account in the browser. The key needs access to Text to Speech, Voices (read) and User (read).</source>
+        <translation>Abre tu cuenta de ElevenLabs en el navegador. La clave necesita acceso a Text to Speech, Voices (lectura) y User (lectura).</translation>
+    </message>
+    <message>
+        <source>Disc&amp;onnect</source>
+        <translation>Desc&amp;onectar</translation>
+    </message>
+    <message>
+        <source>Forgets the key on this computer</source>
+        <translation>Olvida la clave en esta computadora</translation>
+    </message>
+    <message>
+        <source>Voice</source>
+        <translation>Voz</translation>
+    </message>
+    <message>
+        <source>All voices</source>
+        <translation>Todas las voces</translation>
+    </message>
+    <message>
+        <source>My voices</source>
+        <translation>Mis voces</translation>
+    </message>
+    <message>
+        <source>My voices: ElevenLabs&apos; basic ones and those saved in your account</source>
+        <translation>Mis voces: las básicas de ElevenLabs y las guardadas en tu cuenta</translation>
+    </message>
+    <message>
+        <source>Spanish</source>
+        <translation>Español</translation>
+    </message>
+    <message>
+        <source>English</source>
+        <translation>Inglés</translation>
+    </message>
+    <message>
+        <source>Portuguese</source>
+        <translation>Portugués</translation>
+    </message>
+    <message>
+        <source>French</source>
+        <translation>Francés</translation>
+    </message>
+    <message>
+        <source>German</source>
+        <translation>Alemán</translation>
+    </message>
+    <message>
+        <source>Italian</source>
+        <translation>Italiano</translation>
+    </message>
+    <message>
+        <source>Any language</source>
+        <translation>Cualquier idioma</translation>
+    </message>
+    <message>
+        <source>Women and men</source>
+        <translation>Mujeres y hombres</translation>
+    </message>
+    <message>
+        <source>Women</source>
+        <translation>Mujeres</translation>
+    </message>
+    <message>
+        <source>Men</source>
+        <translation>Hombres</translation>
+    </message>
+    <message>
+        <source>Search: narrator, young, Mexican…</source>
+        <translation>Buscar: narrator, young, Mexican…</translation>
+    </message>
+    <message>
+        <source>&amp;Listen to this voice</source>
+        <translation>&amp;Escuchar esta voz</translation>
+    </message>
+    <message>
+        <source>Plays its sample. Takes no credits.</source>
+        <translation>Reproduce su muestra. No gasta créditos.</translation>
+    </message>
+    <message>
+        <source>What it says</source>
+        <translation>Lo que dice</translation>
+    </message>
+    <message>
+        <source>Write or paste the text here. Commas and full stops make the voice pause.</source>
+        <translation>Escribe o pega el texto aquí. Las comas y los puntos hacen que la voz haga pausas.</translation>
+    </message>
+    <message>
+        <source>Natural</source>
+        <translation>Natural</translation>
+    </message>
+    <message>
+        <source>Even and dependable, for telling a story. Multilingual v2.</source>
+        <translation>Pareja y confiable, para contar algo. Multilingual v2.</translation>
+    </message>
+    <message>
+        <source>Newest</source>
+        <translation>Más nueva</translation>
+    </message>
+    <message>
+        <source>ElevenLabs&apos; latest model. v4.</source>
+        <translation>El modelo más reciente de ElevenLabs. v4.</translation>
+    </message>
+    <message>
+        <source>Acted</source>
+        <translation>Actuada</translation>
+    </message>
+    <message>
+        <source>More feeling, and less alike each time. Takes directions such as [whispers] or [laughs] in the text. v3.</source>
+        <translation>Con más emoción, y distinta cada vez. Acepta indicaciones como [whispers] (susurra) o [laughs] (ríe) en el texto. v3.</translation>
+    </message>
+    <message>
+        <source>Economical</source>
+        <translation>Económica</translation>
+    </message>
+    <message>
+        <source>Takes about half the credits; a little less natural. Flash v2.5.</source>
+        <translation>Gasta cerca de la mitad de los créditos; un poco menos natural. Flash v2.5.</translation>
+    </message>
+    <message>
+        <source>&amp;Quality</source>
+        <translation>&amp;Calidad</translation>
+    </message>
+    <message>
+        <source>Normal</source>
+        <translation>Normal</translation>
+    </message>
+    <message>
+        <source>Lively</source>
+        <translation>Expresiva</translation>
+    </message>
+    <message>
+        <source>Calm and even</source>
+        <translation>Tranquila y pareja</translation>
+    </message>
+    <message>
+        <source>Mann&amp;er</source>
+        <translation>&amp;Tono</translation>
+    </message>
+    <message>
+        <source>S&amp;peed</source>
+        <translation>&amp;Velocidad</translation>
+    </message>
+    <message>
+        <source>Subtitles</source>
+        <translation>Subtítulos</translation>
+    </message>
+    <message>
+        <source>Add s&amp;ubtitles in time with the voice</source>
+        <translation>Agregar s&amp;ubtítulos al ritmo de la voz</translation>
+    </message>
+    <message>
+        <source>A few words</source>
+        <translation>Pocas palabras</translation>
+    </message>
+    <message>
+        <source>Word by word</source>
+        <translation>Palabra por palabra</translation>
+    </message>
+    <message>
+        <source>Whole lines</source>
+        <translation>Líneas completas</translation>
+    </message>
+    <message>
+        <source>S&amp;how</source>
+        <translation>&amp;Mostrar</translation>
+    </message>
+    <message>
+        <source>St&amp;yle</source>
+        <translation>E&amp;stilo</translation>
+    </message>
+    <message>
+        <source>The voices come from ElevenLabs: connect your account. Your text is sent there to be spoken; nothing else is.</source>
+        <translation>Las voces son de ElevenLabs: conecta tu cuenta. Tu texto se envía allí para convertirlo en voz; tus videos no salen de tu computadora.</translation>
+    </message>
+    <message>
+        <source>Connected to ElevenLabs</source>
+        <translation>Conectado a ElevenLabs</translation>
+    </message>
+    <message>
+        <source>Connected to ElevenLabs · %1 of %2 credits left</source>
+        <translation>Conectado a ElevenLabs · quedan %1 de %2 créditos</translation>
+    </message>
+    <message>
+        <source>Free plan: only the voices under My voices, and not for commercial use, such as videos for a business.</source>
+        <translation>Plan gratis: solo las voces de Mis voces, y sin uso comercial, como videos para un negocio.</translation>
+    </message>
+    <message>
+        <source>Connecting…</source>
+        <translation>Conectando…</translation>
+    </message>
+    <message>
+        <source>The key works, but couldn&apos;t be kept: you&apos;ll be asked for it again.</source>
+        <translation>La clave funciona, pero no se pudo guardar: se te pedirá otra vez.</translation>
+    </message>
+    <message>
+        <source>Woman</source>
+        <translation>Mujer</translation>
+    </message>
+    <message>
+        <source>Man</source>
+        <translation>Hombre</translation>
+    </message>
+    <message>
+        <source>paid plans</source>
+        <translation>planes de pago</translation>
+    </message>
+    <message>
+        <source>No voice found. Try fewer words, or another language.</source>
+        <translation>No se encontró ninguna voz. Prueba con menos palabras o con otro idioma.</translation>
+    </message>
+    <message>
+        <source>Getting the sample…</source>
+        <translation>Descargando la muestra…</translation>
+    </message>
+    <message>
+        <source>Can&apos;t write a temporary file: is the disk full?</source>
+        <translation>No se puede crear un archivo temporal: ¿está lleno el disco?</translation>
+    </message>
+    <message>
+        <source>Sample: %1</source>
+        <translation>Muestra: %1</translation>
+    </message>
+    <message>
+        <source>Stopped. ElevenLabs may still have counted the credits.</source>
+        <translation>Detenido. Es posible que ElevenLabs haya cobrado los créditos.</translation>
+    </message>
+    <message>
+        <source>Making the voice…</source>
+        <translation>Creando la voz…</translation>
+    </message>
+    <message>
+        <source>The voice is ready, but without the times for subtitles.</source>
+        <translation>La voz está lista, pero sin los tiempos para los subtítulos.</translation>
+    </message>
+    <message>
+        <source>Your voice-over</source>
+        <translation>Tu voz</translation>
+    </message>
+    <message>
+        <source>%1 letters: at most %2 at a time</source>
+        <translation>%1 letras: máximo %2 a la vez</translation>
+    </message>
+    <message>
+        <source>%1 letters · about %2 of voice</source>
+        <translation>%1 letras · unos %2 de voz</translation>
+    </message>
+    <message>
+        <source>&amp;Stop</source>
+        <translation>&amp;Detener</translation>
+    </message>
+    <message>
+        <source>&amp;Make it again</source>
+        <translation>C&amp;rearla de nuevo</translation>
+    </message>
+    <message>
+        <source>Uses credits of your ElevenLabs plan, about one a letter</source>
+        <translation>Gasta créditos de tu plan de ElevenLabs, cerca de uno por letra</translation>
+    </message>
+    <message>
+        <source>Something changed since the voice was made: make it again to add it</source>
+        <translation>Algo cambió desde que se creó la voz: créala de nuevo para agregarla</translation>
+    </message>
+    <message>
+        <source>The voice you made isn&apos;t in the video yet, and making it again takes credits again. Close without it?</source>
+        <translation>La voz que creaste aún no está en el video, y crearla otra vez vuelve a gastar créditos. ¿Cerrar sin ella?</translation>
+    </message>
+</context>
+<context>
+    <name>captions</name>
+    <message>
+        <source>Bold</source>
+        <translation>Fuerte</translation>
+    </message>
+    <message>
+        <source>Large white capitals with a dark edge.</source>
+        <translation>Mayúsculas blancas grandes con borde oscuro.</translation>
+    </message>
+    <message>
+        <source>Yellow</source>
+        <translation>Amarillo</translation>
+    </message>
+    <message>
+        <source>Large yellow capitals with a dark edge.</source>
+        <translation>Mayúsculas amarillas grandes con borde oscuro.</translation>
+    </message>
+    <message>
+        <source>On a box</source>
+        <translation>Con recuadro</translation>
+    </message>
+    <message>
+        <source>White on a dark box: easy to read over anything.</source>
+        <translation>Blanco sobre un recuadro oscuro: se lee bien sobre cualquier fondo.</translation>
+    </message>
+    <message>
+        <source>Discreet</source>
+        <translation>Discreto</translation>
+    </message>
+    <message>
+        <source>Small and plain, near the foot.</source>
+        <translation>Pequeño y sencillo, cerca del borde inferior.</translation>
+    </message>
+    <message>
+        <source>Subtitles</source>
+        <translation>Subtítulos</translation>
     </message>
 </context>
 <context>

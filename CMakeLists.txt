@@ -34,7 +34,9 @@ endif()
 # moc / rcc run only on the targets that need them (AUTOMOC / AUTORCC set per
 # target below) -- the Qt-free libraries and tools get no _autogen step.
 
-find_package(Qt6 REQUIRED COMPONENTS Core Widgets Gui)
+# Network: the voice-over window (src/ui/ElevenLabs), the one thing that goes
+# online.
+find_package(Qt6 REQUIRED COMPONENTS Core Widgets Gui Network)
 # The bundled Lucide .svg icons are drawn through QImageReader by Qt's runtime
 # SVG image-format plugin (Debian package qt6-svg-plugins -> libqsvg.so),
 # loaded on demand -- no link-time Qt6::Svg dependency, so no qt6-svg-dev
@@ -306,6 +308,8 @@ add_library(reframe_model STATIC
     src/core/Templates.cpp
     src/core/Templates.h
     src/core/Lyrics.cpp
+    src/core/Speech.cpp
+    src/core/Speech.h
     src/core/Montage.cpp
     src/core/Montage.h
     src/core/MotionTelemetry.cpp
@@ -540,6 +544,15 @@ if(FFMPEG_FOUND)
         src/ui/BodyMotion.h
         src/ui/MontageProject.cpp
         src/ui/MontageProject.h
+        src/ui/ApiKeyStore.cpp
+        src/ui/ApiKeyStore.h
+        src/ui/Captions.cpp
+        src/ui/Captions.h
+        src/ui/ElevenLabs.cpp
+        src/ui/ElevenLabs.h
+        src/ui/MainWindowVoice.cpp
+        src/ui/VoiceDialog.cpp
+        src/ui/VoiceDialog.h
         src/ui/CreateVideoDialog.cpp
         src/ui/CreateVideoDialog.h
         src/ui/ClipPickList.cpp
@@ -736,7 +749,7 @@ if(FFMPEG_FOUND)
     # reframe_flatten pulls system FFmpeg into orbis-reframe for the export's
     # decode/reproject/encode half.
     target_link_libraries(orbis_app PUBLIC
-        Qt6::Widgets Qt6::Gui Vulkan::Vulkan reframe_model stitch reframe_flatten
+        Qt6::Widgets Qt6::Gui Qt6::Network Vulkan::Vulkan reframe_model stitch reframe_flatten
         orbis-core::orbiscore privacy_data render_shaders orbis_paths orbis_version audio_output
         vulkan_hw_device vaapi_decode gpu_choice)
 
@@ -1072,6 +1085,7 @@ foreach(model_test clip_item_test timeline_test timeline_tracks_test stabilizati
         project_test color_lut_test pane_layout_test guide_geometry_test view_projection_test
         zip_reader_test telemetry_test open_range_test templates_test
         lyrics_test
+        speech_test
         montage_test)
     add_executable(${model_test} tests/${model_test}.cpp tests/support/ModelTest.h)
     target_include_directories(${model_test} PRIVATE tests)

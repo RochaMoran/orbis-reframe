@@ -535,8 +535,8 @@ each is in its document in [`formats/`](formats/README.md).
   frames per region (those interpolation reproduces) and fewer numbers per
   frame, still JSON, with a reader for the old format.
 - **Royalty-free music library**: an opt-in panel that searches a
-  royalty-free catalogue and downloads tracks as ordinary local files -- the
-  one allowed network feature.
+  royalty-free catalogue and downloads tracks as ordinary local files -- with the
+  voice-over window the only network features.
 - **Batch export** / render queue: several exports one after another --
   with *Clip mode* (above), the clips selected, one file each.
 - **360 clip as an inset**: a second 360 clip's own view as picture in
@@ -605,7 +605,7 @@ Not wanted, unless something changes a lot:
   download the maker's zip and load it as it is.
 - X11 / XWayland.
 - Flatpak.
-- Network access outside the opt-in music library.
+- Network access outside the voice-over window and the opt-in music library.
 - Translational stabilization by depth and view synthesis.
 - Dolly zoom: one viewpoint can't fake the camera moving forward.
 - Thumbnails along the video track, backward tracking in Track subject --

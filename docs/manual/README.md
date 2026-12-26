@@ -14,6 +14,7 @@ For how the code works, see the other documents in [`docs/`](..).
 | [Stabilization](stabilization.md) | Steadying the picture with the camera's gyro: the modes, their settings, gyro sync, and what can't be fixed |
 | [Stitching](stitching.md) | Joining the two lenses: lens guards, lens calibration, the stitcher, depth-aware seam, seam alignment, filming tips |
 | [Audio and noise reduction](audio.md) | The camera's sound, two microphones, music and other audio files, levels and fades, noise and wind reduction, lining up a separate recorder |
+| [Voice-over and subtitles](voice-over.md) | Having a text read aloud by a natural voice (ElevenLabs), with subtitles in time with it |
 | [Colour](colour.md) | Exposure, contrast, saturation and temperature for each clip, and LUTs (e.g. for I-Log footage) |
 | [Effects](effects.md) | Changing the look of a clip after its colour: putting an effect on, its settings, the colour look (Black & White, Deep sky, Teal & orange, Faded film, Night lights, Golden glow, Iron, a LUT of your own), the sharpen, the vignette, the grain |
 | [Create video](create-video.md) | A whole short video made from several clips and a song: the styles, how it picks the moments, music |
